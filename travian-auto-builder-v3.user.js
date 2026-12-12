@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.27
+// @version      23.28
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -6881,6 +6881,7 @@
   //      geležį (virš HQF_KEEP sandėlio) siunčia artimiausiems pastatytiems kaimams su Kareivinėmis – ten iš jų gaminami legionieriai (eilės riba ten – HQF_DEF_QH).
   //      Kai HAMMER eilė nukrenta žemiau ribos – viskas grįžta kaip buvo ----
   const hCapH = () => HAMMER_Q_FULL_H + (preNightNow() ? preNightExtraH() : 0);   // v22.78: prieš naktį HAMMER eilė gali būti ilgesnė (per naktį ji sutirpsta)
+  const HQF_SHARE_ON = false, HAMMER_OVF_FILL = 0.80, HAMMER_OVF_KEEP = 0.30, HAMMER_OVF_EVERY = [10, 20], HAMMER_OVF_Q_H = 72;   // v23.28
   const HAMMER_Q_FULL_H = 20, HQF_KEEP = 0.30, HQF_EVERY = [8, 15], HQF_DEF_QH = 12, HQF_FILL = 0.85;
   // v22.74: KELI HAMMER. Pagrindinis – daugiausia gyventojų turintis HAMMER (lygiu atveju – pirmas kaimų sąraše). Resursai (perteklius, pastatytų kaimų likutis,
   // avarinis siuntimas) eina PIRMAM pagal eilę HAMMER, kurio eilės dar ne pilnos (Kareivinės ir Arklidė < HAMMER_Q_FULL_H val.): pirma pagrindiniam, kai jo pilnos –
@@ -6924,6 +6925,7 @@
   function hammerQFull() { return hammersAllFull() && !offCanRecv(String(DID)); }   // VISŲ HAMMER eilės pilnos (ir OFF negali priimti)
   const hammerQH = () => { const h = ROLE === 'HAMMER' ? ownVillageList().find(v => v.did === String(DID)) : hammerList()[0]; if (!h) return null; const q = GM_getValue('qEnd@' + h.did, {}) || {}, now = Date.now(); return [19, 20].map(g => Math.max(0, Math.round(((q[g] || 0) - now) / 3600000))); };
   function hqfShareChore(force) {
+    if (!HQF_SHARE_ON) return false;                                       // v23.28 (tavo taisyklė): HAMMER savo resursų kitiems kaimams NEsiunčia – perteklius jo dirbtuvėms (katapultos)
     if (ROLE !== 'HAMMER' || mktNoSend() || !(force || hammerFullOf(String(DID))) || Date.now() < (vget('hqfNext', 0) || 0)) return false;
     vset('hqfNext', Date.now() + rand(...HQF_EVERY) * 60000);
     if (attackInMin() < 60) return false;                                   // HAMMER puolamas – resursų neišvežinėjam (gelbėjimas turi savo logiką)
@@ -6965,7 +6967,7 @@
   }
   function drainWanted(ignorePlan) {
     if (ROLE === 'HAMMER' || !GM_getValue('buildOn', true)) return false;
-    // v23.27: HAMMER eilės pilnos – kaimai pirma gamina karius patys, į HAMMER keliauja tik LIKUTIS (resursai, iš kurių legionieriaus nebepagaminsi)
+    if (hammerQFull()) return false;                                       // v23.28 (tavo taisyklė): HAMMER eilės pilnos – DEF kaimai į jį NEBESIUNČIA (nei likučio); resursus naudoja patys
     if (!ignorePlan) { const ts = vget('planDoneTs', 0) || 0; if (!ts || Date.now() - ts > 3 * 3600000) return false; }
     if (myOrders().length || settlerSaving()) return false;
     if (!ownVillageList().some(v => roleOf(v.did) === 'HAMMER')) return false;
@@ -6996,7 +6998,7 @@
     vset('drainNext', Date.now() + rand(...DRAIN_EVERY) * 60000);
     const mc = (jget('mktCfg', {}).v || {})[DID] || {};
     if (mc.mode === 'off') return false;                                  // „Nesiųsti“ lange „Turgus“ – gerbiam
-    const vs = ownVillageList(), hd = (supplyHammer() || (hammerQFull() ? hammerList()[0] : null) || {}).did, tv = vs.find(v => v.did === hd);   // v22.74; v23.27: eilės pilnos – likutis pagrindiniam HAMMER
+    const vs = ownVillageList(), hd = (supplyHammer() || {}).did, tv = vs.find(v => v.did === hd);   // v22.74
     if (!tv || tv.x === null || attackSoon(String(hd), 60)) return false;
     const st = stockInfo(); if (!st.cw) return false;
     const room = destRoom(hd, hammerQFull() ? HQF_KEEP : 0.95, 45);         // v23.24: HAMMER eilės pilnos – jo sandėlio virš HQF_KEEP nepildom (jis tą dalį pats išdalina kaimams)
@@ -8908,8 +8910,23 @@
     startChore('train', '/build.php?gid=19');
     return true;
   }
+  // v23.28: HAMMER PERPILDYMAS → KATAPULTOS. Kareivinių ir Arklidės eilės ≥ 20 val., o sandėlis ≥ 80 % – Dirbtuvėse gaminamos Ugninės katapultos iš visko,
+  // kas virš 30 % sandėlio (30 % lieka legionieriams / EI, kai eilės nukris). Gyvai 12.12: x sandėliai pilni, Dirbtuvių eilė tik 1,9 val.
+  function hammerOvfCats() {
+    if (!GM_getValue('trainOn', true) || ((vget('blv', {}) || {})[21] || 0) < 1 || Date.now() < (vget('catOvfNext', 0) || 0)) return false;
+    const si = stockInfo(); if (!si.cw || !si.cg) return false;
+    const fill = Math.max(si.r[0], si.r[1], si.r[2]); if (fill < HAMMER_OVF_FILL) return false;
+    vset('catOvfNext', Date.now() + rand(...HAMMER_OVF_EVERY) * 60000);
+    const keep = [si.cw, si.cw, si.cw, si.cg].map(c => Math.floor(HAMMER_OVF_KEEP * c));
+    jset('trainPlan', { unit: 't8', label: 'Ugninių katapultų (perpildymas)', share: 1, keep, max: 1000, qMaxH: HAMMER_OVF_Q_H });
+    setStatus(`HAMMER: eilės pilnos, sandėlis ${Math.round(fill * 100)} % – perteklius katapultoms`);
+    actLog(`HAMMER perpildytas (${Math.round(fill * 100)} %) – gaminu Ugnines katapultas iš pertekliaus`, 'b');
+    startChore('train', '/build.php?gid=21');
+    return true;
+  }
   function trainChore() {
     if (starveRisk()) { setStatus(`DĖMESIO: grūdų balansas neigiamas, klėtis ištuštės per < ${STARVE_H} val. – kariai negaminami`); return false; }
+    if (ROLE === 'HAMMER' && hammerFullOf(String(DID)) && !preNightNow() && hammerOvfCats()) return true;   // v23.28: eilės pilnos ir sandėlis perpildytas – perteklius katapultoms
     if (ROLE === 'HAMMER' && hammerFullOf(String(DID)) && !preNightNow()) { setStatus(`HAMMER: Kareivinių / Arklidės eilės ${(hammerQH() || []).join(' / ')} val. (≥ ${HAMMER_Q_FULL_H}) – nauji kariai neužsakomi, resursai – kitiems kaimams`); return false; }   // v22.56
     const tc = trainCfgFor(DID);
     const naManual = (jget('trainCfg', {})[DID] || {}).mode;                // v22.11: ranka nustatytas režimas šiam kaimui
@@ -9299,8 +9316,9 @@
     }
     // v23.23: PASTATYTAS kaimas resursų NETAUPO – kiekvieną apsilankymą pirma juos išnaudoja savo veiklai (DEF – legionieriai), tik tada perteklius kitur.
     // (v23.22: tik kai sandėliai ≥80 %; gyvai K kas apsilankymą veždavo į pilną HAMMER, o HAMMER – atgal į K)
+    if (ROLE === 'HAMMER' && hammerFullOf(String(DID)) && !preNightNow()) { try { if (!starveRisk() && hammerOvfCats()) return true; } catch (e) {} }   // v23.28: perpildytas HAMMER – pirma katapultos
     if (ROLE === 'RESOURCE' && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length) {
-      try { if (hammerQFull()) { if (trainChore() || drainChore()) return true; } else { if (drainChore() || trainChore()) return true; } } catch (e) {}   // v23.27: HAMMER pilnas – pirma savi kariai, tada likutis
+      try { if (hammerQFull()) { if (trainChore()) return true; } else { if (drainChore() || trainChore()) return true; } } catch (e) {}   // v23.28: HAMMER pilnas – tik savi kariai
     }
     const RR = [
       ['raid', () => !wHold && raidChore()],
