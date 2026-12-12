@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.28
+// @version      23.29
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -6967,7 +6967,6 @@
   }
   function drainWanted(ignorePlan) {
     if (ROLE === 'HAMMER' || !GM_getValue('buildOn', true)) return false;
-    if (hammerQFull()) return false;                                       // v23.28 (tavo taisyklė): HAMMER eilės pilnos – DEF kaimai į jį NEBESIUNČIA (nei likučio); resursus naudoja patys
     if (!ignorePlan) { const ts = vget('planDoneTs', 0) || 0; if (!ts || Date.now() - ts > 3 * 3600000) return false; }
     if (myOrders().length || settlerSaving()) return false;
     if (!ownVillageList().some(v => roleOf(v.did) === 'HAMMER')) return false;
@@ -6998,10 +6997,10 @@
     vset('drainNext', Date.now() + rand(...DRAIN_EVERY) * 60000);
     const mc = (jget('mktCfg', {}).v || {})[DID] || {};
     if (mc.mode === 'off') return false;                                  // „Nesiųsti“ lange „Turgus“ – gerbiam
-    const vs = ownVillageList(), hd = (supplyHammer() || {}).did, tv = vs.find(v => v.did === hd);   // v22.74
+    const vs = ownVillageList(), hd = (supplyHammer() || (hammerQFull() ? hammerList()[0] : null) || {}).did, tv = vs.find(v => v.did === hd);   // v22.74; v23.29: HAMMER eilės pilnos – LIKUTIS po karių gamybos vis tiek į HAMMER (jis perteklių naudoja katapultoms)
     if (!tv || tv.x === null || attackSoon(String(hd), 60)) return false;
     const st = stockInfo(); if (!st.cw) return false;
-    const room = destRoom(hd, hammerQFull() ? HQF_KEEP : 0.95, 45);         // v23.24: HAMMER eilės pilnos – jo sandėlio virš HQF_KEEP nepildom (jis tą dalį pats išdalina kaimams)
+    const room = destRoom(hd, 0.95, 45);                                    // v23.29: HAMMER nebeišdalina – pildom iki 95 % (perteklių jis sunaudoja katapultoms)
     if (!room) { setStatus(`kaimas pastatytas → „${tv.name}“: jo sandėlio duomenys seni – laukiu`); return false; }
     const keep = drainKeep(st);
     const send = [0, 1, 2, 3].map(k => Math.max(0, Math.min(room[k], Math.floor(st.have[k] - keep[k]))));
@@ -9106,7 +9105,7 @@
     }
     if (plan.qMaxH > 0 && unitSec > 0 && !plan.exact) {                   // v22.38: eilė ne ilgesnė kaip qMaxH val. (kas netelpa – lieka siuntimui į HAMMER)
       const nQ = Math.max(0, Math.floor((plan.qMaxH * 3600 - qSec) / unitSec));
-      if (nQ < n) { log(`Kareivinių eilė ${Math.round(qSec / 60)} min. (riba ${plan.qMaxH} val., 1 karys ${unitSec} s) → gaminu ${nQ} vietoj ${n}`); n = nQ; }
+      if (nQ < n) { log(`Kareivinių eilė ${Math.round(qSec / 60)} min. (riba ${plan.qMaxH} val., 1 karys ${unitSec} s) → gaminu ${nQ} vietoj ${n}`); n = nQ; if (plan.defArmy) vset('defArmyStop', Date.now() + 60 * 60000); }   // v23.29: eilė pilna – likutis nebelaikomas legionieriams, eina į HAMMER
       if (n < 1) { const qE = vget('qEnd', {}) || {}; qE[19] = Date.now() + qSec * 1000; vset('qEnd', qE); setStatus(`kariai: Kareivinių eilė ${Math.round(qSec / 3600)} val. – pilna, nauji negaminami`); return finishChore(); }
     }
     if (plan.ahead > 0 && unitSec > 0 && !plan.exact) {
@@ -9318,7 +9317,7 @@
     // (v23.22: tik kai sandėliai ≥80 %; gyvai K kas apsilankymą veždavo į pilną HAMMER, o HAMMER – atgal į K)
     if (ROLE === 'HAMMER' && hammerFullOf(String(DID)) && !preNightNow()) { try { if (!starveRisk() && hammerOvfCats()) return true; } catch (e) {} }   // v23.28: perpildytas HAMMER – pirma katapultos
     if (ROLE === 'RESOURCE' && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length) {
-      try { if (hammerQFull()) { if (trainChore()) return true; } else { if (drainChore() || trainChore()) return true; } } catch (e) {}   // v23.28: HAMMER pilnas – tik savi kariai
+      try { if (hammerQFull()) { if (trainChore() || drainChore()) return true; } else { if (drainChore() || trainChore()) return true; } } catch (e) {}   // v23.29: HAMMER pilnas – PIRMA savi kariai, tada likutis į HAMMER
     }
     const RR = [
       ['raid', () => !wHold && raidChore()],
