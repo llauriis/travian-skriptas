@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.26
+// @version      23.27
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -108,7 +108,7 @@
   // v22.38: KAREIVINIŲ EILĖ. DEF (fermų) kaimuose eilė ribojama iki TRAIN_Q_MAX_H val. (ilgesnė – resursai „užšąla“ eilėje, kariai atsiranda po 2 parų;
   //         kas netelpa – keliauja į HAMMER). Jei eilė ilgesnė nei BARRACKS_Q_H val. – Kareivinės keliamos pirmiausia (iki rolės ribos)
   const TRAIN_Q_MAX_H = 3, BARRACKS_Q_H = 4;
-  const BUILT_KEEP = 0.20, BUILT_HAMMER_FIRST = 0.40, BUILT_TRAIN_MAX = 3000, BUILT_Q_MAX_H = 72;   // v23.25: pastatytas kaimas – sandėlyje ≤ 20 %, kita – kariai
+  const BUILT_KEEP = 0, BUILT_HAMMER_FIRST = 0.40, BUILT_TRAIN_MAX = 3000, BUILT_Q_MAX_H = 72;   // v23.25/27: pastatytas kaimas – resursų nepalieka (0 %), viskas – kariai; likutis po karių – HAMMER
   const DEF_ARMY_GOAL = 0, DEF_ARMY_UNIT = 't1', DEF_ARMY_EVERY = [10, 20], DEF_ARMY_SHARE = 0.9, DEF_ARMY_BATCH = 500, DEF_ARMY_CROP_MIN = 100;
   const EMERG_HOURS = 24, EMERG_TRAIN_EVERY = [10, 30], EMERG_HAMMER_FILL = 0.95, EMERG_KEEP = 0.05;
   const NIGHT_ARMY_ROLES = ['HAMMER', 'RESOURCE_START'], NIGHT_ARMY_REPEAT = 4, NIGHT_ARMY_MAX = 5000;  // ilgiausias atsikėlimo langas (min.); baigiama anksčiau, kai viskas padaryta         // ~6 val. nakties pauzė (įjungus START mygtuką – nėra)
@@ -6965,7 +6965,7 @@
   }
   function drainWanted(ignorePlan) {
     if (ROLE === 'HAMMER' || !GM_getValue('buildOn', true)) return false;
-    if (hammerQFull()) return false;                                       // v23.26 (tavo taisyklė): HAMMER eilės pasiekė ribą – kaimai jo NEBEPILDO visai, resursus naudoja patys
+    // v23.27: HAMMER eilės pilnos – kaimai pirma gamina karius patys, į HAMMER keliauja tik LIKUTIS (resursai, iš kurių legionieriaus nebepagaminsi)
     if (!ignorePlan) { const ts = vget('planDoneTs', 0) || 0; if (!ts || Date.now() - ts > 3 * 3600000) return false; }
     if (myOrders().length || settlerSaving()) return false;
     if (!ownVillageList().some(v => roleOf(v.did) === 'HAMMER')) return false;
@@ -6996,7 +6996,7 @@
     vset('drainNext', Date.now() + rand(...DRAIN_EVERY) * 60000);
     const mc = (jget('mktCfg', {}).v || {})[DID] || {};
     if (mc.mode === 'off') return false;                                  // „Nesiųsti“ lange „Turgus“ – gerbiam
-    const vs = ownVillageList(), hd = (supplyHammer() || {}).did, tv = vs.find(v => v.did === hd);   // v22.74
+    const vs = ownVillageList(), hd = (supplyHammer() || (hammerQFull() ? hammerList()[0] : null) || {}).did, tv = vs.find(v => v.did === hd);   // v22.74; v23.27: eilės pilnos – likutis pagrindiniam HAMMER
     if (!tv || tv.x === null || attackSoon(String(hd), 60)) return false;
     const st = stockInfo(); if (!st.cw) return false;
     const room = destRoom(hd, hammerQFull() ? HQF_KEEP : 0.95, 45);         // v23.24: HAMMER eilės pilnos – jo sandėlio virš HQF_KEEP nepildom (jis tą dalį pats išdalina kaimams)
@@ -9300,7 +9300,7 @@
     // v23.23: PASTATYTAS kaimas resursų NETAUPO – kiekvieną apsilankymą pirma juos išnaudoja savo veiklai (DEF – legionieriai), tik tada perteklius kitur.
     // (v23.22: tik kai sandėliai ≥80 %; gyvai K kas apsilankymą veždavo į pilną HAMMER, o HAMMER – atgal į K)
     if (ROLE === 'RESOURCE' && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length) {
-      try { if (hammerQFull()) { if (trainChore()) return true; } else { if (drainChore() || trainChore()) return true; } } catch (e) {}   // v23.24/26: HAMMER pilnas – tik savi kariai
+      try { if (hammerQFull()) { if (trainChore() || drainChore()) return true; } else { if (drainChore() || trainChore()) return true; } } catch (e) {}   // v23.27: HAMMER pilnas – pirma savi kariai, tada likutis
     }
     const RR = [
       ['raid', () => !wHold && raidChore()],
