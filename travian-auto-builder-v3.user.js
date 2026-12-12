@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.22
+// @version      23.23
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -8862,9 +8862,8 @@
     const sl = (vget('blv', {}) || {})[13] || 0; if (sl < 1) return false;
     const lv = (vget('smithLv', null) || {}).t1;
     if (lv != null && lv >= Math.min(DEF_SMITH_T1, sl)) return false;       // pasiekta (arba kalvė dar per žema)
-    // v23.22: sandėliai beveik pilni – kalvė karių NEstabdo (jos kaina vis tiek paliekama, žr. „keep“). Gyvai: K stovėjo pilnais sandėliais be karių, kol kalvė laukė
-    try { const si = stockInfo(); if (si.cw && Math.max(si.r[0], si.r[1], si.r[2]) >= 0.7) return false; } catch (e) {}
-    return Date.now() >= (vget('smithNext', 0) || 0);
+    // v23.23: kalvė karių NEBESTABDO – resursai netaupomi. Kalvės kaina paliekama tik tada, kai jos tobulinimas jau laukia resursų („keep“ treniruojant)
+    return false;
   }
   // v22.33: kiek DEF kaimui dar trūksta gynėjų iki DEF_ARMY_GOAL (0 – negamina: ne DEF, nepastatytas, ranka išjungta / PASIRINKTA, sustabdyta dėl grūdų)
   function defArmyNeed() {
@@ -9281,8 +9280,9 @@
       startChore('advCheck', '/hero/adventures');
       return true;
     }
-    // v23.22: pastatytas DEF kaimas su beveik pilnais sandėliais – pirma kariai, tik tada perteklius kitur (gyvai: K kas apsilankymą veždavo į pilną HAMMER, o HAMMER – atgal į K)
-    if (ROLE === 'RESOURCE') { try { const si = stockInfo(); if (si.cw && Math.max(si.r[0], si.r[1], si.r[2]) >= 0.8 && trainChore()) return true; } catch (e) {} }
+    // v23.23: PASTATYTAS kaimas resursų NETAUPO – kiekvieną apsilankymą pirma juos išnaudoja savo veiklai (DEF – legionieriai), tik tada perteklius kitur.
+    // (v23.22: tik kai sandėliai ≥80 %; gyvai K kas apsilankymą veždavo į pilną HAMMER, o HAMMER – atgal į K)
+    if (ROLE === 'RESOURCE' && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length) { try { if (trainChore()) return true; } catch (e) {} }
     const RR = [
       ['raid', () => !wHold && raidChore()],
       ['fl', () => !wHold && (goldOn() ? farmListChore() : emptyOasisChore())],
