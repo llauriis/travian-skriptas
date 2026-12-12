@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.24
+// @version      23.25
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -108,6 +108,7 @@
   // v22.38: KAREIVINIŲ EILĖ. DEF (fermų) kaimuose eilė ribojama iki TRAIN_Q_MAX_H val. (ilgesnė – resursai „užšąla“ eilėje, kariai atsiranda po 2 parų;
   //         kas netelpa – keliauja į HAMMER). Jei eilė ilgesnė nei BARRACKS_Q_H val. – Kareivinės keliamos pirmiausia (iki rolės ribos)
   const TRAIN_Q_MAX_H = 3, BARRACKS_Q_H = 4;
+  const BUILT_KEEP = 0.20, BUILT_HAMMER_FIRST = 0.40, BUILT_TRAIN_MAX = 3000, BUILT_Q_MAX_H = 72;   // v23.25: pastatytas kaimas – sandėlyje ≤ 20 %, kita – kariai
   const DEF_ARMY_GOAL = 0, DEF_ARMY_UNIT = 't1', DEF_ARMY_EVERY = [10, 20], DEF_ARMY_SHARE = 0.9, DEF_ARMY_BATCH = 500, DEF_ARMY_CROP_MIN = 100;
   const EMERG_HOURS = 24, EMERG_TRAIN_EVERY = [10, 30], EMERG_HAMMER_FILL = 0.95, EMERG_KEEP = 0.05;
   const NIGHT_ARMY_ROLES = ['HAMMER', 'RESOURCE_START'], NIGHT_ARMY_REPEAT = 4, NIGHT_ARMY_MAX = 5000;  // ilgiausias atsikėlimo langas (min.); baigiama anksčiau, kai viskas padaryta         // ~6 val. nakties pauzė (įjungus START mygtuką – nėra)
@@ -2354,7 +2355,7 @@
     const T = (btn, label, icon) => ({ k: 'tile', btn, label, icon }), S = (btn, label, opts) => ({ k: 'seg', btn, label, opts }), L = (btn, label) => ({ k: 'link', btn, label });
     const tabs = [
       ['Statybos', [T(bB, 'Statybos', 'build'), L(bOr), L(bVs)]],
-      ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bOR, 'OFF gauna resursų', 'cart'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'),
+      ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'),
         S(bSA, 'Kalvė', [['Išj', /auto IŠJUNGTA/i], ['Auto', /: AUTO/]]), L(b6, 'Kariai – nustatymai'), L(bWv), L(bOp)]],
       ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bGC, 'Aukso klubas', 'coin'),
         S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas kas val.', /PILNAS/]]),
@@ -6905,7 +6906,7 @@
   // v22.82: OFF KAIMAS – ATSARGINIS GAVĖJAS. Kai VISŲ HAMMER Kareivinių / Arklidės eilės pilnos (≥ 20 val.), perteklius keliauja į OFF kaimą (jei jis turi
   // Kareivines / Arklidę ir jo eilės dar ne pilnos), o OFF tada gamina Imperatoriaus raitelius ir legionierius kaip HAMMER (tos pačios 20 val. eilių ribos).
   // Kol bent vienas HAMMER ne pilnas – siunčiama tik HAMMER (pirmenybė). Jungiklis – meniu „Kariai ir reidai“.
-  const offRecvOn = () => GM_getValue('offRecv', true) !== false;
+  const offRecvOn = () => false;   // v23.25: IŠJUNGTA tavo taisykle – DEF kaimų resursai keliauja TIK į HAMMER, į OFF kaimus nesiunčiami (buvo: GM 'offRecv')
   const hammersAllFull = () => { const hs = hammerList(); return hs.length > 0 && hs.every(h => hammerFullOf(h.did)); };
   function offCanRecv(fromDid, exclude) {                                // v22.83: OFF kaimų gali būti keli – artimiausias ne pilnas
     if (!offRecvOn() || !hammersAllFull()) return null;
@@ -8889,15 +8890,20 @@
   function defArmyTrain() {
     if (!GM_getValue('trainOn', true) || Date.now() < (vget('defArmyNext', 0) || 0)) return false;
     if (settleFocus() || settlerSaving() || myOrders().length) return false;
-    if (hammerTakes()) return false;                                       // v23.24: HAMMER eilės < 20 val. ir jo sandėlis priima – resursai jam (drainChore)
+    // v23.25: PASTATYTAS KAIMAS NEKAUPIA – sandėlyje lieka ≤ BUILT_KEEP (20 %), visa kita – legionieriai (eilė gali būti ilga). HAMMER pirmenybė lieka, kol
+    // sandėlis < 40 % (pirkliai spėja vežti); jei vis tiek pilnėja – gaminam patys. Gyvai 12.12: DEF eilė ribota 3 val. (TRAIN_Q_MAX_H), kariauti spėjo tik 4 kaimai iš 16
+    const si = stockInfo(), fillHi = si.cw ? Math.max(si.r[0], si.r[1], si.r[2]) : 0;
+    if (hammerTakes() && fillHi < BUILT_HAMMER_FIRST) return false;      // v23.24: HAMMER eilės < 20 val. ir jo sandėlis priima – resursai jam (drainChore)
     const need = defArmyNeed(); if (need <= 0) return false;
     if (defSmithDue()) return false;                                       // v22.37: pirma kalvė (legionierių tobulinimas) – kad kariai nesuvalgytų jos resursų
     const cb = cropBalance();
     if (cb !== null && cb < DEF_ARMY_CROP_MIN + 1) { vset('defArmyStop', Date.now() + 3600000); vset('defArmyCropTs', Date.now()); log(`DEF kariai: grūdų balansas ${cb}/val. – daugiau gynėjų neišlaikytų, stabdau 1 val. (perteklius – į HAMMER)`); return false; }
     vset('defArmyNext', Date.now() + rand(...DEF_ARMY_EVERY) * 60000);
     const sc = vget('smithCost', null), lv = (vget('smithLv', null) || {}).t1;
-    const keep = sc && Date.now() - sc.ts < 3 * 3600000 && (lv == null || lv < DEF_SMITH_T1) ? sc.c : null;   // v22.37: kalvei trūksta – jos kainą paliekam
-    jset('trainPlan', { unit: DEF_ARMY_UNIT, label: 'legionierių (DEF)', share: DEF_ARMY_SHARE, ...(keep ? { keep } : {}), max: DEF_ARMY_BATCH, ...(DEF_ARMY_GOAL > 0 ? { target: DEF_ARMY_GOAL, tgtUnits: DEF_UNITS } : {}), cropMin: DEF_ARMY_CROP_MIN, defArmy: true, qMaxH: hammerQFull() ? HQF_DEF_QH : TRAIN_Q_MAX_H });
+    const keepS = sc && Date.now() - sc.ts < 3 * 3600000 && (lv == null || lv < DEF_SMITH_T1) ? sc.c : null;   // v22.37: kalvei trūksta – jos kainą paliekam
+    const k20 = si.cw ? [si.cw, si.cw, si.cw, si.cg].map(c => Math.floor(BUILT_KEEP * c)) : null;
+    const keep = k20 ? k20.map((v, i) => Math.max(v, keepS ? keepS[i] || 0 : 0)) : keepS;
+    jset('trainPlan', { unit: DEF_ARMY_UNIT, label: 'legionierių (DEF)', share: 1, ...(keep ? { keep } : {}), max: BUILT_TRAIN_MAX, ...(DEF_ARMY_GOAL > 0 ? { target: DEF_ARMY_GOAL, tgtUnits: DEF_UNITS } : {}), cropMin: DEF_ARMY_CROP_MIN, defArmy: true, qMaxH: BUILT_Q_MAX_H });
     setStatus(DEF_ARMY_GOAL > 0 ? `DEF kaimas pastatytas – gaminu gynėjus (trūksta ~${need} iki ${DEF_ARMY_GOAL})` : 'DEF kaimas pastatytas – gaminu legionierius (nuolat)');
     startChore('train', '/build.php?gid=19');
     return true;
