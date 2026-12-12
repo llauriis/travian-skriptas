@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.21
+// @version      23.22
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -3768,7 +3768,9 @@
     const st = stGet();
     const nV = allVillages().length || 1;
     // įkurtas naujas kaimas: jei šis kaimas turėjo 3 įsikūrėjus – jie sunaudoti, užimta viena plėtros vieta
-    if (nV > (vget('villagesN', nV) || nV) && (st.have || 0) >= 3) { st.have = 0; stSet(st); vset('expUsed', (vget('expUsed', 0) || 0) + 1); }
+    // v23.22: kaimų padaugėjo – NEspėjam, kad tai šio kaimo įkūrėjai (gyvai: kaimą įkūrei pats, o skriptas nunulino kito kaimo skaičių). Tikrasis kiekis – iš
+    // treniravimo puslapio; visų kaimų plėtros vietos perskaitomos iš naujo (viena jų ką tik užimta)
+    if (nV > (vget('villagesN', nV) || nV)) { for (const v of allVillages()) GM_setValue('expFreeTs@' + v, 0); }
     vset('villagesN', nV);
     if (!expP && !settlerSlotFree(lv)) return false;                   // šio kaimo plėtros vietos panaudotos (auto plėtrai vietos tikrinamos „Plėtra“ skiltyje)
     if ((st.have || 0) >= 3) return false;
@@ -8860,6 +8862,8 @@
     const sl = (vget('blv', {}) || {})[13] || 0; if (sl < 1) return false;
     const lv = (vget('smithLv', null) || {}).t1;
     if (lv != null && lv >= Math.min(DEF_SMITH_T1, sl)) return false;       // pasiekta (arba kalvė dar per žema)
+    // v23.22: sandėliai beveik pilni – kalvė karių NEstabdo (jos kaina vis tiek paliekama, žr. „keep“). Gyvai: K stovėjo pilnais sandėliais be karių, kol kalvė laukė
+    try { const si = stockInfo(); if (si.cw && Math.max(si.r[0], si.r[1], si.r[2]) >= 0.7) return false; } catch (e) {}
     return Date.now() >= (vget('smithNext', 0) || 0);
   }
   // v22.33: kiek DEF kaimui dar trūksta gynėjų iki DEF_ARMY_GOAL (0 – negamina: ne DEF, nepastatytas, ranka išjungta / PASIRINKTA, sustabdyta dėl grūdų)
@@ -8985,6 +8989,17 @@
       const pm = t.match(/(?:Settler|Kolonist\S*)\s*(?:Lygis\s*\d+\s*)?\((?:present|turim\S*|Yra)?:?\s*(\d+)\)/i);   // kaip Arklidėje: „Imperatoriaus raitelis Lygis 0 (Yra: 0)“              // lietuviško užrašo dar nežinau – jei neatpažinta, skaičiaus neperrašom
       const queued = [...document.querySelectorAll('.under_progress tr, table.under_progress tbody tr, .trainingQueue tr')].filter(r => /Settler|Kolonist/i.test(r.textContent)).reduce((a, r) => a + (parseInt(clean(r.textContent).replace(/[^\d ]/g, ' ').trim().split(/\s+/)[0], 10) || 1), 0);
       if (pm) stSet({ ...stGet(), have: +pm[1] + queued });
+      // v23.22: „Reikalinga plėtros vieta“ – šio kaimo plėtros vietos užimtos (pvz. kaimą įkūrei pats jo kolonistais). Gyvai: P laukė 36 val. kolonistų, kurių negalėjo treniruoti
+      if (/Kolonist[^]{0,200}?Reikalinga plėtros vieta|Settler[^]{0,200}?expansion slot/i.test(t) && !document.querySelector('input[name="t10"]')) {
+        vset('expFree', 0); vset('expFreeTs', Date.now());
+        const es = expSt();
+        if (es.prod === String(DID) && (es.phase === 'prep' || es.phase === 'send') && (stGet().have || 0) < 3) {
+          expSet({ phase: 'wait', bad: es.bad || {}, prodBad: es.prodBad || {} });
+          log(`Auto kaimų įkūrimas: „${es.prodName || DID}“ neturi laisvos plėtros vietos (žaidimas: „Reikalinga plėtros vieta“) – renkuosi kitą kaimą`);
+          actLog(`Auto kaimų įkūrimas: ${es.prodName || DID} – nėra laisvos plėtros vietos, renkuosi kitą kaimą`, 'w');
+        }
+        return finishChore();
+      }
       const haveS = stGet().have || 0;
       if (haveS >= 3) { setStatus(`įsikūrėjų jau ${haveS}/3`); return finishChore(); }
     }
@@ -9266,6 +9281,8 @@
       startChore('advCheck', '/hero/adventures');
       return true;
     }
+    // v23.22: pastatytas DEF kaimas su beveik pilnais sandėliais – pirma kariai, tik tada perteklius kitur (gyvai: K kas apsilankymą veždavo į pilną HAMMER, o HAMMER – atgal į K)
+    if (ROLE === 'RESOURCE') { try { const si = stockInfo(); if (si.cw && Math.max(si.r[0], si.r[1], si.r[2]) >= 0.8 && trainChore()) return true; } catch (e) {} }
     const RR = [
       ['raid', () => !wHold && raidChore()],
       ['fl', () => !wHold && (goldOn() ? farmListChore() : emptyOasisChore())],
