@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.25
+// @version      23.26
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -6965,7 +6965,7 @@
   }
   function drainWanted(ignorePlan) {
     if (ROLE === 'HAMMER' || !GM_getValue('buildOn', true)) return false;
-    // v23.24: ir kai HAMMER eilės pilnos – siunčiamas LIKUTIS po legionierių (drainKeep palieka jiems), HAMMER sandėlis pildomas tik iki HQF_KEEP (kitaip jis grąžintų atgal)
+    if (hammerQFull()) return false;                                       // v23.26 (tavo taisyklė): HAMMER eilės pasiekė ribą – kaimai jo NEBEPILDO visai, resursus naudoja patys
     if (!ignorePlan) { const ts = vget('planDoneTs', 0) || 0; if (!ts || Date.now() - ts > 3 * 3600000) return false; }
     if (myOrders().length || settlerSaving()) return false;
     if (!ownVillageList().some(v => roleOf(v.did) === 'HAMMER')) return false;
@@ -6996,7 +6996,7 @@
     vset('drainNext', Date.now() + rand(...DRAIN_EVERY) * 60000);
     const mc = (jget('mktCfg', {}).v || {})[DID] || {};
     if (mc.mode === 'off') return false;                                  // „Nesiųsti“ lange „Turgus“ – gerbiam
-    const vs = ownVillageList(), hd = (supplyHammer() || (hammerQFull() ? hammerList()[0] : null) || {}).did, tv = vs.find(v => v.did === hd);   // v22.74; v23.24: eilės pilnos – likutis pagrindiniam HAMMER
+    const vs = ownVillageList(), hd = (supplyHammer() || {}).did, tv = vs.find(v => v.did === hd);   // v22.74
     if (!tv || tv.x === null || attackSoon(String(hd), 60)) return false;
     const st = stockInfo(); if (!st.cw) return false;
     const room = destRoom(hd, hammerQFull() ? HQF_KEEP : 0.95, 45);         // v23.24: HAMMER eilės pilnos – jo sandėlio virš HQF_KEEP nepildom (jis tą dalį pats išdalina kaimams)
@@ -9300,7 +9300,7 @@
     // v23.23: PASTATYTAS kaimas resursų NETAUPO – kiekvieną apsilankymą pirma juos išnaudoja savo veiklai (DEF – legionieriai), tik tada perteklius kitur.
     // (v23.22: tik kai sandėliai ≥80 %; gyvai K kas apsilankymą veždavo į pilną HAMMER, o HAMMER – atgal į K)
     if (ROLE === 'RESOURCE' && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length) {
-      try { if (hammerQFull()) { if (trainChore() || drainChore()) return true; } else { if (drainChore() || trainChore()) return true; } } catch (e) {}   // v23.24: eilė pagal HAMMER eiles
+      try { if (hammerQFull()) { if (trainChore()) return true; } else { if (drainChore() || trainChore()) return true; } } catch (e) {}   // v23.24/26: HAMMER pilnas – tik savi kariai
     }
     const RR = [
       ['raid', () => !wHold && raidChore()],
