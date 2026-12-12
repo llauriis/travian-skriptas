@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.23
+// @version      23.24
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -6953,9 +6953,18 @@
     startChore('supply', '/build.php?gid=17&t=5');
     return true;
   }
+  // v23.24: PASTATYTO DEF KAIMO RESURSAI (taisyklė iš tavo žodžių):
+  //  • HAMMER Kareivinių ir Arklidės eilės < 20 val. – resursai pirmiausia į HAMMER (kiek jo sandėlis priima, iki 95 %); DEF kaimas tada karių negamina;
+  //  • HAMMER eilės ≥ 20 val. (hammerQFull) – DEF kaimas viską naudoja legionieriams, į HAMMER siunčia tik LIKUTĮ (ir tik tiek, kad HAMMER neperpildytų);
+  //  • HAMMER sandėlis pilnas / jo duomenys seni – DEF kaimas resursų netaupo, gamina pats.
+  function hammerTakes() {
+    if (hammerQFull() || mktNoSend()) return false;
+    const hd = (supplyHammer() || {}).did; if (!hd || hd === String(DID) || attackSoon(String(hd), 60)) return false;
+    const room = destRoom(hd, 0.95, 90); return !!room && room[0] + room[1] + room[2] >= SUPPLY_MIN;
+  }
   function drainWanted(ignorePlan) {
     if (ROLE === 'HAMMER' || !GM_getValue('buildOn', true)) return false;
-    if (hammerQFull()) return false;                                       // v22.56: HAMMER eilės pilnos – nesiunčiam, kaimas gamina legionierius pats
+    // v23.24: ir kai HAMMER eilės pilnos – siunčiamas LIKUTIS po legionierių (drainKeep palieka jiems), HAMMER sandėlis pildomas tik iki HQF_KEEP (kitaip jis grąžintų atgal)
     if (!ignorePlan) { const ts = vget('planDoneTs', 0) || 0; if (!ts || Date.now() - ts > 3 * 3600000) return false; }
     if (myOrders().length || settlerSaving()) return false;
     if (!ownVillageList().some(v => roleOf(v.did) === 'HAMMER')) return false;
@@ -6969,7 +6978,7 @@
   }
   function drainKeep(st) {                                                 // kiek palikti: 5 % + kito grūdų lauko kaina (jei dar yra ką kelti)
     const keep = [0, 1, 2, 3].map(k => Math.ceil(DRAIN_KEEP * (k < 3 ? st.cw : st.cg)));
-    if (defArmyNeed() > 0) {                                               // v22.37: DEF kaimas gamina legionierius – paliekam tai, kas tinka legionieriams (poromis pagal kainą), siunčiam tik likutį
+    if (defArmyNeed() > 0 && hammerQFull()) {                              // v23.24: tik kai HAMMER eilės pilnos (kitaip resursai pirmiausia HAMMER). v22.37: paliekam tai, kas tinka legionieriams, siunčiam likutį
       const c = UCOST[DEF_ARMY_UNIT], n = Math.max(0, Math.floor(Math.min(...c.map((v, k) => (st.have[k] - keep[k]) / v))));
       c.forEach((v, k) => (keep[k] += n * v));
     }
@@ -6986,10 +6995,10 @@
     vset('drainNext', Date.now() + rand(...DRAIN_EVERY) * 60000);
     const mc = (jget('mktCfg', {}).v || {})[DID] || {};
     if (mc.mode === 'off') return false;                                  // „Nesiųsti“ lange „Turgus“ – gerbiam
-    const vs = ownVillageList(), hd = (supplyHammer() || {}).did, tv = vs.find(v => v.did === hd);   // v22.74
+    const vs = ownVillageList(), hd = (supplyHammer() || (hammerQFull() ? hammerList()[0] : null) || {}).did, tv = vs.find(v => v.did === hd);   // v22.74; v23.24: eilės pilnos – likutis pagrindiniam HAMMER
     if (!tv || tv.x === null || attackSoon(String(hd), 60)) return false;
     const st = stockInfo(); if (!st.cw) return false;
-    const room = destRoom(hd, 0.95, 45);
+    const room = destRoom(hd, hammerQFull() ? HQF_KEEP : 0.95, 45);         // v23.24: HAMMER eilės pilnos – jo sandėlio virš HQF_KEEP nepildom (jis tą dalį pats išdalina kaimams)
     if (!room) { setStatus(`kaimas pastatytas → „${tv.name}“: jo sandėlio duomenys seni – laukiu`); return false; }
     const keep = drainKeep(st);
     const send = [0, 1, 2, 3].map(k => Math.max(0, Math.min(room[k], Math.floor(st.have[k] - keep[k]))));
@@ -8880,6 +8889,7 @@
   function defArmyTrain() {
     if (!GM_getValue('trainOn', true) || Date.now() < (vget('defArmyNext', 0) || 0)) return false;
     if (settleFocus() || settlerSaving() || myOrders().length) return false;
+    if (hammerTakes()) return false;                                       // v23.24: HAMMER eilės < 20 val. ir jo sandėlis priima – resursai jam (drainChore)
     const need = defArmyNeed(); if (need <= 0) return false;
     if (defSmithDue()) return false;                                       // v22.37: pirma kalvė (legionierių tobulinimas) – kad kariai nesuvalgytų jos resursų
     const cb = cropBalance();
@@ -9224,6 +9234,7 @@
     oasisWhyLog();                                                         // diagnostika (kas 25 min.) – ŠIAME kaime, prieš kitus darbus, kad ji tikrai pasirodytų žurnale
     if (ovfChore()) return true;                                           // resursai bėga per kraštus – pirmiausia
     if (cropFeedChore()) return true;                                       // HAMMER grūdų atsarga ≥ 8 val. valgymo (v21.60)
+    if (ROLE === 'RESOURCE' && hammerQFull() && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length && trainChore()) return true;   // v23.24: HAMMER eilės pilnos – pirma legionieriai, tik tada likutis
     if (drainChore()) return true;                                          // pastatytas kaimas – resursai į HAMMER karių gamybai
     // Užduočių burbulas (!) – surinkti atlygį ir netrukus perkelti iš kuprinės į sandėlį
     if (COLLECT_TASKS && questBadge() && Date.now() >= (GM_getValue('questBadgeNext', 0) || 0)) {
@@ -9282,7 +9293,9 @@
     }
     // v23.23: PASTATYTAS kaimas resursų NETAUPO – kiekvieną apsilankymą pirma juos išnaudoja savo veiklai (DEF – legionieriai), tik tada perteklius kitur.
     // (v23.22: tik kai sandėliai ≥80 %; gyvai K kas apsilankymą veždavo į pilną HAMMER, o HAMMER – atgal į K)
-    if (ROLE === 'RESOURCE' && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length) { try { if (trainChore()) return true; } catch (e) {} }
+    if (ROLE === 'RESOURCE' && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length) {
+      try { if (hammerQFull()) { if (trainChore() || drainChore()) return true; } else { if (drainChore() || trainChore()) return true; } } catch (e) {}   // v23.24: eilė pagal HAMMER eiles
+    }
     const RR = [
       ['raid', () => !wHold && raidChore()],
       ['fl', () => !wHold && (goldOn() ? farmListChore() : emptyOasisChore())],
