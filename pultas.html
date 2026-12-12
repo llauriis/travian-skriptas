@@ -70,6 +70,17 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
 #wb button{min-height:34px}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:60;display:flex;flex-direction:column;gap:6px;max-width:616px;margin:0 auto;pointer-events:none}
 #toast div{background:#2A2E35;color:#E8EAED;border-radius:10px;padding:10px 14px;font-size:13px;white-space:pre-line;box-shadow:0 2px 10px #0008}
+.ug{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ug label{display:flex;flex-direction:column;font-size:11px;color:#9AA0A6;gap:2px}
+.ug input,.oin{background:#2A2E35;border:1px solid #3A3F47;border-radius:8px;padding:6px 8px;min-height:38px;width:100%;color:#E8EAED;font-size:16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid #3A3F47;background:transparent;color:#9AA0A6;border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer;font-size:13px}
+.chip.on{background:#3DBE84;color:#0E1A14;border-color:#3DBE84;font-weight:600}
+.chip.re{background:#E5484D;color:#fff;border-color:#E5484D;font-weight:600}
+.chip.fa{background:#6CB6FF;color:#0B1B2B;border-color:#6CB6FF;font-weight:600}
+.leg{border:1px solid #2A2E35;border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px}
+.tgt{border-top:1px solid #2A2E35;padding:10px 0;display:flex;flex-direction:column;gap:6px}.tgt:first-child{border-top:0}
+.prim{border:0;background:#F2B544;color:#1A1405;border-radius:12px;min-height:50px;font-weight:700;font-size:16px;cursor:pointer;flex:1}
 .lnk{border:0;background:transparent;color:#E8EAED;width:100%;text-align:left;cursor:pointer;padding:0}
 </style>
 </head>
@@ -86,6 +97,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
 <nav id="nav">
 <button data-v="home"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Pradžia</button>
 <button data-v="vils"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V9l5-4 5 4v12M14 21V12l6 3v6M2 21h20"/></svg>Kaimai</button>
+<button data-v="op"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>Operacija</button>
 <button data-v="waves"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Bangos</button>
 </nav>
 <script>
@@ -196,6 +208,94 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     $('wr').onclick = () => winSend({ c: 'win', sets: flushSets() });
   }
 
+  // ---- Operacija telefone (forma + šablonai) ----
+  const OU = [['t1', 'Legionieriai'], ['t2', 'Pretorionai'], ['t3', 'Imperianai'], ['t4', 'Žvalgai'], ['t5', 'EI'], ['t6', 'E. Caesaris'], ['t7', 'Taranai'], ['t8', 'Katapultos'], ['t9', 'Senatoriai'], ['t11', 'Herojus']];
+  const OCATS = [[99, 'Atsitiktinai'], [25, 'Rezidencija'], [26, 'Valdovų rūmai'], [10, 'Sandėlis'], [11, 'Klėtis'], [15, 'Gyv. pastatas'], [19, 'Kareivinės'], [20, 'Arklidė'], [16, 'Susib. vieta']];
+  let OP = { init: false, wait: '', players: [], tpl: [], vils: [], hero: '', F: null, need: true, msg: '', msgOk: true, busy: '' };
+  const opDef = () => ({ p: '', xy: '', tg: [], fu: { t8: 1 }, fl: 't1', ns: 3, n: 10, g: 1, src: null, cy: 1, cyl: [], w: 12 });
+  function opSend(c, busy) { const cid = 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); c.cid = cid; OP.wait = cid; OP.busy = busy || '…'; OP.need = true; send(c); setTimeout(opPoll, 1200); render(); }
+  async function opPoll() {
+    if (!OP.wait || !DB || !KEY) return;
+    try {
+      const r = await api('GET', 'opq'); if (!r || r.cid !== OP.wait) return;
+      OP.wait = ''; OP.busy = ''; OP.msg = r.msg || ''; OP.msgOk = r.ok !== false; OP.need = true;
+      if (r.kind === 'opInit' && r.data) { OP.init = true; OP.players = r.data.players || []; OP.tpl = r.data.tpl || []; OP.vils = r.data.vils || []; OP.hero = r.data.hero || ''; if (!OP.F) OP.F = { ...opDef(), ...(r.data.form || {}) }; }
+      else if (r.kind === 'opFind' && r.ok) { const keep = new Map((OP.F.tg || []).map(t => [t.x + '|' + t.y, t])); OP.F.tg = (r.data || []).map(t => keep.has(t.x + '|' + t.y) ? { ...t, ...keep.get(t.x + '|' + t.y), pop: t.pop } : t); }
+      else if (r.kind === 'opLoad' && r.ok) { OP.F = { ...opDef(), ...(r.data || {}) }; OP.msg = 'Šablonas įkeltas – gali keisti ir paleisti.'; }
+      else if ((r.kind === 'opSave' || r.kind === 'opDel') && r.ok) OP.tpl = r.data || OP.tpl;
+      if (r.msg) toast(r.msg);
+      render();
+    } catch (e) {}
+  }
+  const ovn = d => (OP.vils.find(v => String(v.did) === String(d)) || {}).name || d;
+  const okind = t => t.kind || ((+t.pop || 0) >= Math.max(0, ...OP.F.tg.map(q => +q.pop || 0)) ? 'main' : 'norm');
+  const ofs = t => { const k = okind(t); return k === 'main' ? 20 : k === 'num' ? (t.fs || 20) : Math.max(1, +OP.F.ns || 3); };
+  const ouVal = v => (v === -1 ? 'ALL' : v > 0 ? String(v) : '');
+  const ouParse = v => { v = String(v || '').trim(); if (/^(all|visi|visus|max)$/i.test(v)) return -1; const n = Math.round(+v); return n > 0 ? n : 0; };
+  const ugrid = (obj, attr, skip) => `<div class="ug">${OU.filter(([u]) => !(skip || []).includes(u)).map(([u, n]) => `<label>${n}<input ${attr}="${u}" value="${ouVal((obj || {})[u])}" placeholder="0" autocomplete="off"></label>`).join('')}</div>`;
+  function tplList(run) {
+    if (!OP.tpl.length && !(S && S.tpl && S.tpl.length)) return '<div class="muted">Šablonų dar nėra. Užpildyk operaciją ir spausk „Išsaugoti šabloną“ (arba kompiuterio Operacijos lange).</div>';
+    const list = OP.tpl.length ? OP.tpl : S.tpl;
+    return list.map(t => `<div class="row"><div class="lab"><span>${esc(t.name)}</span><span>${esc(t.p || '')} · fake ${t.fk} · tikri ${t.rl}${t.cy > 1 ? ' · ciklai ' + t.cy : ''}</span></div>
+      <div style="display:flex;gap:6px;flex:none"><button class="chip on" data-opx="run" data-id="${esc(t.id)}" data-nm="${esc(t.name)}">▶ Paleisti</button>${run ? '' : `<button class="chip" data-opx="load" data-id="${esc(t.id)}">Įkelti</button><button class="chip" data-opx="del" data-id="${esc(t.id)}" aria-label="Ištrinti">✕</button>`}</div></div>`).join('');
+  }
+  function vOp() {
+    if (!OP.init) return `<div class="card"><div class="muted">${OP.busy ? 'Kraunama iš kompiuterio…' : 'Jungiamasi…'}</div></div>`;
+    const F = OP.F, mk = F.tg.filter(t => t.mode !== 'ne'), r0 = F.tg.find(t => t.mode === 'real'), srcIds = F.src || OP.vils.map(v => v.did);
+    let h = OP.msg ? `<div class="card" style="border:1px solid ${OP.msgOk ? '#3DBE84' : '#E5484D'}"><div style="font-size:14px">${esc(OP.msg)}</div></div>` : '';
+    h += `<div class="card"><div class="cap">Šablonai</div>${tplList(false)}</div>`;
+    h += `<div class="card"><div class="cap">Taikinys</div>
+      <input class="oin" id="opP" list="opPl" placeholder="Žaidėjo vardas" value="${esc(F.p || '')}" autocomplete="off"><datalist id="opPl">${OP.players.map(p => `<option value="${esc(p.n)}">${esc(p.a ? '[' + p.a + '] ' : '')}${p.v} k., ${p.pop} gyv.</option>`).join('')}</datalist>
+      <textarea class="oin" id="opXY" rows="2" placeholder="papildomos koordinatės, pvz. 101|45 (nebūtina)">${esc(F.xy || '')}</textarea>
+      <button class="btn2" data-opx="find">Rasti kaimus</button>
+      ${F.tg.length ? F.tg.map((t, i) => `<div class="tgt"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.name || '?')}</b><span class="muted">(${t.x}|${t.y}) · ${t.pop || '?'} gyv.</span></div>
+        ${t.bad ? '<div style="color:#FF8A8A;font-size:13px">Draugas / „nepulti“ – negalima</div>' : `<div class="chips">${[['ne', '—'], ['fake', 'Fake'], ['real', 'TIKRA']].map(([m, n]) => `<button class="chip ${t.mode === m ? (m === 'real' ? 're' : m === 'fake' ? 'fa' : 'on') : ''}" data-opx="mode" data-i="${i}" data-m="${m}">${n}</button>`).join('')}</div>`}
+        ${t.mode !== 'ne' ? `<div class="chips"><span class="muted" style="align-self:center">fake dydis:</span>${[['main', 'Pagr. 20'], ['norm', 'Papr. ' + (+F.ns || 3)], ['num', 'Kitas']].map(([k, n]) => `<button class="chip ${okind(t) === k ? 'on' : ''}" data-opx="kind" data-i="${i}" data-k="${k}">${n}</button>`).join('')}${okind(t) === 'num' ? `<input class="oin" style="width:80px" data-opf="fs" data-i="${i}" value="${t.fs || 20}" inputmode="numeric">` : ''}</div>` : ''}
+        ${t.mode === 'real' ? `<div class="muted">Katapultų taikiniai</div><div style="display:flex;gap:6px"><select class="oin" data-opf="cat1" data-i="${i}">${OCATS.map(([v, n]) => `<option value="${v}"${(t.cat1 || 99) == v ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="oin" data-opf="cat2" data-i="${i}"><option value="0">—</option>${OCATS.map(([v, n]) => `<option value="${v}"${(t.cat2 || 0) == v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+          ${(t.legs || []).map((l, j) => `<div class="leg"><div style="display:flex;gap:6px;align-items:center"><b>${j + 1}.</b><select class="oin" data-opf="ldid" data-i="${i}" data-j="${j}">${OP.vils.map(v => `<option value="${esc(v.did)}"${String(l.did) === String(v.did) ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select><button class="chip" data-opx="ldel" data-i="${i}" data-j="${j}" aria-label="Pašalinti bangą">✕</button></div>${ugrid(l.u, `data-opl="${i}:${j}" data-u`)}</div>`).join('')}
+          <button class="btn2" data-opx="ladd" data-i="${i}">+ banga</button><div class="muted">Eilės tvarka = nusileidimo tvarka. ALL = visi namie.</div>` : ''}</div>`).join('') : ''}</div>`;
+    h += `<div class="card"><div class="cap">Fake bangos</div>
+      <div class="muted">Vienoje bangoje (pvz. 1 katapulta, kartais + 1 taranas):</div>${ugrid(F.fu, 'data-opu', ['t9', 't11'])}
+      <label class="muted">Užpildas iki taikinio dydžio <select class="oin" data-opf="fl"><option value="">— be užpildo</option>${OU.filter(([u]) => !['t9', 't11'].includes(u)).map(([u, n]) => `<option value="${u}"${F.fl === u ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
+      <div class="ug"><label>Paprasto kaimo dydis<input data-opf="ns" value="${+F.ns || 3}" inputmode="numeric"></label><label>Bangų kiekvienam<input data-opf="n" value="${+F.n || 1}" inputmode="numeric"></label><label>Tarpas, s<input data-opf="g" value="${F.g != null ? F.g : 1}" inputmode="numeric"></label></div>
+      <div class="muted">Iš kurių kaimų siųsti fake (paeiliui):</div><div class="chips">${OP.vils.map(v => `<button class="chip ${srcIds.map(String).includes(String(v.did)) ? 'on' : ''}" data-opx="src" data-d="${esc(v.did)}">${esc(v.name)}</button>`).join('')}</div></div>`;
+    h += `<div class="card"><div class="cap">Ciklai ir laikas</div>
+      <div class="ug"><label>Ciklų (kai kariai grįžta)<input data-opf="cy" value="${+F.cy || 1}" inputmode="numeric"></label><label>Laukti karių iki, val.<input data-opf="w" value="${+F.w || 12}" inputmode="numeric"></label></div>
+      ${(+F.cy || 1) > 1 ? (r0 ? `<div class="muted">1 ciklas – TIKRA į ${esc(r0.name)}. Kituose cikluose tos pačios tikros bangos eina į:</div>` + [...Array((+F.cy || 1) - 1)].map((_, k) => `<label class="muted">${k + 2} ciklas<select class="oin" data-opf="cyl" data-k="${k}">${mk.map(t => `<option value="${t.x}|${t.y}"${((F.cyl || [])[k] || (r0.x + '|' + r0.y)) === t.x + '|' + t.y ? ' selected' : ''}>${esc(t.name)} (${t.x}|${t.y})</option>`).join('')}</select></label>`).join('') : '<div style="color:#F2B544;font-size:13px">Ciklams reikia bent vieno TIKRA kaimo.</div>') : ''}
+      <div class="muted">Siunčiama, kai VISI reikalingi kariai (ir herojus) bus namie – pirmoji banga po ~3 min., visos nusileidžia tą pačią sekundę.</div></div>`;
+    h += `<div style="display:flex;gap:8px"><button class="prim" data-opx="go"${OP.busy ? ' disabled' : ''}>${OP.busy ? esc(OP.busy) : '▶ Paleisti'}</button><button class="btn2" data-opx="save" style="flex:none;padding:0 14px">💾 Šablonas</button></div>`;
+    return h;
+  }
+  function opCollect() {                                       // įvestis → F (be perpiešimo)
+    const F = OP.F, m = $('main'); if (!F || !m) return;
+    const g = id => m.querySelector('#' + id); if (g('opP')) F.p = g('opP').value; if (g('opXY')) F.xy = g('opXY').value;
+    const fu = {}; m.querySelectorAll('[data-opu]').forEach(i => { const v = ouParse(i.value); if (v) fu[i.dataset.opu] = v; }); if (m.querySelector('[data-opu]')) F.fu = fu;
+    m.querySelectorAll('[data-opl]').forEach(i => { const [a, b] = i.dataset.opl.split(':').map(Number), l = ((F.tg[a] || {}).legs || [])[b]; if (!l) return; l.u = l.u || {}; const v = ouParse(i.value); if (v) l.u[i.dataset.u] = v; else delete l.u[i.dataset.u]; });
+    m.querySelectorAll('[data-opf]').forEach(i => { const k = i.dataset.opf, t = F.tg[+i.dataset.i];
+      if (k === 'fs' && t) t.fs = Math.max(1, Math.round(+i.value || 20)); else if ((k === 'cat1' || k === 'cat2') && t) t[k] = +i.value;
+      else if (k === 'ldid' && t) t.legs[+i.dataset.j].did = i.value; else if (k === 'cyl') { F.cyl = F.cyl || []; F.cyl[+i.dataset.k] = i.value; }
+      else if (k === 'fl') F.fl = i.value; else if (['ns', 'n', 'g', 'cy', 'w'].includes(k)) F[k] = +i.value || 0; });
+  }
+  function opCfg() { opCollect(); const F = OP.F; return { ...F, src: F.src || OP.vils.map(v => v.did), tg: F.tg.filter(t => t.mode !== 'ne' || true).map(t => ({ ...t })) }; }
+  function opClick(b) {
+    const a = b.dataset.opx, F = OP.F; opCollect();
+    if (a === 'find') { if (!F.p && !F.xy) return toast('Įrašyk žaidėją arba koordinates'); opSend({ c: 'opFind', p: F.p, xy: F.xy }, 'Ieškoma…'); return; }
+    if (a === 'run') { if (!confirm(`Paleisti šabloną „${b.dataset.nm}“? Bangos išeis, kai visi kariai bus namie.`)) return; opSend({ c: 'opRun', id: b.dataset.id }, 'Paleidžiama…'); return; }
+    if (a === 'load') { opSend({ c: 'opLoad', id: b.dataset.id }, 'Įkeliama…'); return; }
+    if (a === 'del') { if (!confirm('Ištrinti šabloną?')) return; opSend({ c: 'opDel', id: b.dataset.id }, 'Trinama…'); return; }
+    if (a === 'save') { const nm = prompt('Šablono pavadinimas:', (F.p || 'operacija') + ((+F.cy || 1) > 1 ? ' – ' + F.cy + ' ciklai' : '')); if (!nm) return; opSend({ c: 'opSave', name: nm.trim(), cfg: opCfg() }, 'Saugoma…'); return; }
+    if (a === 'go') { const c = opCfg(); const nf = c.tg.filter(t => t.mode === 'fake').length, nr = c.tg.filter(t => t.mode === 'real').length;
+      if (!nf && !nr) return toast('Pažymėk bent vieną kaimą Fake arba TIKRA');
+      if (!confirm(`Paleisti operaciją: fake ${nf} kaim. × ${c.n} bang., TIKRA ${nr}${(+c.cy || 1) > 1 ? ', ciklų ' + c.cy : ''}?`)) return; opSend({ c: 'opRun', cfg: c }, 'Paleidžiama…'); return; }
+    const i = +b.dataset.i, t = F.tg[i];
+    if (a === 'mode' && t) { t.mode = b.dataset.m; if (t.mode === 'real' && !(t.legs || []).length) t.legs = [{ did: OP.hero || (OP.vils[0] || {}).did, u: {} }]; }
+    else if (a === 'kind' && t) t.kind = b.dataset.k;
+    else if (a === 'ladd' && t) t.legs.push({ did: (t.legs[t.legs.length - 1] || {}).did || (OP.vils[0] || {}).did, u: {} });
+    else if (a === 'ldel' && t) t.legs.splice(+b.dataset.j, 1);
+    else if (a === 'src') { const ids = (F.src || OP.vils.map(v => v.did)).map(String), d = String(b.dataset.d); F.src = ids.includes(d) ? ids.filter(x => x !== d) : [...ids, d]; }
+    OP.msg = ''; OP.need = true; render();
+  }
+
   function header() {
     if (!S) { $('hs').innerHTML = err ? `<span class="pill r"><span class="dot"></span>Nėra ryšio</span><span>${esc(err)}</span>` : '<span>Jungiamasi…</span>'; return; }
     const old = Date.now() - S.ts > 3 * 60000;
@@ -236,6 +336,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     const ps = (S.plans || []).slice().reverse(), act = ps.filter(p => ['laukia', 'planuota', 'vykdoma'].includes(p.st));
     const lk = re => { for (const t of S.menu || []) for (const it of t.it) if (it.k === 'l' && re.test(it.l)) return `<button class="btn2" data-open="${esc(t.n)}" data-i="${it.i}"><span class="lab" style="display:none"><span>${esc(it.l)}</span></span>${esc(it.l.replace(/\s*\(.*$/, ''))}</button>`; return ''; };
     let h = `<div style="display:flex;gap:8px">${lk(/^Bangos/)}${lk(/^Operacija/)}</div>`;
+    if ((S.tpl || []).length) h += `<div class="card"><div class="cap">Operacijų šablonai</div>${tplList(true)}</div>`;
     if (!ps.length) h += '<div class="card"><div class="muted">Bangų planų nėra. Naują sukurk mygtuku „Bangos“ arba „Operacija“ viršuje.</div></div>';
     for (const p of ps) {
       const on = ['laukia', 'planuota', 'vykdoma'].includes(p.st), pk = 'p:' + p.id;
@@ -264,8 +365,8 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     header();
     if (!S) { m.innerHTML = `<div class="card"><div class="muted">${err ? 'Nepavyko gauti būsenos: ' + esc(err) + '. Patikrink, ar skripte pultas įjungtas ir ar adresas teisingas.' : 'Laukiama pirmos būsenos iš kompiuterio…'}</div></div>`; return; }
     const y = scrollY;
-    m.innerHTML = view === 'vils' ? vVils() : view === 'waves' ? vWaves() : vHome();
-    scrollTo(0, y);
+    if (view === 'op') { if (!OP.init && !OP.wait) opSend({ c: 'opInit' }, 'Kraunama…'); if (OP.need) { OP.need = false; m.innerHTML = vOp(); scrollTo(0, y); } }
+    else { m.innerHTML = view === 'vils' ? vVils() : view === 'waves' ? vWaves() : vHome(); scrollTo(0, y); }
     const bar = $('bar');
     if (cmdN || Object.keys(pend).length) { bar.style.display = 'block'; bar.textContent = 'Išsiųsta – laukiu, kol kompiuteris įvykdys (iki ~20 s)…'; }
     else if (err) { bar.style.display = 'block'; bar.textContent = 'Ryšio klaida: ' + err; }
@@ -273,7 +374,8 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   }
   document.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.parentElement && b.parentElement.id === 'nav') { view = b.dataset.v; LS.set('view', view); scrollTo(0, 0); render(); return; }
+    if (b.parentElement && b.parentElement.id === 'nav') { if (view === 'op') opCollect(); view = b.dataset.v; LS.set('view', view); OP.need = true; scrollTo(0, 0); render(); return; }
+    if (b.dataset.opx) { if (!OP.F && b.dataset.opx === 'run') { OP.F = opDef(); } if (b.dataset.opx === 'run' && view !== 'op') { if (!confirm(`Paleisti šabloną „${b.dataset.nm}“? Bangos išeis, kai visi kariai bus namie.`)) return; opSend({ c: 'opRun', id: b.dataset.id }, 'Paleidžiama…'); return; } opClick(b); return; }
     if (b.dataset.open != null) { winOpen(b.dataset.open, +b.dataset.i, b.querySelector('.lab span').textContent); return; }
     if (b.dataset.en != null) { const v = b.dataset.en === '1'; if (!v && !confirm('Sustabdyti skriptą?')) return; send({ c: 'en', v }, 'en'); return; }
     if (b.dataset.tile != null) { send({ c: 'tile', tab: b.dataset.tile, l: b.dataset.l, v: b.dataset.v === '1' }, `m:${b.dataset.tile}:${b.dataset.l}`); return; }
@@ -285,6 +387,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   if (DB && KEY) send({ c: 'ping', w: false });
   setInterval(() => { if (!document.hidden && DB && KEY) send({ c: 'ping', w: W.open }); }, 45000);
   setInterval(() => { if (!document.hidden && W.open) winPoll(); }, 1500);
+  setInterval(() => { if (!document.hidden && OP.wait) opPoll(); }, 1500);
   setInterval(() => { if (!document.hidden) poll(); }, 5000);
   setInterval(() => { if (!document.hidden) header(); }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
