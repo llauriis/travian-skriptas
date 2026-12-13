@@ -196,7 +196,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   }
   function dirtyInfo() { const n = Object.keys(W.dirty).length; if (!W.wait) $('wsp').textContent = n ? `✎ ${n} pakeit. – išsiųs mygtukas arba ⟳` : ''; }
   function paintWin() { const b = WB(), y = b.scrollTop, x = b.scrollLeft; b.innerHTML = cleanHtml(W.html, S && S.w);
-    for (const [k, v] of Object.entries(W.dirty)) { const t = findEl(v[0], v[2]); if (t) { t.value = v[1]; if (t.dataset.rmid !== k) { delete W.dirty[k]; W.dirty[t.dataset.rmid] = [t.dataset.rmid, v[1], v[2]]; } } }   // v23.31: dar neišsiųsti įvedimai išlieka
+    for (const [k, v] of Object.entries(W.dirty)) { const t = findEl(v[0], v[2]); if (t) { if (/^(checkbox|radio)$/i.test(t.type || '')) t.checked = !!v[1]; else t.value = v[1]; if (t.dataset.rmid !== k) { delete W.dirty[k]; W.dirty[t.dataset.rmid] = [t.dataset.rmid, v[1], v[2]]; } } }   // v23.31: dar neišsiųsti įvedimai išlieka
     b.scrollTop = y; b.scrollLeft = x; W.defer = false; dirtyInfo(); }
   async function winPoll() { if (!W.open || !DB || !KEY) return; try { winRender(await api('GET', 'win')); } catch (e) {} }
   function bindWin() {
@@ -206,14 +206,18 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
       const t = e.target.closest('[data-rmc]'); if (!t || !b.contains(t)) return;
       const tag = t.tagName, ty = (t.type || '').toLowerCase();
       if ((tag === 'INPUT' && !/^(checkbox|radio|button|submit|reset)$/.test(ty)) || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION') return;
+      if (tag === 'INPUT' && /^(checkbox|radio)$/.test(ty) && !t.dataset.rmlive) {   // v23.32: varnelės / pasirinkimai – irgi kaupiami telefone
+        if (ty === 'radio' && t.name) for (const [k, v] of Object.entries(W.dirty)) if (v[2] && v[2].a && v[2].a.name === t.name && v[2].a.type === 'radio') delete W.dirty[k];
+        W.dirty[t.dataset.rmid] = [t.dataset.rmid, t.checked, desc(t)]; dirtyInfo(); return;
+      }
       if (!(tag === 'INPUT' && /^(checkbox|radio)$/.test(ty))) e.preventDefault();
       winSend({ c: 'win', sets: flushSets(), click: t.dataset.rmid, d: desc(t) });
     });
     // v23.31: skaičiai / tekstas NEBESIUNČIAMI po kiekvieno įvedimo – kaupiami telefone ir išsiunčiami VISI kartu, kai spaudi mygtuką lange (Apskaičiuoti, Suplanuoti…) arba ⟳.
-    //  Iškart siunčiami tik pasirinkimai (select), nes jie keičia lango išdėstymą (pvz. Fake / TIKRA).
+    //  v23.32: ir pasirinkimai (select), varnelės – kaupiami. Iškart siunčiami tik laukai su data-rmlive (perjungia visą langą: Kaimas, Fake / TIKRA, ciklų sk.).
     const ch = e => { const t = e.target; if (!t.dataset || !t.dataset.rmid) return; const ty = (t.type || '').toLowerCase(); if (/^(checkbox|radio)$/.test(ty)) return;
       W.dirty[t.dataset.rmid] = [t.dataset.rmid, t.value, desc(t)]; dirtyInfo();
-      if ((t.tagName === 'SELECT' || t.dataset.rmlive) && e.type === 'change') {   // data-rmlive – laukas keičia lango išdėstymą (ciklų sk., fake dydis) – siunčiamas palikus lauką
+      if (t.dataset.rmlive && e.type === 'change') {   // data-rmlive – laukas keičia lango išdėstymą (ciklų sk., fake dydis) – siunčiamas palikus lauką
         clearTimeout(W.flushT); W.flushT = setTimeout(() => { const sets = flushSets(); if (sets.length) winSend({ c: 'win', sets }); }, 150); } };
     b.addEventListener('change', ch); b.addEventListener('input', ch);
     b.addEventListener('focusout', () => setTimeout(() => { if (W.defer && !(document.activeElement && b.contains(document.activeElement))) paintWin(); }, 200));
@@ -395,7 +399,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     if (b.dataset.seg != null) { if (b.classList.contains('act')) return; send({ c: 'seg', tab: b.dataset.seg, l: b.dataset.l, o: +b.dataset.o }, `m:${b.dataset.seg}:${b.dataset.l}`); return; }
     if (b.dataset.cancel != null) { if (!confirm(b.dataset.cancel === '*' ? 'Atšaukti visus aktyvius planus?' : 'Atšaukti šį planą?')) return; send({ c: 'plan', id: b.dataset.cancel }, 'p:' + b.dataset.cancel); }
   });
-  document.addEventListener('change', e => { const s = e.target.closest('select[data-role]'); if (s) send({ c: 'role', did: s.dataset.role, v: s.value }, 'r:' + s.dataset.role); });
+  document.addEventListener('change', e => { const s = e.target.closest('select[data-role]'); if (s && !s.closest('#wb')) send({ c: 'role', did: s.dataset.role, v: s.value }, 'r:' + s.dataset.role); });
   bindWin(); render(); poll();
   if (DB && KEY) send({ c: 'ping', w: false });
   setInterval(() => { if (!document.hidden && DB && KEY) send({ c: 'ping', w: W.open }); }, 45000);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.31
+// @version      23.32
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -853,7 +853,7 @@
     const box = document.createElement('div'); box.id = 'abTm'; box.dataset.h = String(h0);
     box.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #555;border-radius:8px;padding:10px;max-height:80vh;overflow:auto;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4);min-width:480px;max-width:96vw';
     const row = ([k, v]) => `<tr style="border-top:1px solid #eee"><td style="padding:2px 8px 2px 0">${k}</td><td style="text-align:right;padding:2px 8px"><b>${pct(v)}</b></td><td style="text-align:right;color:#555">${hh(v)}</td></tr>`;
-    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Laiko apskaita – ką skriptas veikė</b><span><select id="abTmH">${[3, 6, 12, 24].map(x => `<option value="${x}"${x === h0 ? ' selected' : ''}>${x} val.</option>`).join('')}</select> <button id="abTmX" style="border:0;background:#555;color:#fff;border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></span></div>
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Laiko apskaita – ką skriptas veikė</b><span><select data-rmlive="1" id="abTmH">${[3, 6, 12, 24].map(x => `<option value="${x}"${x === h0 ? ' selected' : ''}>${x} val.</option>`).join('')}</select> <button id="abTmX" style="border:0;background:#555;color:#fff;border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></span></div>
       <div style="color:#555;margin-bottom:6px">Skaičiuojama iš veiksmų žurnalo: kiekvienos būsenos trukmė = laikas iki kitos. „Tyla“ – kai žurnale ilgiau nei 15 min. nieko nebuvo (skriptas stovėjo, puslapis užšalo arba kompiuteris miegojo).</div>
       <div style="font-weight:bold;margin:4px 0">Pagal veiklą</div><table style="border-collapse:collapse;width:100%">${sorted(R.cat).map(row).join('') || '<tr><td>žurnalas tuščias</td></tr>'}</table>
       <div style="font-weight:bold;margin:10px 0 4px">Pagal kaimą (kiek laiko praleista kaime ir kas ten daugiausia)</div>
@@ -886,7 +886,7 @@
     const rowsH = vs.map(v => { const r = by[String(v.did)]; return `<tr><td style="padding:2px 6px;border-bottom:1px solid #ddd"><b>${vn(v.did)}</b></td>${units.map(u => `<td style="${td}">${r && r.n[u] ? fmt(r.n[u]) : '–'}</td>`).join('')}<td style="${td}">${r ? fmt(r.c) : '–'}</td><td style="${td}">${r ? r.k : 0}</td></tr>`; }).join('');
     const box = document.createElement('div'); box.id = 'abTr';
     box.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #555;border-radius:8px;padding:10px;max-height:80vh;overflow:auto;font:12px sans-serif;max-width:96vw';
-    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Kariai per ${h} val. (skripto užsakyti)</b><span><select id="abTrH">${[6, 12, 24, 48, 168].map(x => `<option value="${x}"${x === h ? ' selected' : ''}>${x === 168 ? '7 d.' : x + ' val.'}</option>`).join('')}</select> <button id="abTrX" style="border:0;background:#555;color:#fff;border-radius:4px;padding:2px 8px">✕</button></span></div>`
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Kariai per ${h} val. (skripto užsakyti)</b><span><select data-rmlive="1" id="abTrH">${[6, 12, 24, 48, 168].map(x => `<option value="${x}"${x === h ? ' selected' : ''}>${x === 168 ? '7 d.' : x + ' val.'}</option>`).join('')}</select> <button id="abTrX" style="border:0;background:#555;color:#fff;border-radius:4px;padding:2px 8px">✕</button></span></div>`
       + (a.length ? `<table style="border-collapse:collapse"><tr><th style="padding:2px 6px;background:#eee;text-align:left">Kaimas</th>${units.map(u => `<th style="${th}">${TU_NAME[u]}</th>`).join('')}<th style="${th}">Resursai</th><th style="${th}">Užsak.</th></tr>${rowsH}`
         + `<tr><td style="padding:2px 6px"><b>Viso</b></td>${units.map(u => `<td style="${td}"><b>${fmt(tot.n[u] || 0)}</b></td>`).join('')}<td style="${td}"><b>${fmt(tot.c)}</b></td><td></td></tr>`
         + `<tr><td style="padding:2px 6px;color:#555">per valandą</td>${units.map(u => `<td style="${td};color:#555">${fmt((tot.n[u] || 0) / Math.min(h, span))}</td>`).join('')}<td style="${td};color:#555">${fmt(tot.c / Math.min(h, span))}</td><td></td></tr></table>`
@@ -908,7 +908,7 @@
     box.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #555;border-radius:8px;padding:10px;max-height:80vh;overflow:auto;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4);min-width:520px;max-width:92vw';
     box.innerHTML = '<div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>Veiksmų žurnalas – paskutinės 24 val. (naujausi viršuje)</b><button id="abActX" style="border:0;background:#555;color:#fff;border-radius:4px;cursor:pointer">✕</button></div>'
       + '<div id="abActS"></div>'
-      + '<div style="margin:6px 0"><select id="abActV"><option value="">Visi kaimai</option>' + vs.map(v => `<option value="${v.did}">${esc(v.name || v.did)}</option>`).join('') + '</select> '
+      + '<div style="margin:6px 0"><select data-rmlive="1" id="abActV"><option value="">Visi kaimai</option>' + vs.map(v => `<option value="${v.did}">${esc(v.name || v.did)}</option>`).join('') + '</select> '
       + '<label><input type="checkbox" id="abActK"> tik statybos ir įspėjimai</label></div><div id="abActB"></div>';
     document.body.appendChild(box);
     document.getElementById('abActX').onclick = () => box.remove();
@@ -1594,9 +1594,9 @@
     let paintT = () => {
       const near = t => Math.min(...vs.filter(v => v.x != null).map(v => dist(v, t)));
       $('abOpT').innerHTML = targets.length ? targets.map((t, i) => `<div data-i="${i}" style="border-top:1px solid #e5d9c5;padding:3px 0">
-          <select data-mode style="${inp}"><option value="ne"${t.mode === 'ne' ? ' selected' : ''}>—</option><option value="fake"${t.mode === 'fake' ? ' selected' : ''}>Fake</option><option value="real"${t.mode === 'real' ? ' selected' : ''}>TIKRA</option></select>
+          <select data-rmlive="1" data-mode style="${inp}"><option value="ne"${t.mode === 'ne' ? ' selected' : ''}>—</option><option value="fake"${t.mode === 'fake' ? ' selected' : ''}>Fake</option><option value="real"${t.mode === 'real' ? ' selected' : ''}>TIKRA</option></select>
           <b>${esc(t.name || '?')}</b> (${t.x}|${t.y}) ${t.pop ? t.pop + ' gyv.' : ''} · iki artimiausio tavo kaimo ${near(t).toFixed(1)} lauk.
-          ${t.mode !== 'ne' ? ` · fake: <select data-kind style="${inp}">${[['main', 'Pagrindinis (20)'], ['norm', `Paprastas (${nsV()})`], ['num', 'Kitas skaičius']].map(([k, n]) => `<option value="${k}"${opKind(t, targets) === k ? ' selected' : ''}>${n}</option>`).join('')}</select>${opKind(t, targets) === 'num' ? ` <input data-fs size="2" value="${t.fs || 20}" style="${inp}">` : ''}` : ''}
+          ${t.mode !== 'ne' ? ` · fake: <select data-rmlive="1" data-kind style="${inp}">${[['main', 'Pagrindinis (20)'], ['norm', `Paprastas (${nsV()})`], ['num', 'Kitas skaičius']].map(([k, n]) => `<option value="${k}"${opKind(t, targets) === k ? ' selected' : ''}>${n}</option>`).join('')}</select>${opKind(t, targets) === 'num' ? ` <input data-fs size="2" value="${t.fs || 20}" style="${inp}">` : ''}` : ''}
           ${t.mode === 'real' ? `<div style="margin:3px 0 0 16px;background:#fee;padding:3px;border-radius:4px">Katapultų taikinys <select data-c1 style="${inp}">${cats}</select> 2-as <select data-c2 style="${inp}"><option value="0">—</option>${cats}</select>
             ${(t.legs || []).map((l, j) => `<div data-j="${j}" style="margin:3px 0">${j + 1}. iš <select data-did style="${inp}">${opt}</select> ${unitIn('data-ru', l.u)} <button data-del>✕</button></div>`).join('')}
             <button data-add>+ banga</button> <span style="color:#666">(eilės tvarka – nusileidimo tvarka; ALL = visi namie)</span></div>` : ''}</div>`).join('') : '<i>Įrašyk žaidėją ir spausk „Rasti kaimus“ arba įrašyk koordinates.</i>';
@@ -4223,7 +4223,7 @@
     const cp = jget('cpInfo', null);
     box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Auto kaimų įkūrimas</b><button id="abExpX" style="border:0;background:#375;color:#fff;border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
       <label style="display:block;margin:4px 0"><input type="checkbox" id="abExpOn" ${c.on ? 'checked' : ''}> <b>Įjungta</b> – skriptas pats ruoš kolonistus ir kurs naujus kaimus<br><span style="color:#666">Išjungus – nieko nedaro: kolonistai neruošiami, resursai jiems nelaikomi, Rezidencija nekeliama, kariai ir siuntimas į HAMMER nestabdomi</span></label>
-      <div style="margin:4px 0">Centras: <select id="abExpC">${opt('HAMMER', 'HAMMER kaimas', c.center === 'HAMMER')}${vl.map(v => opt(v.did, v.name + ' (' + v.x + '|' + v.y + ')', c.center === v.did)).join('')}${opt('XY', 'koordinatės…', c.center === 'XY')}</select>
+      <div style="margin:4px 0">Centras: <select data-rmlive="1" id="abExpC">${opt('HAMMER', 'HAMMER kaimas', c.center === 'HAMMER')}${vl.map(v => opt(v.did, v.name + ' (' + v.x + '|' + v.y + ')', c.center === v.did)).join('')}${opt('XY', 'koordinatės…', c.center === 'XY')}</select>
         <span id="abExpXY" style="display:${c.center === 'XY' ? 'inline' : 'none'}"> x <input id="abExpCx" size="4" value="${c.x ?? ''}"> y <input id="abExpCy" size="4" value="${c.y ?? ''}"></span></div>
       <div style="margin:4px 0">Spindulys: <input id="abExpR" size="3" value="${c.radius}"> lauk. (nerasta – didinama iki ${EXP_R_MAX})</div>
       <div style="margin:4px 0">Vieta: <select id="abExpP">${opt('artimiausia', 'artimiausia centrui', c.pref !== 'grudai')}${opt('grudai', 'daugiausia grūdų laukų (9c/15c), tada artimiausia', c.pref === 'grudai')}</select></div>
@@ -6797,7 +6797,7 @@
       const lst = myOrders(cur);
       const nm = x => `${BNAME[x.gid] || 'gid ' + x.gid} ${x.lvl} lyg. (vieta ${x.slot})`;
       box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Statybų užsakymai</b><button id="abOrX" style="border:0;background:#a63;color:#fff;border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
-        <div style="margin-bottom:6px">Kaimas: <select id="abOrV">${vs.map(v => `<option value="${v.did}"${v.did === cur ? ' selected' : ''}>${v.name}</option>`).join('')}</select></div>
+        <div style="margin-bottom:6px">Kaimas: <select data-rmlive="1" id="abOrV">${vs.map(v => `<option value="${v.did}"${v.did === cur ? ' selected' : ''}>${v.name}</option>`).join('')}</select></div>
         ${!bl.length ? '<div style="color:#a22">Šio kaimo pastatų sąrašas dar nežinomas – skriptas jį sužinos, kai apsilankys šiame kaime (~10 min.).</div>' : ''}
         <div style="font-weight:bold;margin:6px 0 3px">Laukia vykdymo (pirmiau už planą, eilės tvarka):</div>
         ${lst.length ? lst.map((o, i) => `<div style="border-top:1px solid #eee;padding:2px 0">${i + 1}. ${o.type === 'demo' ? 'Nugriauti' : o.type === 'new' ? 'Pastatyti' : 'Kelti'} ${BNAME[o.gid] || o.gid} (vieta ${o.slot})${o.type !== 'demo' ? ' iki ' + o.to + ' lyg.' : ''} <button data-del="${o.id}" style="border:0;background:#a22;color:#fff;border-radius:3px;cursor:pointer">✕</button></div>`).join('') : '<div style="color:#555">nėra</div>'}
@@ -8729,7 +8729,7 @@
       const tc = trainCfgFor(cur), cnt = (jget('troopCnts', {})[cur] || {}), on = GM_getValue('trainOn', true);
       box.innerHTML = `<div style="position:sticky;top:-10px;z-index:2;background:#f6fff4;padding:4px 0;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Karių gamyba</b><button id="abTrX" style="border:0;background:#686;color:#fff;border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
         <div style="margin-bottom:6px"><button id="abTrAll" style="border:0;border-radius:4px;padding:3px 8px;color:#fff;cursor:pointer;background:${on ? '#686' : '#a44'}">Visi kaimai: ${on ? 'ĮJUNGTA' : 'IŠJUNGTA'}</button></div>
-        <div style="margin-bottom:6px">Kaimas: <select id="abTrV">${vil.map(v => `<option value="${v.did}"${v.did === cur ? ' selected' : ''}>${v.name} (${roleOf(v.did)})</option>`).join('')}</select></div>
+        <div style="margin-bottom:6px">Kaimas: <select data-rmlive="1" id="abTrV">${vil.map(v => `<option value="${v.did}"${v.did === cur ? ' selected' : ''}>${v.name} (${roleOf(v.did)})</option>`).join('')}</select></div>
         <div style="margin-bottom:6px">${[['auto', 'AUTO (skripto logika)'], ['off', 'IŠJUNGTA'], ['custom', 'PASIRINKTA']].map(([m, t]) => `<label style="margin-right:10px"><input type="radio" name="abTrM" value="${m}"${tc.mode === m ? ' checked' : ''}> ${t}</label>`).join('')}</div>
         <table id="abTrU" style="border-collapse:collapse;width:100%;${tc.mode === 'custom' ? '' : 'opacity:.4'}"><tr style="background:#dfeedd"><th style="text-align:left;padding:3px">Karys</th><th>Turi${cnt.ts ? ' (' + hhmm(cnt.ts) + ')' : ''}</th><th>Iki kiek (0 – negaminti)</th></tr>
         ${Object.entries(UNITS_R).map(([u, d]) => `<tr style="border-top:1px solid #cdc"><td style="padding:3px">${d.n}</td><td style="text-align:center">${cnt.c && cnt.c[u] != null ? cnt.c[u] : '–'}</td><td style="text-align:center"><input data-u="${u}" type="number" min="0" step="10" value="${(tc.units || {})[u] || 0}" style="width:70px"></td></tr>`).join('')}</table>
