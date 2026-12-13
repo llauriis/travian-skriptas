@@ -154,6 +154,8 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   }
   function winClose(remote) { W.open = false; $('wo').classList.remove('on'); document.body.style.overflow = ''; if (remote) send({ c: 'close' }); }
   function winSend(c) { const cid = 'c' + Date.now().toString(36) + (++W.cidN); c.cid = cid; W.pendCmd[cid] = c; W.wait = cid; $('wsp').textContent = 'siunčiama…'; send(c); setTimeout(winPoll, 1200); return cid; }
+  const LIVE = '[data-rmlive],[data-mode],[data-kind],#abOrV,#abTrV,#abTmH,#abTrH,#abActV,#abExpC,#abOpNs,#abOpCy';   // perjungia lango vaizdą – siunčiama iškart (veikia ir su senesniu skriptu)
+  const isLive = t => { try { return t.matches(LIVE); } catch (e) { return false; } };
   function flushSets() { const sets = Object.values(W.dirty); W.dirty = {}; return sets; }
   function desc(t) { const a = {}; for (const at of t.attributes) { const n = at.name; if (/^data-rm/.test(n)) continue; if (/^data-/.test(n) || n === 'id' || n === 'name' || n === 'type' || (n === 'value' && /^(checkbox|radio|button|submit)$/i.test(t.type || ''))) a[n] = at.value; } const o = []; for (let q = t.parentElement; q && q !== WB() && o.length < 6; q = q.parentElement) for (const k of ['i', 'j', 'cy']) if (q.dataset && q.dataset[k] != null) o.push(k + '=' + q.dataset[k]);
     return { g: t.tagName, a, x: (t.textContent || '').trim().slice(0, 60), p: o.join('/') }; }
@@ -186,7 +188,8 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     if (!w.html) { if (!w.dlg) winClose(false); return; }
     W.html = w.html; if (w.title) $('wt').textContent = w.title;
     const a = document.activeElement;
-    if (a && WB().contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !/^(checkbox|radio|button|submit)$/i.test(a.type || '')) { W.defer = true; return; }
+    if (!W.force && a && WB().contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|button|submit)$/i.test(a.type || '')) { W.defer = true; return; }
+    W.force = false;
     paintWin();
   }
   function findEl(rmid, d) {                                  // tas pats laukas po perpiešimo (data-rmid gali pasikeisti – tada pagal požymius)
@@ -206,23 +209,23 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
       const t = e.target.closest('[data-rmc]'); if (!t || !b.contains(t)) return;
       const tag = t.tagName, ty = (t.type || '').toLowerCase();
       if ((tag === 'INPUT' && !/^(checkbox|radio|button|submit|reset)$/.test(ty)) || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'OPTION') return;
-      if (tag === 'INPUT' && /^(checkbox|radio)$/.test(ty) && !t.dataset.rmlive) {   // v23.32: varnelės / pasirinkimai – irgi kaupiami telefone
+      if (tag === 'INPUT' && /^(checkbox|radio)$/.test(ty) && !isLive(t)) {   // v23.32: varnelės / pasirinkimai – irgi kaupiami telefone
         if (ty === 'radio' && t.name) for (const [k, v] of Object.entries(W.dirty)) if (v[2] && v[2].a && v[2].a.name === t.name && v[2].a.type === 'radio') delete W.dirty[k];
         W.dirty[t.dataset.rmid] = [t.dataset.rmid, t.checked, desc(t)]; dirtyInfo(); return;
       }
       if (!(tag === 'INPUT' && /^(checkbox|radio)$/.test(ty))) e.preventDefault();
-      winSend({ c: 'win', sets: flushSets(), click: t.dataset.rmid, d: desc(t) });
+      W.force = true; winSend({ c: 'win', sets: flushSets(), click: t.dataset.rmid, d: desc(t) });
     });
     // v23.31: skaičiai / tekstas NEBESIUNČIAMI po kiekvieno įvedimo – kaupiami telefone ir išsiunčiami VISI kartu, kai spaudi mygtuką lange (Apskaičiuoti, Suplanuoti…) arba ⟳.
     //  v23.32: ir pasirinkimai (select), varnelės – kaupiami. Iškart siunčiami tik laukai su data-rmlive (perjungia visą langą: Kaimas, Fake / TIKRA, ciklų sk.).
     const ch = e => { const t = e.target; if (!t.dataset || !t.dataset.rmid) return; const ty = (t.type || '').toLowerCase(); if (/^(checkbox|radio)$/.test(ty)) return;
       W.dirty[t.dataset.rmid] = [t.dataset.rmid, t.value, desc(t)]; dirtyInfo();
-      if (t.dataset.rmlive && e.type === 'change') {   // data-rmlive – laukas keičia lango išdėstymą (ciklų sk., fake dydis) – siunčiamas palikus lauką
+      if (isLive(t) && e.type === 'change') { if (t.tagName === 'SELECT') t.blur();   // data-rmlive – laukas keičia lango išdėstymą (ciklų sk., fake dydis) – siunčiamas palikus lauką
         clearTimeout(W.flushT); W.flushT = setTimeout(() => { const sets = flushSets(); if (sets.length) winSend({ c: 'win', sets }); }, 150); } };
     b.addEventListener('change', ch); b.addEventListener('input', ch);
     b.addEventListener('focusout', () => setTimeout(() => { if (W.defer && !(document.activeElement && b.contains(document.activeElement))) paintWin(); }, 200));
     $('wx').onclick = () => { const sets = flushSets(); if (sets.length && !confirm(`Yra ${sets.length} neišsiųstų pakeitimų. Išsiųsti juos į kompiuterį prieš uždarant?`)) { winClose(true); return; } if (sets.length) send({ c: 'win', sets }); winClose(true); };
-    $('wr').onclick = () => winSend({ c: 'win', sets: flushSets() });
+    $('wr').onclick = () => { W.force = true; try { document.activeElement && document.activeElement.blur(); } catch (e) {} winSend({ c: 'win', sets: flushSets() }); };
   }
 
   // ---- Operacija telefone (forma + šablonai) ----
