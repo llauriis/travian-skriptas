@@ -155,7 +155,8 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   function winClose(remote) { W.open = false; $('wo').classList.remove('on'); document.body.style.overflow = ''; if (remote) send({ c: 'close' }); }
   function winSend(c) { const cid = 'c' + Date.now().toString(36) + (++W.cidN); c.cid = cid; W.pendCmd[cid] = c; W.wait = cid; $('wsp').textContent = 'siunčiama…'; send(c); setTimeout(winPoll, 1200); return cid; }
   function flushSets() { const sets = Object.values(W.dirty); W.dirty = {}; return sets; }
-  function desc(t) { const a = {}; for (const at of t.attributes) { const n = at.name; if (/^data-rm/.test(n)) continue; if (/^data-/.test(n) || n === 'id' || n === 'name' || n === 'type' || (n === 'value' && /^(checkbox|radio|button|submit)$/i.test(t.type || ''))) a[n] = at.value; } return { g: t.tagName, a, x: (t.textContent || '').trim().slice(0, 60) }; }
+  function desc(t) { const a = {}; for (const at of t.attributes) { const n = at.name; if (/^data-rm/.test(n)) continue; if (/^data-/.test(n) || n === 'id' || n === 'name' || n === 'type' || (n === 'value' && /^(checkbox|radio|button|submit)$/i.test(t.type || ''))) a[n] = at.value; } const o = []; for (let q = t.parentElement; q && q !== WB() && o.length < 6; q = q.parentElement) for (const k of ['i', 'j', 'cy']) if (q.dataset && q.dataset[k] != null) o.push(k + '=' + q.dataset[k]);
+    return { g: t.tagName, a, x: (t.textContent || '').trim().slice(0, 60), p: o.join('/') }; }
   function cleanHtml(html, host) {
     const d = new DOMParser().parseFromString('<div id="rmroot">' + html + '</div>', 'text/html'), root = d.getElementById('rmroot');
     root.querySelectorAll('script,iframe,object,embed,link,meta,style,base,frame,frameset').forEach(x => x.remove());
@@ -169,7 +170,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     const id = w.ts + ':' + w.seq; if (id === W.seq) return;
     if (W.open && !W.ready) { if (w.cid !== W.openCid) return; W.ready = true; }
     W.seq = id;
-    if (w.cid && w.cid === W.wait) { W.wait = ''; $('wsp').textContent = ''; }
+    if (w.cid && w.cid === W.wait) { W.wait = ''; $('wsp').textContent = ''; dirtyInfo(); }
     for (const m of w.toasts || []) toast(m);
     if (w.err) toast(w.err);
     if (w.dlg && w.dlg.cid && W.pendCmd[w.dlg.cid]) {
@@ -188,7 +189,15 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     if (a && WB().contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !/^(checkbox|radio|button|submit)$/i.test(a.type || '')) { W.defer = true; return; }
     paintWin();
   }
-  function paintWin() { const b = WB(), y = b.scrollTop, x = b.scrollLeft; b.innerHTML = cleanHtml(W.html, S && S.w); b.scrollTop = y; b.scrollLeft = x; W.defer = false; }
+  function findEl(rmid, d) {                                  // tas pats laukas po perpiešimo (data-rmid gali pasikeisti – tada pagal požymius)
+    const b = WB(); let t = b.querySelector('[data-rmid="' + rmid + '"]'); if (t) return t;
+    if (!d) return null; const ks = Object.keys(d.a || {}); if (!ks.length) return null;
+    return [...b.querySelectorAll(d.g)].find(e => ks.every(k => e.getAttribute(k) === d.a[k]) && (d.p == null || desc(e).p === d.p)) || null;
+  }
+  function dirtyInfo() { const n = Object.keys(W.dirty).length; if (!W.wait) $('wsp').textContent = n ? `✎ ${n} pakeit. – išsiųs mygtukas arba ⟳` : ''; }
+  function paintWin() { const b = WB(), y = b.scrollTop, x = b.scrollLeft; b.innerHTML = cleanHtml(W.html, S && S.w);
+    for (const [k, v] of Object.entries(W.dirty)) { const t = findEl(v[0], v[2]); if (t) { t.value = v[1]; if (t.dataset.rmid !== k) { delete W.dirty[k]; W.dirty[t.dataset.rmid] = [t.dataset.rmid, v[1], v[2]]; } } }   // v23.31: dar neišsiųsti įvedimai išlieka
+    b.scrollTop = y; b.scrollLeft = x; W.defer = false; dirtyInfo(); }
   async function winPoll() { if (!W.open || !DB || !KEY) return; try { winRender(await api('GET', 'win')); } catch (e) {} }
   function bindWin() {
     const b = WB();
@@ -200,11 +209,15 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
       if (!(tag === 'INPUT' && /^(checkbox|radio)$/.test(ty))) e.preventDefault();
       winSend({ c: 'win', sets: flushSets(), click: t.dataset.rmid, d: desc(t) });
     });
+    // v23.31: skaičiai / tekstas NEBESIUNČIAMI po kiekvieno įvedimo – kaupiami telefone ir išsiunčiami VISI kartu, kai spaudi mygtuką lange (Apskaičiuoti, Suplanuoti…) arba ⟳.
+    //  Iškart siunčiami tik pasirinkimai (select), nes jie keičia lango išdėstymą (pvz. Fake / TIKRA).
     const ch = e => { const t = e.target; if (!t.dataset || !t.dataset.rmid) return; const ty = (t.type || '').toLowerCase(); if (/^(checkbox|radio)$/.test(ty)) return;
-      W.dirty[t.dataset.rmid] = [t.dataset.rmid, t.value, desc(t)]; clearTimeout(W.flushT); W.flushT = setTimeout(() => { const sets = flushSets(); if (sets.length) winSend({ c: 'win', sets }); }, e.type === 'change' ? 150 : 900); };
+      W.dirty[t.dataset.rmid] = [t.dataset.rmid, t.value, desc(t)]; dirtyInfo();
+      if ((t.tagName === 'SELECT' || t.dataset.rmlive) && e.type === 'change') {   // data-rmlive – laukas keičia lango išdėstymą (ciklų sk., fake dydis) – siunčiamas palikus lauką
+        clearTimeout(W.flushT); W.flushT = setTimeout(() => { const sets = flushSets(); if (sets.length) winSend({ c: 'win', sets }); }, 150); } };
     b.addEventListener('change', ch); b.addEventListener('input', ch);
     b.addEventListener('focusout', () => setTimeout(() => { if (W.defer && !(document.activeElement && b.contains(document.activeElement))) paintWin(); }, 200));
-    $('wx').onclick = () => winClose(true);
+    $('wx').onclick = () => { const sets = flushSets(); if (sets.length && !confirm(`Yra ${sets.length} neišsiųstų pakeitimų. Išsiųsti juos į kompiuterį prieš uždarant?`)) { winClose(true); return; } if (sets.length) send({ c: 'win', sets }); winClose(true); };
     $('wr').onclick = () => winSend({ c: 'win', sets: flushSets() });
   }
 

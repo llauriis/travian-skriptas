@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.30
+// @version      23.31
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -1567,10 +1567,10 @@
       <div style="padding:4px;background:#eef;border-radius:4px;margin:6px 0"><b>FAKE bangos</b> – kiekvienam „Fake“ kaimui po <input id="abOpN" size="3" value="${cfg.n || 10}" style="${inp}"> bangų, kas <input id="abOpG" size="3" value="${cfg.g != null ? cfg.g : 1}" style="${inp}"> s.
         <div style="margin:3px 0">Vienoje fake bangoje: ${unitIn('data-fu', cfg.fu || { t8: 1 })}</div>
         <div style="margin:3px 0">+ užpildas iki taikinio fake dydžio: <select id="abOpFl" style="${inp}"><option value="">— (be užpildo)</option>${Object.entries(WAVE_U).filter(([u]) => !['t9', 't10', 't11'].includes(u)).map(([u, n]) => `<option value="${u}"${(cfg.fl != null ? cfg.fl : 't1') === u ? ' selected' : ''}>${n}</option>`).join('')}</select>
-          · paprasto kaimo fake dydis <input id="abOpNs" size="2" value="${cfg.ns || 3}" style="${inp}">
+          · paprasto kaimo fake dydis <input data-rmlive="1" id="abOpNs" size="2" value="${cfg.ns || 3}" style="${inp}">
           <div style="color:#666">Fake su MAŽIAU karių nei taikinio susibūrimo vietos lygis išsiduoda (gynėjas mato karių rūšis). Prie kiekvieno taikinio pasirink: Pagrindinis (susib. vieta 20 → 20 karių), Paprastas (skaičius čia) arba Kitas.</div></div>
         <div>Iš kurių kaimų (paeiliui): ${vs.map(v => `<label style="white-space:nowrap"><input type="checkbox" data-src="${v.did}" ${!cfg.src || cfg.src.includes(String(v.did)) ? 'checked' : ''}> ${esc(v.name)}</label>`).join(' ')}</div></div>
-      <div style="padding:4px;background:#efe;border-radius:4px;margin:6px 0"><b>Ciklai</b>: kartoti <input id="abOpCy" size="2" value="${cfg.cy || 1}" style="${inp}"> k. (kiekvieną kartą – kai VISI kariai grįš namie; fake kiekvieną ciklą – į visus kitus pažymėtus kaimus)
+      <div style="padding:4px;background:#efe;border-radius:4px;margin:6px 0"><b>Ciklai</b>: kartoti <input data-rmlive="1" id="abOpCy" size="2" value="${cfg.cy || 1}" style="${inp}"> k. (kiekvieną kartą – kai VISI kariai grįš namie; fake kiekvieną ciklą – į visus kitus pažymėtus kaimus)
         <div id="abOpCyL"></div></div>
       <div>Nusileidimas: <label><input type="radio" name="abOpWhen" value="asap" ${cfg.when !== 'fixed' ? 'checked' : ''}> <b>kuo anksčiau</b> (apskaičiuoja pats)</label>
         <label><input type="radio" name="abOpWhen" value="auto" ${cfg.when === 'auto' ? 'checked' : ''}> <b>kai visi kariai (ir herojus) bus namie</b> – laukti iki <input id="abOpW" size="3" value="${cfg.w || 12}" style="${inp}"> val.</label>
@@ -2026,7 +2026,8 @@
     const w = jget('rmWin', null); w.ts = Date.now(); jset('rmWin', w); el.dataset.t = String(Date.now());
     const byDesc = d => {                                                  // elementas perpieštas (pvz. kas sekundę) – ieškom pagal žymę, data-* / name / id ir tekstą
       if (!d || !d.g || !/^[A-Z0-9]+$/.test(d.g)) return null;
-      const c = [...el.querySelectorAll(d.g)].filter(e => Object.entries(d.a || {}).every(([k, v]) => e.getAttribute(k) === v) && (!d.x || (e.textContent || '').trim().slice(0, 60) === d.x));
+      const path = e => { const o = []; for (let q = e.parentElement; q && q !== el && o.length < 6; q = q.parentElement) for (const k of ['i', 'j', 'cy']) if (q.dataset && q.dataset[k] != null) o.push(k + '=' + q.dataset[k]); return o.join('/'); };   // v23.31: vieta (kuris taikinys / banga)
+      const c = [...el.querySelectorAll(d.g)].filter(e => Object.entries(d.a || {}).every(([k, v]) => e.getAttribute(k) === v) && (!d.x || (e.textContent || '').trim().slice(0, 60) === d.x) && (d.p == null || path(e) === d.p));
       return c.length === 1 || (c.length > 1 && d.a && Object.keys(d.a).length) ? c[0] : null;
     };
     const find = (id, d) => el.querySelector(`[data-rmid="${String(id).replace(/[^\d]/g, '')}"]`) || (el.dataset.rmid === String(id) ? el : null) || byDesc(d);
