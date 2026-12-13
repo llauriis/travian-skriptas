@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.33
+// @version      23.34
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1535,13 +1535,38 @@
       cy = { opc, cyc: 1, loop: { on: true, max: ncy, waitH: Math.max(0.5, Math.min(72, +c.w || 12)), jitter: false, noSiege: false } };
     }
     return { id: 'w' + Date.now() + Math.floor(Math.random() * 1000), st: 'planuota', created: Date.now(), op: true, opName: c.p || 'operacija', x: first.x, y: first.y, type: 3, cat1: 99, cat2: 0,
-      auto: false, T: Math.floor(T / 1000) * 1000, mid: Math.max(0, Math.min(999, c.ms != null && c.ms !== '' ? +c.ms : WAVE_MID)), hold: Math.max(0, c.h != null && c.h !== '' ? +c.h : WAVE_HOLD_H), legs, ...cy };
+      auto: false, T: Math.floor(T / 1000) * 1000, mid: Math.max(0, Math.min(999, c.ms != null && c.ms !== '' ? +c.ms : WAVE_MID)), hold: Math.max(0, c.h != null && c.h !== '' ? +c.h : WAVE_HOLD_H), legs, ...cy,
+      cfg: JSON.parse(JSON.stringify(c)) };   // v23.34: formos kopija – kad planą būtų galima redaguoti
+  }
+  // v23.34: OPERACIJOS REDAGAVIMAS – laukiantis / suplanuotas planas grąžinamas į Operacijos formą; paspaudus „Suplanuoti“ senasis pakeičiamas naujuoju.
+  function opCfgFromPlan(p) {
+    if (p.cfg && (p.cfg.tg || []).length) return JSON.parse(JSON.stringify(p.cfg));
+    const legs = p.legs || [], tk = l => (l.x != null ? l.x : p.x) + '|' + (l.y != null ? l.y : p.y), tg = [], by = {};
+    for (const l of legs) { const k = tk(l); if (!by[k]) { const nm = (String(l.name || '').match(/→\s*(.*?)\s*\(/) || [])[1] || k; by[k] = { x: +k.split('|')[0], y: +k.split('|')[1], name: nm, mode: 'fake', legs: [] }; tg.push(by[k]); }
+      if (!l.fake) { by[k].mode = 'real'; by[k].cat1 = l.cat1 || p.cat1 || 99; by[k].cat2 = l.cat2 || 0; by[k].legs.push({ did: String(l.did), u: { ...(l.troops || {}) } }); } else if (l.fs) { by[k].kind = 'num'; by[k].fs = l.fs; } }
+    const fk = legs.filter(l => l.fake), f0 = fk[0], fu = {}; let fl = '';
+    if (f0) { const e = Object.entries(f0.troops || {}).sort((a, b) => b[1] - a[1]); fl = e.length > 1 || (e[0] && e[0][1] > 1) ? e[0][0] : ''; for (const [u, n] of e) if (u !== fl) fu[u] = n; }
+    const perT = {}; fk.forEach(l => { perT[tk(l)] = (perT[tk(l)] || 0) + 1; });
+    const f2 = fk.find(l => (l.off || 0) > 0);
+    return { when: p.auto ? 'auto' : 'fixed', w: p.waitH || (p.loop && p.loop.waitH) || 12, p: p.opName || '', xy: '', tg, fu, fl, n: Math.max(1, ...Object.values(perT), 1), g: f2 ? Math.round(f2.off / 1000) : 1, ns: 3,
+      src: [...new Set(fk.map(l => String(l.did)))], cy: p.loop && p.loop.on ? p.loop.max || 1 : 1, cyl: (p.opc && p.opc.list) || [] };
+  }
+  function planEditBegin(id) {
+    const p = wavesGet().find(q => q.id === id); if (!p) throw new Error('planas nerastas');
+    if (!['laukia', 'planuota'].includes(p.st) || (p.legs || []).some(l => l.sent || l.firing)) throw new Error('šio plano redaguoti nebegalima (jau siunčiamas / išsiųstas)');
+    if (p.op) { jset('opForm', opCfgFromPlan(p)); GM_setValue('opEditId', id); return 'op'; }
+    GM_setValue('wvEditId', id); return 'wv';
+  }
+  function opEditFinish() {
+    const id = GM_getValue('opEditId', ''); if (!id) return; GM_setValue('opEditId', '');
+    const a = wavesGet(), o = a.find(q => q.id === id);
+    if (o && ['laukia', 'planuota'].includes(o.st) && !(o.legs || []).some(l => l.sent || l.firing)) { wavesSet(a.filter(q => q.id !== id)); actLog(`OPERACIJA „${o.opName || ''}“: senasis planas pakeistas redaguotu`, 'w'); }
   }
   // „kai visi kariai namie“ planas (be kelionių skaičiavimo dabar – variklis pats paruoš, kai visi grįš) – telefonui ir šablonams
   function opLaunchAuto(c) {
     const p = opBuild(c, ownVillageList(), Date.now() + 48 * 3600000), waitH = Math.max(0.5, Math.min(72, +c.w || 12));
     Object.assign(p, { st: 'laukia', auto: true, T: null, waitH, autoUntil: Date.now() + waitH * 3600000 });
-    const a = wavesGet(); a.push({ ...p, legs: p.legs.map(l => ({ ...l })) }); wavesSet(a); GM_setValue('waveAutoNext', 0);
+    const a = wavesGet(); a.push({ ...p, legs: p.legs.map(l => ({ ...l })) }); wavesSet(a); GM_setValue('waveAutoNext', 0); opEditFinish();
     actLog(`OPERACIJA „${p.opName}“: paruošta ${p.legs.length} bangų (${p.legs.filter(l => l.fake).length} fake) – siųsiu, kai visi kariai bus namie${p.opc ? `; ciklų ${p.loop.max}` : ''}`, 'b');
     const seen = new Set();
     return { p, fakes: p.legs.filter(l => l.fake && !seen.has(l.x + '|' + l.y) && seen.add(l.x + '|' + l.y)).map(l => `${l.x}|${l.y}: ${Object.entries(l.troops).map(([u, n]) => `${n} ${WAVE_U[u]}`).join(' + ')}`) };
@@ -1560,6 +1585,7 @@
     const box = document.createElement('div'); box.id = 'abOp';
     box.style.cssText = 'position:fixed;top:40px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #a33;border-radius:8px;padding:10px;max-height:88vh;overflow:auto;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4);width:min(820px,96vw)';
     box.innerHTML = `<div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>Operacija: fake + tikros atakos į vieno žaidėjo kaimus</b><button id="abOpX" style="border:0;background:#a33;color:#fff;border-radius:4px;cursor:pointer">✕</button></div>
+      ${(() => { const eid = GM_getValue('opEditId', ''), ep = eid && wavesGet().find(q => q.id === eid); return ep ? `<div id="abOpEd" style="background:#e6f0ff;border:1px solid #58f;border-radius:4px;padding:4px;margin-bottom:6px"><b>✎ Redaguojamas planas „${esc(ep.opName || '')}“ (${ep.st}).</b> Pakeisk ir spausk „Apskaičiuoti“ → „Suplanuoti“ – senasis planas bus pakeistas. <button id="abOpEdX">Nebe­redaguoti</button></div>` : ''; })()}
       <div style="color:#a33;margin-bottom:6px">Visos bangos sudedamos į VIENĄ planą – jas siunčia tas pats bangų variklis (laikrodis sinchronizuojamas su serveriu). Langą palik atidarytą ir priekyje.</div>
       <div style="margin-bottom:6px;padding:4px;background:#f3eee0;border-radius:4px">Šablonas: <select id="abOpTs" style="${inp}"><option value="">—</option>${opTplGet().map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select>
         <button id="abOpTl">Įkelti</button> <button id="abOpTsv">💾 Išsaugoti kaip šabloną</button> <button id="abOpTd">Ištrinti</button></div>
@@ -1678,6 +1704,7 @@
         if (!bad) { draft = p; $('abOpS').disabled = false; } else draft = null;
       } catch (e) { $('abOpR').innerHTML = `<span style="color:#b00">${esc(e.message)}</span>`; }
     };
+    if ($('abOpEdX')) $('abOpEdX').onclick = () => { GM_setValue('opEditId', ''); $('abOpEd').remove(); };
     $('abOpS').onclick = () => {
       if (!draft) return;
       if (draft.asapT && !draft.lack) {                                                     // užtrukai prieš spausdamas – laikas perskaičiuojamas, kad pirmoji banga spėtų
@@ -1686,7 +1713,7 @@
       }
       if (!abConfirm(`Suplanuoti operaciją: ${draft.legs.filter(l => l.fake).length} fake + ${draft.legs.filter(l => !l.fake).length} tikrų bangų, ${autoM() || draft.lack ? 'siųsti, kai visi kariai (ir herojus) bus namie' : 'nusileidimas ' + hms(draft.T)}?`)) return;
       if (autoM() || draft.lack) { draft.st = 'laukia'; draft.auto = true; draft.T = null; draft.waitH = Math.max(0.5, Math.min(72, +$('abOpW').value || 12)); draft.autoUntil = Date.now() + draft.waitH * 3600000; }
-      const a = wavesGet(); a.push({ ...draft, legs: draft.legs.map(l => { const c = { ...l }; delete c.err; delete c.sent; delete c.firing; delete c.rt; if (draft.auto) delete c.dur; return c; }) }); wavesSet(a);
+      const a = wavesGet(); a.push({ ...draft, legs: draft.legs.map(l => { const c = { ...l }; delete c.err; delete c.sent; delete c.firing; delete c.rt; if (draft.auto) delete c.dur; return c; }) }); wavesSet(a); opEditFinish();
       actLog(`OPERACIJA „${draft.opName}“: ${draft.auto ? `paruošta ${draft.legs.length} bangų – siųsiu, kai visi kariai bus namie` : `suplanuota ${draft.legs.length} bangų, nusileidimas ${hms(draft.T)}`}`, 'b');
       $('abOpR').innerHTML = '<b style="color:#080">Suplanuota. Planų sąrašas – „Bangos (sinchroninis siuntimas)“.</b>'; $('abOpS').disabled = true; draft = null;
     };
@@ -1804,6 +1831,7 @@
       a.push({ ...draft, legs: draft.legs.map(l => { const c = { ...l }; delete c.err; delete c.sent; delete c.firing; delete c.rt; return c; }), ...(draft.legs2 ? { legs2: draft.legs2.map(l => { const c = { ...l }; delete c.err; delete c.sent; delete c.firing; delete c.dur; return c; }) } : {}), id: 'w' + Date.now(), st: draft.auto ? 'laukia' : 'planuota', ...(draft.auto ? { autoUntil: Date.now() + draft.waitH * 3600000 } : {}), created: Date.now() }); wavesSet(a); if (draft.auto) GM_setValue('waveAutoNext', 0); draft = null; if (editId) { actLog('BANGOS: planas pakeistas (redaguota)', 'w'); } editId = null; editCyc = null; $('abWvS').disabled = true; $('abWvR').innerHTML = '<b style="color:#060">Suplanuota.</b>'; paintP();
     };
     const setV = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    setTimeout(() => { const eid = GM_getValue('wvEditId', ''); if (!eid) return; GM_setValue('wvEditId', ''); const p0 = wavesGet().find(x => x.id === eid); if (p0 && document.getElementById('abWv')) loadPlan(p0); }, 0);   // v23.34: redagavimas iš telefono
     const loadPlan = p => {                                                  // plano įkėlimas į formą redagavimui
       editId = p.id; editCyc = p.cyc || null; draft = null; $('abWvS').disabled = true;
       setV($('abWvX1'), p.x); setV($('abWvY1'), p.y); setV($('abWvT'), p.type);
@@ -1832,7 +1860,9 @@
           ${p.st !== 'planuota' && p.st !== 'vykdoma' && p.st !== 'laukia' ? `<button data-wr="${p.id}" style="margin-left:6px;font-weight:bold">↻ Kartoti${p.legs.some(l => l.sent) && p.legs.some(l => !l.sent) ? ' neišsiųstas' : ''}</button>` : ''}${p.st === 'planuota' || p.st === 'vykdoma' || p.st === 'laukia' ? `<button data-wc="${p.id}" style="margin-left:6px">Atšaukti</button>${(p.st === 'laukia' || p.st === 'planuota') && !p.legs.some(l => l.sent) ? `<button data-we="${p.id}" style="margin-left:6px">✎ Redaguoti</button>` : ''}` : `<button data-wd="${p.id}" style="margin-left:6px">Pašalinti</button>`}</div>`;
       }).join('') || '<span style="color:#666">nėra</span>';
       $('abWvP').querySelectorAll('[data-wc]').forEach(b => { b.onclick = () => { const all = wavesGet(), p = all.find(x => x.id === b.dataset.wc); if (p) { p.st = 'atšaukta'; wavesSet(all); } paintP(); }; });
-      $('abWvP').querySelectorAll('[data-we]').forEach(b => { b.onclick = () => { const p = wavesGet().find(x => x.id === b.dataset.we); if (p) loadPlan(p); }; });
+      $('abWvP').querySelectorAll('[data-we]').forEach(b => { b.onclick = () => { const p = wavesGet().find(x => x.id === b.dataset.we); if (!p) return;
+        if (p.op) { try { planEditBegin(p.id); const o = document.getElementById('abOp'); if (o) o.remove(); showOp(); } catch (e) { abAlert(e.message); } return; }   // v23.34: operacija – į Operacijos langą
+        loadPlan(p); }; });
       $('abWvP').querySelectorAll('[data-wd]').forEach(b => { b.onclick = () => { wavesSet(wavesGet().filter(x => x.id !== b.dataset.wd)); paintP(); }; });
       $('abWvP').querySelectorAll('[data-wr]').forEach(b => { b.onclick = () => waveRepeat(b.dataset.wr).then(() => paintP()); });
     };
@@ -1912,7 +1942,7 @@
     const plans = wavesGet().filter(p => ['laukia', 'planuota', 'vykdoma'].includes(p.st) || now - (p.created || 0) < 24 * 3600000).slice(-12).map(p => {
       const legs = p.legs || [], tg = [...new Set(legs.map(l => `${l.x != null ? l.x : p.x}|${l.y != null ? l.y : p.y}`))];
       return { id: p.id, st: p.st, tg: tg.slice(0, 6), ntg: tg.length, n: legs.length, sent: legs.filter(l => l.sent).length, fake: legs.filter(l => l.fake).length,
-        src: [...new Set(legs.map(l => l.name || vn(l.did)))].slice(0, 6), T: p.T || null, note: String(p.note || '').slice(0, 200), loop: !!(p.loop && p.loop.on), until: p.autoUntil || null };
+        src: [...new Set(legs.map(l => l.name || vn(l.did)))].slice(0, 6), T: p.T || null, op: !!p.op, ed: ['laukia', 'planuota'].includes(p.st) && !legs.some(l => l.sent || l.firing), note: String(p.note || '').slice(0, 200), loop: !!(p.loop && p.loop.on), until: p.autoUntil || null };
     });
     const ev = (jget('actLog', []) || []).slice(-25).reverse().map(e => ({ t: e.e || e.t, v: vn(e.d), s: String(e.s).slice(0, 160), k: e.k || '', n: e.n || 1 }));
     return {
@@ -2009,6 +2039,7 @@
       const it = REMOTE_UI.link(c.tab, c.i); if (!it) { rmNote.err = 'Nuoroda nerasta (meniu pasikeitė)'; return rmWinPush(true); }
       const map = jget('rmWinMap', {}) || {}, key = c.tab + '#' + c.i;
       let el = map[key] ? document.getElementById(map[key]) : null;
+      if (c.edit) { try { planEditBegin(c.edit); } catch (e) { rmNote.err = e.message; return rmWinPush(true, c.cid); } if (el) { el.remove(); el = null; } }   // v23.34: plano redagavimas iš telefono
       if (!el) {
         const before = rmAbIds();
         rmHookRun(c.ans, () => it.btn.click());

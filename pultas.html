@@ -147,10 +147,10 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   // ---- skripto langai telefone ----
   let W = { open: false, tab: '', i: 0, seq: 0, html: '', wait: '', dirty: {}, defer: false, pendCmd: {}, cidN: 0, last: null, flushT: 0 };
   const WB = () => $('wb');
-  function winOpen(tab, i, title) {
+  function winOpen(tab, i, title, edit) {
     W = { ...W, open: true, tab, i, seq: -1, html: '', dirty: {}, defer: false, ready: false, openCid: '' };
     $('wt').textContent = title || 'Langas'; WB().innerHTML = '<div style="padding:20px;color:#666">Atidaroma kompiuteryje…</div>'; $('wo').classList.add('on'); document.body.style.overflow = 'hidden';
-    W.openCid = winSend({ c: 'open', tab, i });
+    W.openCid = winSend(edit ? { c: 'open', tab, i, edit } : { c: 'open', tab, i });
   }
   function winClose(remote) { W.open = false; $('wo').classList.remove('on'); document.body.style.overflow = ''; if (remote) send({ c: 'close' }); }
   function winSend(c) { const cid = 'c' + Date.now().toString(36) + (++W.cidN); c.cid = cid; W.pendCmd[cid] = c; W.wait = cid; $('wsp').textContent = 'siunčiama…'; send(c); setTimeout(winPoll, 1200); return cid; }
@@ -365,7 +365,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
         ${p.ntg > 1 ? `<div class="muted">${esc(p.tg.join(', '))}${p.ntg > p.tg.length ? '…' : ''}</div>` : ''}
         ${p.note ? `<div class="muted">${esc(p.note)}</div>` : ''}
         ${p.st === 'laukia' && p.until ? `<div class="muted">Išsiųs pats, kai visi grįš · laukia iki ${hms(p.until)}</div>` : ''}
-        ${on ? `<div style="display:flex;gap:8px;padding-top:4px"><button class="btn2" data-cancel="${esc(p.id)}">Atšaukti</button></div>` : ''}</div>`;
+        ${on ? `<div style="display:flex;gap:8px;padding-top:4px">${p.ed ? `<button class="btn2" data-edit="${esc(p.id)}" data-eop="${p.op || p.ntg > 1 ? 1 : 0}">✎ Redaguoti</button>` : ''}<button class="btn2" data-cancel="${esc(p.id)}">Atšaukti</button></div>` : ''}</div>`;
     }
     if (act.length > 1) h += `<button class="btn2" data-cancel="*" style="flex:none">Atšaukti visus aktyvius (${act.length})</button>`;
     h += `<div class="cap" style="padding-top:6px">Paskutiniai veiksmai</div><div class="card" style="padding:4px 16px">${(S.ev || []).map(e => `<div class="ev"><i style="background:${e.k === 'w' ? '#F2B544' : e.k === 'b' ? '#5FD39B' : /puolim|ataka/i.test(e.s) ? '#FF6B6B' : '#6B7280'}"></i><div><span>${esc(e.s)}${e.n > 1 ? ` ×${e.n}` : ''}</span><small>${esc(e.v)} · ${hms(e.t)}</small></div></div>`).join('')}</div>`;
@@ -396,6 +396,12 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     const b = e.target.closest('button'); if (!b) return;
     if (b.parentElement && b.parentElement.id === 'nav') { if (view === 'op') opCollect(); view = b.dataset.v; LS.set('view', view); OP.need = true; scrollTo(0, 0); render(); return; }
     if (b.dataset.opx) { if (!OP.F && b.dataset.opx === 'run') { OP.F = opDef(); } if (b.dataset.opx === 'run' && view !== 'op') { if (!confirm(`Paleisti šabloną „${b.dataset.nm}“? Bangos išeis, kai visi kariai bus namie.`)) return; opSend({ c: 'opRun', id: b.dataset.id }, 'Paleidžiama…'); return; } opClick(b); return; }
+    if (b.dataset.edit != null) {                                // v23.34: plano redagavimas – atidaromas Operacijos / Bangų langas su įkeltu planu
+      const re = b.dataset.eop === '1' ? /^Operacija/ : /^Bangos/; let L = null;
+      for (const t of S.menu || []) for (const it of t.it) if (!L && it.k === 'l' && re.test(it.l)) L = { tab: t.n, i: it.i, l: it.l };
+      if (!L) { toast('Lango nuoroda nerasta – atnaujink skriptą kompiuteryje'); return; }
+      winOpen(L.tab, L.i, '✎ ' + L.l.replace(/\s*\(.*$/, ''), b.dataset.edit); return;
+    }
     if (b.dataset.open != null) { winOpen(b.dataset.open, +b.dataset.i, b.querySelector('.lab span').textContent); return; }
     if (b.dataset.en != null) { const v = b.dataset.en === '1'; if (!v && !confirm('Sustabdyti skriptą?')) return; send({ c: 'en', v }, 'en'); return; }
     if (b.dataset.tile != null) { send({ c: 'tile', tab: b.dataset.tile, l: b.dataset.l, v: b.dataset.v === '1' }, `m:${b.dataset.tile}:${b.dataset.l}`); return; }
