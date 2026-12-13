@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.29
+// @version      23.30
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
 // @match        *://*.travian.com/dorf1.php*
 // @match        *://*.travian.com/resources*
@@ -972,6 +972,66 @@
   })();
   const wsl = ms => (document.hidden ? wvWorker(ms) : new Promise(r => setTimeout(r, ms)));
   const waveSendAt = (p, l) => p.T - l.dur * 1000 + (p.mid != null ? p.mid : WAVE_MID) + (l.off || 0);
+  // v23.30: BANGŲ PATIKIMUMAS. Gyvai 12.12 ir 13.12: vienas būrys išeidavo, kitas gaudavo „Failed to fetch“, o visi likę – „per vėlu“; 104|42 valymo banga
+  //  neišėjo (nebuvo herojaus), o 100 katapultų bangos išėjo ir žuvo. Dabar:
+  //  • TAIKINIŲ IŠSKAIDYMAS: į VIENĄ kaimą bangos lieka sekundės tikslumu, bet skirtingų kaimų grupės išskaidomos laike (tarpas = paruošimo laikas),
+  //    kad variklis spėtų ramiai paruošti kiekvieną grupę. Tikri taikiniai – pirmi (jų laikas nekeičiamas), fake – po jų;
+  //  • VĖLUOJANTI GRUPĖ NEBEDINGSTA: jei kaimo grupė nespėja (ir dar nė viena jos banga neišsiųsta) – visa grupė perkeliama vėliau (iki 30 min.);
+  //  • VALYMO BANGA NEIŠĖJO → tos pačios atakos katapultų / taranų bangos NESIUNČIAMOS;
+  //  • tinklo klaida ruošiant – kartojama; skirtuko „užmigimas“ užrašomas į žurnalą; bangų metu laikomas Web Lock (naršyklei sunkiau užšaldyti skirtuką).
+  const WV_SHIFT_MAX = 30 * 60000, WV_PART_MAX = 120000;
+  const wvTk = (P, l) => (l.x != null ? l.x : P.x) + '|' + (l.y != null ? l.y : P.y);
+  const wvNeed = n => (8 + 2.5 * n) * 1000;                // tiek laiko reikia n bangų paruošimui
+  const wvLive = l => !l.sent && !l.firing && !l.err && l.dur != null;
+  function waveStagger(P, legs) {                          // grąžina [{l, d}] – kiek ms vėlinti kiekvieną bangą (nieko nekeičia)
+    const by = {};
+    for (const l of legs) { const k = wvTk(P, l); (by[k] = by[k] || { k, all: [], live: [] }).all.push(l); if (wvLive(l)) by[k].live.push(l); }
+    const gs = Object.values(by).filter(g => g.live.length && !g.all.some(l => l.sent || l.firing)).map(g => {
+      const t = g.live.map(l => waveSendAt(P, l)); return { ...g, s: Math.min(...t), e: Math.max(...t), real: g.live.some(l => !l.fake) }; });
+    const fixed = Object.values(by).filter(g => g.all.some(l => l.sent || l.firing) && g.live.length).map(g => { const t = g.live.map(l => waveSendAt(P, l)); return { a: Math.min(...t) - wvNeed(g.live.length), b: Math.max(...t) + 3000 }; });
+    gs.sort((a, b) => (b.real - a.real) || (a.s - b.s));
+    const placed = [...fixed], out = [], info = [];
+    for (const g of gs) {
+      const need = wvNeed(g.live.length); let d = 0;
+      for (let it = 0; it < 500; it++) {
+        const a = g.s + d - need, b = g.e + d + 3000, c = placed.find(q => a < q.b && b > q.a);
+        if (!c) break; d = Math.ceil((c.b + need - g.s) / 1000) * 1000;
+      }
+      if (d > WV_SHIFT_MAX) d = 0;
+      placed.push({ a: g.s + d - need, b: g.e + d + 3000 });
+      if (d > 0) { g.live.forEach(l => out.push({ l, d })); info.push(`${g.k} +${Math.round(d / 1000)} s`); }
+    }
+    return { out, info };
+  }
+  function waveRescue(P, legs, force) {                    // vėluojančios grupės: [{l, d}] perkelti arba [{l, err}]
+    const now = wvNow(), by = {}, out = [], info = [];
+    for (const l of legs) { const k = wvTk(P, l); (by[k] = by[k] || { k, all: [], live: [] }).all.push(l); if (wvLive(l)) by[k].live.push(l); }
+    for (const g of Object.values(by)) {
+      if (!g.live.length) continue;
+      const s = Math.min(...g.live.map(l => waveSendAt(P, l))), need = wvNeed(g.live.length);
+      if (!(force && force.has(g.k)) && s - now >= Math.min(need, 6000)) continue;
+      const d = Math.ceil((need - (s - now)) / 1000) * 1000 + 1000;
+      const part = g.all.some(l => l.sent || l.firing), fakeOnly = g.live.every(l => l.fake);
+      if (part && !fakeOnly && d > WV_PART_MAX) { g.live.forEach(l => out.push({ l, err: 'per vėlu – valymo banga jau išėjo, katapultos vėluotų > 2 min.' })); info.push(`${g.k}: atšaukta`); continue; }
+      if (g.live.some(l => (l.shiftTot || 0) + d > WV_SHIFT_MAX)) { g.live.forEach(l => out.push({ l, err: 'per vėlu – nespėta ir po 30 min. perkėlimų' })); info.push(`${g.k}: per vėlu`); continue; }
+      g.live.forEach(l => out.push({ l, d })); info.push(`${g.k} +${Math.round(d / 1000)} s`);
+    }
+    return { out, info };
+  }
+  function waveClearBad(P, legs, L) {                      // tikros atakos katapultų / taranų banga, kai tos atakos PIRMOJI (valymo) banga nepavyko
+    if (L.fake) return false;
+    const t = legT(L); if (!(t.t7 || t.t8)) return false;
+    const c = legs.filter(l => !l.fake && wvTk(P, l) === wvTk(P, L)).sort((a, b) => (a.off || 0) - (b.off || 0))[0];
+    return !!(c && c !== L && c.err && !c.sent);
+  }
+  async function wavePrepR(P, l) {                         // paruošimas su pakartojimu, jei tinklo klaida
+    for (let k = 0; ; k++) {
+      try { return await wavePrep(P, l); }
+      catch (e) { if (k >= 2 || !/fetch|network|tinkl/i.test(e.message) || waveSendAt(P, l) - wvNow() < 4000) throw e; await wsl(600); }
+    }
+  }
+  const wvAwake = (() => { let rel = null; const nm = 'tv-wave-' + Math.random().toString(36).slice(2);
+    return on => { try { if (on && !rel && navigator.locks) { navigator.locks.request(nm, () => new Promise(r => { rel = r; })); } else if (!on && rel) { rel(); rel = null; } } catch (e) {} }; })();
   function waveWindow(p) {
     const s = (p.legs || []).filter(l => !l.sent && !l.firing && l.dur != null && !l.err).map(l => waveSendAt(p, l));
     return s.length ? [Math.min(...s) - WAVE_LEAD * 1000, Math.max(...s) + 45000] : null;
@@ -1102,7 +1162,8 @@
     for (;;) {
       const rem = serverMs - wvNow();
       if (rem <= 0) return;
-      if (rem > 1500) await wsl(Math.min(rem - 1200, 5000));
+      if (rem > 1500) { const x = Math.min(rem - 1200, 5000), t0 = Date.now(); await wsl(x); const ov = Date.now() - t0 - x;
+        if (ov > 3000) { actLog(`BANGOS: skirtukas buvo sustabdytas ~${Math.round(ov / 1000)} s (naršyklė užmigdė skirtuką / kompiuteris miegojo)`, 'w'); GM_setValue('wvFrozen', JSON.stringify({ ts: Date.now(), s: Math.round(ov / 1000) })); } }
       else if (rem > 35) await wsl(rem - 30);
       else { while (wvNow() < serverMs) { /* sukam – paskutinės ~30 ms */ } return; }
     }
@@ -1202,7 +1263,7 @@
     return true;
   }
   async function waveRun(pid) {
-    if (waveRunning) return; waveRunning = true;
+    if (waveRunning) return; waveRunning = true; wvAwake(true);
     const lockId = Math.random().toString(36).slice(2), lock = () => GM_setValue('waveLock', JSON.stringify({ id: lockId, ts: Date.now() }));
     const hb = setInterval(lock, 1000); lock();
     const leave = e => { e.preventDefault(); e.returnValue = 'Siunčiamos bangos – išėjus iš puslapio jos nutrūks'; return e.returnValue; };   // v23.15: atsitiktinis paspaudimas nebenutraukia bangų (naršyklė paklaus)
@@ -1223,31 +1284,44 @@
             actLog(`BANGOS ${p.x}|${p.y}: ALL → ${p.legs.filter(l => l.rt && Object.values(l.troops).includes(WV_ALL)).map(l => `${l.name || l.did}: ${Object.entries(l.troops).filter(([, n]) => n === WV_ALL).map(([u]) => (l.rt[u] || 0) + ' ' + (WAVE_U[u] || u)).join(', ')}`).join(' | ')}`, 'b');
           } catch (e) { bad.push('ALL: ' + e.message); }
         }
-        if (!bad.length) for (const l of p.legs) { if (l.sent || l.firing) continue; try { await wavePrep(p, l); } catch (e) { bad.push(`${l.name || l.did}: ${e.message}`); } }
+        { const live = p.legs.filter(l => !l.sent && !l.firing && l.dur != null), t1 = live.length ? Math.min(...live.map(l => waveSendAt(p, l))) : 0;   // v23.30: pilnas patikrinimas – tik jei laiko užtenka (po perkrovimo – ne)
+          if (!bad.length && !anySent && t1 - wvNow() > (30 + 2.5 * live.length) * 1000) for (const l of live) { try { await wavePrepR(p, l); } catch (e) { bad.push(`${l.name || l.did}: ${e.message}`); } } }
         if (bad.length && anySent) { actLog(`BANGOS ${p.x}|${p.y}: dalis bangų jau išsiųsta, o likusioms trūksta (${bad.join('; ')}) – siunčiu, ką galiu`, 'w'); bad = []; }
         if (bad.length) {
           if (p.loop && p.loop.on) { actLog(`BANGOS ${p.x}|${p.y}: kariai dar ne visi namie (${bad.join('; ')}) – nesiunčiu, laukiu`, 'w'); upd(q => { q.st = 'laukia'; q.auto = true; q.T = null; q.autoUntil = Date.now() + ((q.loop && q.loop.waitH) || 12) * 3600000; q.note = 'laukiu karių: ' + bad.join('; ').slice(0, 160); q.legs.forEach(l => { l.err = null; }); }); return; }
           actLog(`BANGOS ${p.x}|${p.y}: NEVYKDOMA – ${bad.join('; ')} (nieko nesiųsta)`, 'w'); upd(q => { q.st = 'nepavyko'; q.note = 'trūksta karių, nieko nesiųsta: ' + bad.join('; ').slice(0, 160); }); return;
         }
       }
-      for (let guard = 0; guard < 60; guard++) {
+      { let inf = []; upd(q => { const r = waveStagger(q, q.legs); r.out.forEach(o => { o.l.off = (o.l.off || 0) + o.d; }); inf = r.info; });
+        if (inf.length) actLog(`BANGOS ${p.x}|${p.y}: kaimų grupės išskaidytos laike (kad spėtų paruošti): ${inf.join(', ')}`, 'b'); }
+      for (let guard = 0; guard < 200; guard++) {
         p = wavesGet().find(x => x.id === pid); if (!p || p.st === 'atšaukta') break;
+        { let inf = []; upd(q => { const r = waveRescue(q, q.legs); r.out.forEach(o => { if (o.err) o.l.err = o.err; else { o.l.off = (o.l.off || 0) + o.d; o.l.shiftTot = (o.l.shiftTot || 0) + o.d; } }); inf = r.info; });
+          if (inf.length) { actLog(`BANGOS ${p.x}|${p.y}: vėluojančios grupės perkeltos: ${inf.join(', ')}`, 'w'); p = wavesGet().find(x => x.id === pid); if (!p) break; } }
         const todo = p.legs.map((l, i) => ({ l, i })).filter(o => !o.l.sent && !o.l.firing && !o.l.err).sort((a, b) => waveSendAt(p, a.l) - waveSendAt(p, b.l));
         if (!todo.length) break;
-        const at0 = waveSendAt(p, todo[0].l), grp = todo.filter(o => waveSendAt(p, o.l) <= at0 + 5000), prep = {};
+        const at0 = waveSendAt(p, todo[0].l), grp = todo.filter(o => waveSendAt(p, o.l) <= at0 + 5000), prep = {}, late = new Set();
         await waveWaitUntil(at0 - Math.min(WAVE_LEAD - 10, Math.max(WAVE_PREP, grp.length * 1.5)) * 1000);   // v23.15: daug bangų vienu metu – ruošiam anksčiau
         for (const o of grp) {                              // artimiausios bangos paruošiamos iš anksto, kad galėtų išeiti tuo pačiu metu
+          if (late.has(wvTk(p, o.l))) continue;
+          { const fr = (wavesGet().find(x => x.id === pid) || p).legs; if (waveClearBad(p, fr, fr[o.i])) { upd(q => { q.legs[o.i].err = 'atšaukta – valymo banga neišėjo'; }); actLog(`BANGOS: ${o.l.name || o.l.did} – NESIUNČIU: tos atakos valymo banga neišėjo`, 'w'); continue; } }
           try {
-            const pr = await wavePrep(p, o.l);
+            const pr = await wavePrepR(p, o.l);
             if (pr.dur !== o.l.dur) { actLog(`BANGOS: ${o.l.name || o.l.did} kelionė pasikeitė ${fmtDur(o.l.dur)} → ${fmtDur(pr.dur)} – laikas perskaičiuotas`, 'w'); upd(q => { q.legs[o.i].dur = pr.dur; }); o.l.dur = pr.dur; }
-            if (waveSendAt(p, o.l) - wvNow() < 1500) throw new Error('per vėlu – siuntimo laikas jau praėjo');
+            if (waveSendAt(p, o.l) - wvNow() < 1500) { late.add(wvTk(p, o.l)); continue; }   // v23.30: nespėta – visa kaimo grupė bus perkelta (ne prarasta)
             prep[o.i] = pr;
           } catch (e) { actLog(`BANGOS: ${o.l.name || o.l.did} – KLAIDA: ${e.message}`, 'w'); upd(q => { q.legs[o.i].err = e.message; }); }
+        }
+        if (late.size) {
+          grp.forEach(o => { if (late.has(wvTk(p, o.l))) delete prep[o.i]; });
+          let inf = []; upd(q => { const r = waveRescue(q, q.legs, late); r.out.forEach(o => { if (o.err) o.l.err = o.err; else { o.l.off = (o.l.off || 0) + o.d; o.l.shiftTot = (o.l.shiftTot || 0) + o.d; } }); inf = r.info; });
+          actLog(`BANGOS ${p.x}|${p.y}: nespėta paruošti – grupės perkeltos vėliau: ${inf.join(', ')}`, 'w');
         }
         const fires = [];
         for (const o of grp.filter(o => prep[o.i]).sort((a, b) => waveSendAt(p, a.l) - waveSendAt(p, b.l))) {
           const at = waveSendAt(p, o.l);
           await waveWaitUntil(at);
+          { const fr = (wavesGet().find(x => x.id === pid) || p).legs; if (waveClearBad(p, fr, fr[o.i])) { upd(q => { q.legs[o.i].err = 'atšaukta – valymo banga neišėjo'; }); actLog(`BANGOS: ${o.l.name || o.l.did} – NESIUNČIU: valymo banga neišėjo`, 'w'); continue; } }
           const t = wvNow();
           upd(q => { q.legs[o.i].firing = true; });
           fires.push(waveFire(prep[o.i]).then(res => {
@@ -1274,7 +1348,7 @@
   //  skirtingus kaimus tam pačiam laikui), antrasis laukdavo, kol baigsis pirmasis, ir jo bangos gaudavo „per vėlu – siuntimo laikas jau praėjo“.
   //  Dabar persidengiantys planai sujungiami į vieną eilę: visos bangos ruošiamos ir siunčiamos pagal savo laiką, rezultatai rašomi į savo planą.
   async function waveRunMulti(pids) {
-    if (waveRunning) return; waveRunning = true;
+    if (waveRunning) return; waveRunning = true; wvAwake(true);
     const lockId = Math.random().toString(36).slice(2), lock = () => GM_setValue('waveLock', JSON.stringify({ id: lockId, ts: Date.now() }));
     const hb = setInterval(lock, 1000); lock();
     const leave = e => { e.preventDefault(); e.returnValue = 'Siunčiamos bangos – išėjus iš puslapio jos nutrūks'; return e.returnValue; };   // v23.15: atsitiktinis paspaudimas nebenutraukia bangų (naršyklė paklaus)
@@ -1297,24 +1371,36 @@
       }
       if (bad.length && anySent) { actLog(`BANGOS: dalis bangų jau išsiųsta, likusioms trūksta (${bad.join('; ')}) – siunčiu, ką galiu`, 'w'); bad = []; }
       if (bad.length) { actLog(`BANGOS: NEVYKDOMA – ${bad.join('; ')} (nieko nesiųsta)`, 'w'); updPlans(q => { if (q.st !== 'atšaukta') { q.st = 'nepavyko'; q.note = 'trūksta karių, nieko nesiųsta: ' + bad.join('; ').slice(0, 160); } }); return; }
-      for (let guard = 0; guard < 400; guard++) {
+      { V = build(); const r = waveStagger(V, V.legs); r.out.forEach(o => { const d = o.d; updLeg(o.l, l => { l.off = (l.off || 0) + d; }); });
+        if (r.info.length) actLog(`BANGOS: kaimų grupės išskaidytos laike (kad spėtų paruošti): ${r.info.join(', ')}`, 'b'); }
+      for (let guard = 0; guard < 600; guard++) {
         V = build();
+        { const r = waveRescue(V, V.legs); r.out.forEach(o => { const d = o.d, er = o.err; updLeg(o.l, l => { if (er) l.err = er; else { l.off = (l.off || 0) + d; l.shiftTot = (l.shiftTot || 0) + d; } }); });
+          if (r.info.length) { actLog(`BANGOS: vėluojančios grupės perkeltos: ${r.info.join(', ')}`, 'w'); V = build(); } }
         const todo = V.legs.filter(l => !l.sent && !l.firing && !l.err && l.dur != null).sort((a, b) => waveSendAt(V, a) - waveSendAt(V, b));
         if (!todo.length) break;
-        const at0 = waveSendAt(V, todo[0]), grp = todo.filter(l => waveSendAt(V, l) <= at0 + 5000), prep = new Map();
+        const at0 = waveSendAt(V, todo[0]), grp = todo.filter(l => waveSendAt(V, l) <= at0 + 5000), prep = new Map(), late = new Set();
         await waveWaitUntil(at0 - Math.min(WAVE_LEAD - 10, Math.max(WAVE_PREP, grp.length * 1.5)) * 1000);
         for (const L of grp) {
+          if (late.has(wvTk(V, L))) continue;
+          if (waveClearBad(V, V.legs, L)) { updLeg(L, l => { l.err = 'atšaukta – valymo banga neišėjo'; }); actLog(`BANGOS: ${L.name || L.did} – NESIUNČIU: tos atakos valymo banga neišėjo`, 'w'); continue; }
           try {
-            const pr = await wavePrep(V, L);
+            const pr = await wavePrepR(V, L);
             if (pr.dur !== L.dur) { actLog(`BANGOS: ${L.name || L.did} kelionė ${fmtDur(L.dur)} → ${fmtDur(pr.dur)} – laikas perskaičiuotas`, 'w'); const d = pr.dur; updLeg(L, l => { l.dur = d; }); }
-            if (waveSendAt(V, L) - wvNow() < 1500) throw new Error('per vėlu – siuntimo laikas jau praėjo');
+            if (waveSendAt(V, L) - wvNow() < 1500) { late.add(wvTk(V, L)); continue; }
             prep.set(L, pr);
           } catch (e) { actLog(`BANGOS: ${L.name || L.did} – KLAIDA: ${e.message}`, 'w'); const m = e.message; updLeg(L, l => { l.err = m; }); }
+        }
+        if (late.size) {
+          grp.forEach(L => { if (late.has(wvTk(V, L))) prep.delete(L); });
+          const r = waveRescue(V, V.legs, late); r.out.forEach(o => { const d = o.d, er = o.err; updLeg(o.l, l => { if (er) l.err = er; else { l.off = (l.off || 0) + d; l.shiftTot = (l.shiftTot || 0) + d; } }); });
+          actLog(`BANGOS: nespėta paruošti – grupės perkeltos vėliau: ${r.info.join(', ')}`, 'w');
         }
         const fires = [];
         for (const L of grp.filter(l => prep.has(l)).sort((a, b) => waveSendAt(V, a) - waveSendAt(V, b))) {
           const at = waveSendAt(V, L);
           await waveWaitUntil(at);
+          if (waveClearBad(V, V.legs, L)) { updLeg(L, l => { l.err = 'atšaukta – valymo banga neišėjo'; }); actLog(`BANGOS: ${L.name || L.did} – NESIUNČIU: valymo banga neišėjo`, 'w'); continue; }
           const t = wvNow();
           updLeg(L, l => { l.firing = true; });
           fires.push(waveFire(prep.get(L)).then(res => {
@@ -1350,6 +1436,7 @@
     try {
       waveWarn();
       if (waveRunning) return;
+      { const now0 = Date.now(); wvAwake(wavesLive().some(p => { const w = waveWindow(p); return w && w[0] - now0 < 20 * 60000 && now0 <= w[1]; })); }   // v23.30: 20 min. prieš bangas – Web Lock (prieš skirtuko užšaldymą)
       waveAutoTick();
       const now = Date.now(); let lk = null; try { lk = JSON.parse(GM_getValue('waveLock', '')); } catch (e) {}
       if (lk && now - lk.ts < 4000) return;                  // kitas skirtukas jau vykdo
