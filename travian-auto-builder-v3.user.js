@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.39
+// @version      23.40
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -806,7 +806,7 @@
   let statusEl, paintStatus = () => {}, paintHmRef = () => {};
   function setStatus(t) { try { GM_setValue('lastStatus', { t: String(t).slice(0, 220), ts: Date.now(), r: ROLE, d: DID }); } catch (e) {} if (statusEl) paintStatus(); log(ROLE, DID, t); actLog(t); try { vset('lastSt', { t: String(t).slice(0, 220), ts: Date.now() }); } catch (e) {} }
   // ---- v23.37: ĮSPĖJIMAI – matomi pulte; jei nustatyta ntfy tema – ir push į telefoną (sugrupuoti, ne dažniau kaip kas ~45 s) ----
-  const ALERT_T = { wave: 'Bangos', stuck: 'Skriptas stovi', self: 'Savitikra', inc: 'PUOLIMAS', test: 'Bandymas' };
+  const ALERT_T = { prot: 'Apsauga baigėsi', wave: 'Bangos', stuck: 'Skriptas stovi', self: 'Savitikra', inc: 'PUOLIMAS', test: 'Bandymas' };
   function alertPush(kind, text, key, ttlMin = 60) {
     try {
       const now = Date.now(), seen = jget('alertSeen', {}) || {}, k = kind + ':' + String(key || text).slice(0, 90);
@@ -853,13 +853,30 @@
       selfNote('fields', ok, ok ? 'resursų laukai' : `resursų laukai nenusiskaito (${f.length} laukų, vietos ${[...sl].slice(0, 6).join(',')}…) – laukų kėlimas stovės`);
     }
   }
+  // v23.40: NAUJOKO APSAUGOS PABAIGA – susibūrimo vietos puslapis apsaugos metu rodo „naujoko apsauga“. Kol ji matoma – tikrinam kas ~10 min.;
+  //  kai dingsta – oazėse iškart atsiranda gyvūnai (pirmas 1–2 val. daugiausia silpni, Travian pagalba): 2 val. oazių „puolimo langas“ –
+  //  laikmačiai nunulinami visuose kaimuose, oazės tikrinamos kas 3–6 min., užtenka 10 pėstininkų (vietoj 30)
+  const PROT_BURST_H = 2;
+  const protBurst = () => Date.now() < (GM_getValue('protBurstUntil', 0) || 0);
+  function protWatch(on, now) {
+    if (on) { GM_setValue('protOn', now); if (!GM_getValue('protEnd', 0)) GM_setValue('selfRallyNext', now + rand(8, 12) * 60000); return; }
+    const seen = GM_getValue('protOn', 0) || 0;
+    if (!seen || GM_getValue('protEnd', 0) || now - seen > 4 * 24 * 3600000) return;
+    GM_setValue('protEnd', now); GM_setValue('protBurstUntil', now + PROT_BURST_H * 3600000);
+    for (const v of ownVillageList()) for (const k of ['legArmyNext', 'eiOaNext', 'eoNext', 'flNext']) GM_setValue(k + '@' + v.did, 0);
+    jset('eoDone', {});
+    actLog(`APSAUGA BAIGĖSI – ${PROT_BURST_H} val. oazių langas: gyvūnai atsiranda dabar (pirmiausia silpni), oazės tikrinamos kas kelias minutes`, 'w');
+    alertPush('prot', `Naujoko apsauga baigėsi ${hms(now)} – ${PROT_BURST_H} val. skriptas intensyviai puola oazes (silpni gyvūnai = premija herojui). Saugokis plėšikų.`, 'prot', 24 * 60);
+  }
   async function selfCheckRally() {
     const now = Date.now(); if (now < (GM_getValue('selfRallyNext', 0) || 0) || waveBusy()) return;
-    GM_setValue('selfRallyNext', now + rand(55, 70) * 60000);
+    const protPend = (GM_getValue('protOn', 0) || 0) && !GM_getValue('protEnd', 0) && now - (GM_getValue('protOn', 0) || 0) < 4 * 24 * 3600000;
+    GM_setValue('selfRallyNext', now + (protPend ? rand(8, 12) : rand(55, 70)) * 60000);
     try {
       const r = await fetch('/build.php?gid=16&tt=2', { credentials: 'include' }), d = new DOMParser().parseFromString(await r.text(), 'text/html');
       if (/\/\/lobby\./.test(r.url || '') || d.querySelector('input[type=password]')) return;   // atsijungta – tai ne puslapio pasikeitimas
       const ok = !![...d.querySelectorAll('form')].find(f => f.querySelector('input[name^="troop"]'));
+      protWatch(/naujoko apsaug|beginner.?s protection/i.test((d.body && d.body.innerText) || d.documentElement.textContent || ''), now);
       selfNote('rally', ok, ok ? 'susibūrimo vietos forma' : 'susibūrimo vietoje nerandama karių siuntimo forma – bangos, reidai ir oazės neveiks');
     } catch (e) {}
   }
@@ -5210,8 +5227,8 @@
     if (!MILITARY_ROLES.includes(ROLE) || !raidOasOn() || !OASIS_ARMY || Date.now() < (vget('legArmyNext', 0) || 0)) return false;
     if (attackInMin() < 30 || defHome()) return false;
     const imp = homeTroops(/(?:Imperion\S*|Imperian\S*)/), leg = emptyRaidIdle() ? homeTroops(/Legionier\S*|Legionnaire\S*/) : 0;   // legionieriai gyvūnams – tik kai tuščios oazės jau išplėštos
-    if (leg + imp < LEG_ARMY_MIN) return false;
-    vset('legArmyNext', Date.now() + rand(10, 18) * 60000);
+    if (leg + imp < (protBurst() ? 10 : LEG_ARMY_MIN)) return false;
+    vset('legArmyNext', Date.now() + (protBurst() ? rand(3, 6) : rand(10, 18)) * 60000);   // v23.40: apsaugos pabaigos langas – dažniau
     const v = villageXY(); if (!v) return false;
     jset('eoTroops', { leg: 0, ei: 0, legArmy: true, armyLeg: leg, imp });
     startChore('eoScan', `/karte.php?x=${v.x}&y=${v.y}`);

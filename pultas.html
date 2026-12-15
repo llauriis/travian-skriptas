@@ -328,7 +328,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   let ALL_AL = false;
   const KV = {};                                               // v23.37: įvesties laukai, kurie neturi dingti perpiešiant (X|Y, ntfy tema)
   const kin = (k, ph, w) => `<input data-keep="${k}" value="${esc(KV[k] != null ? KV[k] : '')}" placeholder="${esc(ph)}" style="width:${w || '100%'};min-height:40px;border:1px solid #3A3F47;border-radius:8px;background:#121418;padding:0 10px">`;
-  const AK = { wave: '🌊', stuck: '⏸', self: '🔧', inc: '⚔️', test: '🔔' };
+  const AK = { prot: '🛡', wave: '🌊', stuck: '⏸', self: '🔧', inc: '⚔️', test: '🔔' };
   function vAlerts(all) {
     const a = S.alerts || [], n24 = a.filter(x => Date.now() - x.t < 24 * 3600000).length;
     let h = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="cap">Įspėjimai${n24 ? ` · ${n24} per 24 val.` : ''}</div>${a.length ? `<button class="btn2" style="flex:0 0 auto;min-height:32px;padding:0 10px" data-alx="1">Išvalyti</button>` : ''}</div>`;
