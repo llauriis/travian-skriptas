@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.35
+// @version      23.36
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1108,7 +1108,7 @@
   // Vieno kaimo būrio paruošimas: forma → patvirtinimo puslapis (NIEKO dar nesiunčiama). Grąžina paruoštą galutinę užklausą ir kelionės trukmę.
   async function wavePrep(p, l) {
     const TX = l.x != null ? l.x : p.x, TY = l.y != null ? l.y : p.y, TT = l.type || p.type, C1 = l.cat1 != null ? l.cat1 : p.cat1, C2 = l.cat2 != null ? l.cat2 : p.cat2;   // v23.15: operacijoje kiekviena banga – savo taikinys
-    const r1 = await fetch(`/build.php?newdid=${l.did}&id=39&gid=16&tt=2&x=${TX}&y=${TY}`, { credentials: 'include' });
+    const r1 = await fetch(`/build.php?newdid=${l.did}&gid=16&tt=2&x=${TX}&y=${TY}`, { credentials: 'include' });
     const d1 = new DOMParser().parseFromString(await r1.text(), 'text/html');
     const fm = [...d1.querySelectorAll('form')].find(f => f.querySelector('input[name^="troop"]'));
     if (!fm) throw new Error('siuntimo formos nėra (nėra Susirinkimo vietos?)');
@@ -1208,7 +1208,7 @@
   }
   // v21.97: „KAI TIK KARIAI NAMIE“ – skriptas pats laukia (ir naktį, ir per pauzes), kol visų bangų kariai bus namie, ir tik tada suplanuoja siuntimą. Niekada nesiunčia dalies bangų.
   async function waveAvail(did) {
-    const r = await fetch(`/build.php?newdid=${did}&id=39&gid=16&tt=2`, { credentials: 'include' });
+    const r = await fetch(`/build.php?newdid=${did}&gid=16&tt=2`, { credentials: 'include' });
     const d = new DOMParser().parseFromString(await r.text(), 'text/html');
     if (/\/\/lobby\./.test(r.url || '') || d.querySelector('input[type=password]') || !d.getElementById('sidebarBoxVillageList') && !d.querySelector('form input[name^="troop"]')) throw new Error('ATSIJUNGTA');   // v22.01: išmesta iš žaidimo
     const fm = [...d.querySelectorAll('form')].find(f => f.querySelector('input[name^="troop"]'));
@@ -2898,7 +2898,7 @@
   // ---------- Duomenų skaitymas ----------
   function readFields(doc) {
     return [...doc.querySelectorAll('#resourceFieldContainer a.resourceField')].map(a => ({
-      slot: new URL(a.getAttribute('href'), location.origin).searchParams.get('id'),
+      slot: (u => u.searchParams.get('inslot') || (a.className.match(/buildingSlot(\d+)/) || [])[1] || u.searchParams.get('id'))(new URL(a.getAttribute('href'), location.origin)),   // v23.36: naujas adresas /building?id=<gid>&inslot=<vieta>
       lvl: parseInt((a.className.match(/level(\d+)/) || [])[1], 10) || 0,
       gid: parseInt((a.className.match(/gid(\d)/) || [])[1], 10) || 1,
       uc: a.classList.contains('underConstruction'),
@@ -5060,7 +5060,7 @@
     vset('raidNext', Date.now() + rand(1, 3) * 60000);                  // veiksmas atliktas – kitas taikinys netrukus (EI neturi stovėti)
     rNote(`${troops.t4 && Object.keys(troops).length === 1 ? 'žvalgas' : 'plėšimas'} → ${k}${isNatar(f) ? ' (natarai)' : ''}, liko taikinių ${cands.length - 1}`);
     jset('raidTarget', { x: f.x, y: f.y, troops, name: f.name, player: f.player, attack: !!(r.clear && (troops.t5 || troops.t3 || troops.t1)) });
-    startChore('raidSend', `/build.php?id=39&gid=16&tt=2&x=${f.x}&y=${f.y}`);
+    startChore('raidSend', `/build.php?gid=16&tt=2&x=${f.x}&y=${f.y}`);
     return true;
   }
   // ---- Tuščių (be gyvūnų) laisvų oazių plėšimas kariais: oazė kaupia resursus, gynėjų nėra – nuostolių nėra ----
@@ -5354,7 +5354,7 @@
       jset('raidTarget', { x: c.x, y: c.y, troops: { ...(useEI ? { t5: n } : { t1: n }), ...(withScout ? { t4: 1 } : {}) }, name: what, player: 'oazė' });
       log(`${what} ${c.x}|${c.y} (${c.dist.toFixed(1)} lauk.): siunčiu ${n} ${useEI ? 'EI' : 'legionierių'}${withScout ? ' + 1 žvalgas' : ''}` + (l ? ` (praeitą kartą ${l.got}/${l.cap})` : '') + (rateOf(c.x + '|' + c.y) != null ? ` [atsistato ~${rateOf(c.x + '|' + c.y)} res./val., lankau kas ≥${revisitH(rateOf(c.x + '|' + c.y)).toFixed(1)} val.]` : ''));
       setStatus(`${what} ${c.x}|${c.y}: siunčiu ${n} ${useEI ? 'EI' : 'legion.'}`);
-      startChore('raidSend', `/build.php?id=39&gid=16&tt=2&x=${c.x}&y=${c.y}`);
+      startChore('raidSend', `/build.php?gid=16&tt=2&x=${c.x}&y=${c.y}`);
     };
     const tryEmpty = async (list, what) => {
       let looked = 0;
@@ -5434,7 +5434,7 @@
       const armyTroops = { ...best.bo.troops, ...(heroIn ? { t11: 1 } : {}) };
       jset('raidTarget', { x: best.c.x, y: best.c.y, troops: armyTroops, name: `oazė – pėstininkų armija (${best.info.total} gyv.)`, player: 'oazė' });
       setStatus(`oazė ${k}: ${best.bo.n} pėstininkų${heroIn ? ' + herojus' : ''} (${best.info.total} gyv.), pelnas ~${best.bo.profit}`);
-      return startChore('raidSend', `/build.php?id=39&gid=16&tt=2&x=${best.c.x}&y=${best.c.y}`);
+      return startChore('raidSend', `/build.php?gid=16&tt=2&x=${best.c.x}&y=${best.c.y}`);
     }
     if (emptyOn() && await tryEmpty(cands, 'tuščia oazė')) return;
     if (!tr.legArmy && !tr.far) vset('eoIdleTs', Date.now());                 // tuščių oazių dabar nėra kur siųsti → legionieriai gali valyti gyvūnus
@@ -5509,7 +5509,7 @@
         done[k] = now + rand(...EO_COOLDOWN) * 60000; jset('eoDone', done); sent[k] = now; jset('eoSent', sent);
         jset('raidTarget', { x: c.x, y: c.y, troops, name: `oazė be herojaus (${info.total} gyv.)`, player: 'oazė' });
         setStatus(`oazė ${k}: kariai be herojaus (${info.total} gyv.), pelnas ~${Math.round(bestA.profit)}${weakPick[0].tier ? '' : ' (rezervas)'}`);
-        startChore('raidSend', `/build.php?id=39&gid=16&tt=2&x=${c.x}&y=${c.y}`);
+        startChore('raidSend', `/build.php?gid=16&tt=2&x=${c.x}&y=${c.y}`);
         return;
       }
     }
@@ -7800,14 +7800,14 @@
       { const hs = jget('helpSent', []).filter(e => Date.now() - e.aT < 24 * 3600000); hs.push({ a: ov.did, aT: at0, b: String(DID), dodge: 1 }); jset('helpSent', hs); }
       jset('raidTarget', { x: ov.x, y: ov.y, troops, name: 'išvedimas (pastiprinimas)', player: ov.name, reinf: true });
       log('PUOLIMAS: tuščios oazės nėra – puolimo karius siunčiu pastiprinimu į savo kaimą', ov.name, troops);
-      startChoreFast('raidSend', `/build.php?id=39&gid=16&tt=2&x=${ov.x}&y=${ov.y}`);
+      startChoreFast('raidSend', `/build.php?gid=16&tt=2&x=${ov.x}&y=${ov.y}`);
       return true;
     }
     if (!tgt) { log('Išvedimas: nežinau tuščios oazės'); setStatus('PUOLIMAS: nežinau tuščios oazės kariams išvesti!'); return false; }
     GM_setValue('dodgeAt@' + DID, at0); GM_setValue('dodgeTs', Date.now());
     jset('raidTarget', { x: tgt.x, y: tgt.y, troops, name: 'išvedimas', player: 'tuščia oazė (patikrinta)' });
     log('PUOLIMAS po', Math.round(eta), 's – išvedu puolimo karius (gynėjai ir herojus lieka) į neseniai žemėlapyje patikrintą tuščią oazę', tgt, troops);
-    startChoreFast('raidSend', `/build.php?id=39&gid=16&tt=2&x=${tgt.x}&y=${tgt.y}`);
+    startChoreFast('raidSend', `/build.php?gid=16&tt=2&x=${tgt.x}&y=${tgt.y}`);
     return true;
   }
   // ---- Artėjantys puolimai: žaidimo duomenų fone NEBEskaitom. Puolimo laiką matom tik atidarę kaimo dorf1 („Atvykstantys kariai“),
@@ -7991,7 +7991,7 @@
         { const hs = jget('helpSent', []).filter(e => now - e.aT < 24 * 3600000); hs.push({ a: aDid, aT, b: B.did }); jset('helpSent', hs); }
         setStatus(`gynėjai iš „${B.name}“ → „${A.name}“`);
         GM_setValue('chore', 'raidSend'); GM_setValue('choreTs', Date.now()); GM_setValue('navTs', Date.now());
-        navTo(`/build.php?id=39&gid=16&tt=2&x=${A.x}&y=${A.y}&newdid=${B.did}`);
+        navTo(`/build.php?gid=16&tt=2&x=${A.x}&y=${A.y}&newdid=${B.did}`);
         return true;
       }
     }
@@ -9687,7 +9687,7 @@
     const t = jget('oasisTarget', null);
     const before = readCages();
     const add = t && t.cage ? t.cage - before.eqCnt : 0;
-    if (!t || add <= 0) { if (t) return startChore('oasisSend', `/build.php?id=39&gid=16&tt=2&x=${t.x}&y=${t.y}`); return finishChore(); }
+    if (!t || add <= 0) { if (t) return startChore('oasisSend', `/build.php?gid=16&tt=2&x=${t.x}&y=${t.y}`); return finishChore(); }
     const bagIt = document.querySelector('.heroItems .item.item114');
     if (!bagIt || before.bagCnt < add) { setStatus('narvų kuprinėje per mažai'); return finishChore(); }
     hClick(bagIt.closest('.heroItem') || bagIt);
@@ -9706,7 +9706,7 @@
     log('Narvai uždėti:', after.eqCnt);
     if (after.eqCnt < t.cage) { setStatus(`narvų uždėta tik ${after.eqCnt} – nesiunčiu`); return finishChore(); }
     GM_setValue('cagesDirty', 1);
-    startChore('oasisSend', `/build.php?id=39&gid=16&tt=2&x=${t.x}&y=${t.y}`);
+    startChore('oasisSend', `/build.php?gid=16&tt=2&x=${t.x}&y=${t.y}`);
   }
 
   // ---- KUPRINĖS RESURSAI PELNE (v21.61): herojaus kuprinėje atsiradę resursai (oazių premija, nuotykiai, užduotys) į pelną patenka tik kai perkeliami į sandėlį –
@@ -10408,7 +10408,7 @@
         jset('oasisCache', cache);
         jset('oasisTarget', { x: bestCage.x, y: bestCage.y, raid: true, loss: 0, cage: bestCage.need });
         if (bestCage.need > eqC) { oasisSay(`narvai: uždedu ${bestCage.need - eqC} ir gaudysiu ${bestCage.desc} ${bestCage.x}|${bestCage.y}`); startChore('cageEquip', '/hero/inventory'); }
-        else { oasisSay(`narvai: gaudysiu ${bestCage.desc} ${bestCage.x}|${bestCage.y}`); GM_setValue('cagesDirty', 1); startChore('oasisSend', `/build.php?id=39&gid=16&tt=2&x=${bestCage.x}&y=${bestCage.y}`); }
+        else { oasisSay(`narvai: gaudysiu ${bestCage.desc} ${bestCage.x}|${bestCage.y}`); GM_setValue('cagesDirty', 1); startChore('oasisSend', `/build.php?gid=16&tt=2&x=${bestCage.x}&y=${bestCage.y}`); }
         return;
       }
       if (eqC > 0) { GM_setValue('oasisNoneTs', Date.now()); oasisSay(`uždėta narvų: ${eqC} – paprastų plėšimų nedarau (sugautų silpnus gyvūnus), laukiu tinkamos oazės`); return finishChore(); }
@@ -10436,7 +10436,7 @@
       jset('oasisTarget', { x: best.x, y: best.y, raid: best.raid, loss: best.loss, raw: best.raw || 0, ei: best.ei || 0, inf: best.inf || null, total: best.total || 0 });
       GM_setValue('heroHealth', Math.max(0, health - best.loss));     // kol neperskaityta iš naujo – skaičiuojam su numatomu nuostoliu
       oasisSay(`oazės: ${what} ${best.x}|${best.y}` + (best.army ? ` su ARMIJA (EI ${best.army.units.t5}, imper. ${best.army.units.t3}, legion. ${best.army.units.t1}; žus ~${best.army.lostRes} res., premija ~${Math.round(best.army.bonus)})` : best.ei ? ` su ${best.ei} EI (žus ~${best.eiDead})` : '') + `, nuostolis ~${Math.round(best.loss)} sv.`);
-      startChore('oasisSend', `/build.php?id=39&gid=16&tt=2&x=${best.x}&y=${best.y}`);
+      startChore('oasisSend', `/build.php?gid=16&tt=2&x=${best.x}&y=${best.y}`);
     } catch (e) {
       log('Oazių klaida:', e && e.message);
       oasisSay('oazės: klaida skaitant žemėlapį – praleidžiu');
@@ -10744,7 +10744,8 @@
 
     setStatus('kitas: ' + a.desc);
     GM_setValue('pending', JSON.stringify({ ...a, did: DID, ts: Date.now() }));
-    const url = `/build.php?id=${a.slot}` + (a.kind === 'new' ? `&category=${a.cat}` : '');
+    // v23.36: 2026-12 žaidimas nebeatidaro „build.php?id=<vieta>“ esamam pastatui (nukreipia į kaimo centrą) – naujas adresas /building?id=<tipas>&inslot=<vieta>
+    const url = a.kind === 'new' || !a.gid ? `/build.php?id=${a.slot}` + (a.kind === 'new' ? `&category=${a.cat}` : '') : `/building?id=${a.gid}&inslot=${a.slot}`;
     later(humanDelay(), () => {          // laiką žymime išeinant, ne planuojant (kitaip ilga „žmogiška“ pauzė pasendina užduotį)
       try { const q = JSON.parse(GM_getValue('pending', 'null')); if (q) { q.ts = Date.now(); GM_setValue('pending', JSON.stringify(q)); } } catch (e) {}
       GM_setValue('navTs', Date.now());
@@ -10756,8 +10757,9 @@
     let p;
     try { p = JSON.parse(GM_getValue('pending', 'null')); } catch (e) { p = null; }
     if (!p || Date.now() - p.ts > 120000 || p.did !== DID) return;
-    if (location.pathname === '/building') return;   // tai pastato TIPO puslapis (id = gid), ne vieta
-    const id = new URL(location.href).searchParams.get('id');
+    const sp0 = new URL(location.href).searchParams;
+    if (location.pathname === '/building' && !sp0.get('inslot')) return;   // tai pastato TIPO puslapis (id = gid), ne vieta
+    const id = sp0.get('inslot') || sp0.get('id');                         // v23.36: /building?id=<tipas>&inslot=<vieta>
     if (String(p.slot) !== id) return;
     GM_setValue('pending', 'null');
 
