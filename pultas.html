@@ -341,7 +341,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   }
   function vReport() {
     const r = S.rep; if (!r) return '';
-    const bv = Object.entries(r.byV || {}).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([v, n]) => `${esc(v)} ${n}`).join(', ');
+    const bv = (Array.isArray(r.byV) ? r.byV : Object.entries(r.byV || {})).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([v, n]) => `${esc(v)} ${n}`).join(', ');
     return `<div class="card"><div class="cap">Paros suvestinė (24 val.)</div>
       <div class="tiles"><div class="tile"><div>Statybos</div><div>${fmt(r.built || 0)}</div></div><div class="tile"><div>Bangos išsiųstos</div><div>${fmt((r.wv || {}).sent || 0)}</div></div>
       <div class="tile"><div>Nepavykę planai</div><div>${fmt((r.wv || {}).fail || 0)}</div></div><div class="tile"><div>Puolimai į tave</div><div>${fmt(r.inc || 0)}</div></div></div>

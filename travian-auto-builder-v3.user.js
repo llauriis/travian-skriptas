@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.41
+// @version      23.42
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -2059,8 +2059,10 @@
     GM_setValue('rmHbTs', now);
     try { GM_xmlhttpRequest({ method: 'PATCH', url: `${c.db}/p/${RM_HB}.json`, headers: { 'Content-Type': 'application/json' }, timeout: 15000, data: JSON.stringify({ ts: now, en: enabled(), ntfy: String(GM_getValue('ntfyTopic', '') || ''), ver: (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?' }), onload: () => {}, onerror: () => {} }); } catch (e) {}
   }
+  // v23.42: Firebase atmeta VISĄ įrašą, jei bent vienas raktas turi . $ # [ ] / (pvz. kaimo vardas „M llaurii.“) – pultas tada nebegauna būsenos. Raktai išvalomi prieš siunčiant.
+  const fbKeys = o => Array.isArray(o) ? o.map(fbKeys) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [String(k).replace(/[.$#\[\]\/\x00-\x1f\x7f]/g, '_') || '_', fbKeys(v)])) : o;
   function rmReq(method, sub, body) {
-    const c = rmCfg();
+    const c = rmCfg(); if (body !== undefined) body = fbKeys(body);
     return new Promise(res => {
       if (!c.db || !c.key || typeof GM_xmlhttpRequest === 'undefined') return res({ ok: false, status: 0, err: 'nėra nustatymų' });
       try {
@@ -2101,7 +2103,7 @@
     const W24 = wavesGet().filter(p => now - (p.created || 0) < 24 * 3600000 || (p.legs || []).some(l => l.sent && now - l.sent < 24 * 3600000));
     const wl = W24.flatMap(p => p.legs || []), al = (jget('alerts', []) || []).filter(a => now - a.t < 24 * 3600000);
     let loot = ''; try { loot = statsBtnText(); } catch (e) {}
-    return { built: bl.reduce((a, e) => a + (e.n || 1), 0), byV, loot, wv: { plans: W24.length, sent: wl.filter(l => l.sent).length, fail: W24.filter(p => ['dalinė', 'nepavyko'].includes(p.st)).length },
+    return { built: bl.reduce((a, e) => a + (e.n || 1), 0), byV: Object.entries(byV), loot, wv: { plans: W24.length, sent: wl.filter(l => l.sent).length, fail: W24.filter(p => ['dalinė', 'nepavyko'].includes(p.st)).length },
       inc: al.filter(a => a.k === 'inc').length, al: al.length, self: Object.values(jget('selfChk', {}) || {}).filter(x => x && x.ok === false).length };
   }
   function rmExec(c) {
