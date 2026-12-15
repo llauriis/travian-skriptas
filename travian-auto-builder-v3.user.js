@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.34
+// @version      23.35
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -985,6 +985,8 @@
   const wvTk = (P, l) => (l.x != null ? l.x : P.x) + '|' + (l.y != null ? l.y : P.y);
   const wvNeed = n => (8 + 2.5 * n) * 1000;                // tiek laiko reikia n bangų paruošimui
   const wvLive = l => !l.sent && !l.firing && !l.err && l.dur != null;
+  // v23.35: paruošiama visa nepertraukiama „virtinė“ (bangos ≤ 3 s viena po kitos, iki 80), ne tik pirmos 5 s – kitaip 30 bangų kas 1 s nespėtų
+  const wvTrain = a => { a.sort((x, y) => x.t - y.t); const g = [a[0]]; for (let i = 1; i < a.length && g.length < 80; i++) { if (a[i].t - g[g.length - 1].t <= 3000 || a[i].t <= a[0].t + 5000) g.push(a[i]); else break; } return g; };
   function waveStagger(P, legs) {                          // grąžina [{l, d}] – kiek ms vėlinti kiekvieną bangą (nieko nekeičia)
     const by = {};
     for (const l of legs) { const k = wvTk(P, l); (by[k] = by[k] || { k, all: [], live: [] }).all.push(l); if (wvLive(l)) by[k].live.push(l); }
@@ -1302,8 +1304,8 @@
           if (inf.length) { actLog(`BANGOS ${p.x}|${p.y}: vėluojančios grupės perkeltos: ${inf.join(', ')}`, 'w'); p = wavesGet().find(x => x.id === pid); if (!p) break; } }
         const todo = p.legs.map((l, i) => ({ l, i })).filter(o => !o.l.sent && !o.l.firing && !o.l.err).sort((a, b) => waveSendAt(p, a.l) - waveSendAt(p, b.l));
         if (!todo.length) break;
-        const at0 = waveSendAt(p, todo[0].l), grp = todo.filter(o => waveSendAt(p, o.l) <= at0 + 5000), prep = {}, late = new Set();
-        await waveWaitUntil(at0 - Math.min(WAVE_LEAD - 10, Math.max(WAVE_PREP, grp.length * 1.5)) * 1000);   // v23.15: daug bangų vienu metu – ruošiam anksčiau
+        const at0 = waveSendAt(p, todo[0].l), grp = wvTrain(todo.map(o => ({ o, t: waveSendAt(p, o.l) }))).map(z => z.o), prep = {}, late = new Set();
+        await waveWaitUntil(at0 - Math.min(WAVE_LEAD - 10, Math.max(WAVE_PREP, grp.length * 1.5 + 10)) * 1000);   // v23.15: daug bangų vienu metu – ruošiam anksčiau
         for (const o of grp) {                              // artimiausios bangos paruošiamos iš anksto, kad galėtų išeiti tuo pačiu metu
           if (late.has(wvTk(p, o.l))) continue;
           { const fr = (wavesGet().find(x => x.id === pid) || p).legs; if (waveClearBad(p, fr, fr[o.i])) { upd(q => { q.legs[o.i].err = 'atšaukta – valymo banga neišėjo'; }); actLog(`BANGOS: ${o.l.name || o.l.did} – NESIUNČIU: tos atakos valymo banga neišėjo`, 'w'); continue; } }
@@ -1381,8 +1383,8 @@
           if (r.info.length) { actLog(`BANGOS: vėluojančios grupės perkeltos: ${r.info.join(', ')}`, 'w'); V = build(); } }
         const todo = V.legs.filter(l => !l.sent && !l.firing && !l.err && l.dur != null).sort((a, b) => waveSendAt(V, a) - waveSendAt(V, b));
         if (!todo.length) break;
-        const at0 = waveSendAt(V, todo[0]), grp = todo.filter(l => waveSendAt(V, l) <= at0 + 5000), prep = new Map(), late = new Set();
-        await waveWaitUntil(at0 - Math.min(WAVE_LEAD - 10, Math.max(WAVE_PREP, grp.length * 1.5)) * 1000);
+        const at0 = waveSendAt(V, todo[0]), grp = wvTrain(todo.map(o => ({ o, t: waveSendAt(V, o) }))).map(z => z.o), prep = new Map(), late = new Set();
+        await waveWaitUntil(at0 - Math.min(WAVE_LEAD - 10, Math.max(WAVE_PREP, grp.length * 1.5 + 10)) * 1000);
         for (const L of grp) {
           if (late.has(wvTk(V, L))) continue;
           if (waveClearBad(V, V.legs, L)) { updLeg(L, l => { l.err = 'atšaukta – valymo banga neišėjo'; }); actLog(`BANGOS: ${L.name || L.did} – NESIUNČIU: tos atakos valymo banga neišėjo`, 'w'); continue; }
@@ -1741,6 +1743,7 @@
         <br><label><input type="checkbox" id="abWvNs" checked> taranus ir katapultas pilnai siųsti TIK pirmame cikle (kituose cikluose – ne daugiau kaip 10 taranų ir 10 katapultų bangoje, katapultos – į Rezidenciją: kad apgriautų naują sieną / Rezidenciją, bet nenugriautų kaimo, kurį užimi)</label>
         <br><span style="color:#666">Sustoja, kai kaimas tampa tavo, pasiekus ciklų skaičių arba pritrūkus karių (tada nesiunčiamas nė vienas būrys). Per naktį skirtukas turi likti atidarytas, kompiuteris neturi užmigti.</span></div>
       <div id="abWvL"></div><button id="abWvA" style="margin:4px 0;padding:2px 8px">+ banga</button>
+      <span style="margin-left:8px;white-space:nowrap">⧉ kartoti bangą nr. <input id="abWvRpI" size="2" placeholder="pask." style="${inp}"> kol bus iš viso <input id="abWvRpN" size="3" value="30" style="${inp}"> bangų, kas <input id="abWvRpD" size="4" value="1000" style="${inp}"> ms <button id="abWvRp" style="padding:2px 8px">Pridėti kopijas</button></span>
       <div style="margin:8px 0 2px;padding:4px;background:#eef6ff;border-radius:4px"><b>VĖLESNIEMS CIKLAMS</b> (kampanija): kai kariai grįžta po pirmo puolimo, skriptas pats paleidžia šias bangas (pvz. be taranų ir katapultų). Palik tuščią – kartosis tos pačios bangos.
         <div id="abWvL2"></div><button id="abWvA2" style="margin:4px 0;padding:2px 8px">+ banga vėlesniems ciklams</button></div>
       <div style="color:#666;margin:2px 0 6px">Kiekvienai bangai įrašyk, kiek kokių karių siųsti (tuščia = 0). Kiekviena banga gali eiti iš skirtingo kaimo. „Poslinkis“: kuo mažesnis, tuo anksčiau banga nusileidžia. Skirtingų poslinkių bangos nusileidžia bent 1 SEKUNDE viena nuo kitos (žaidimas tą pačią sekundę nusileidžiančias atakas apdoroja išsiuntimo tvarka, todėl milisekundžių nepakanka): valymo banga 0, senatorių banga 1000. Nusileidimo laikas turi būti vėlesnis nei dabar + kelionės trukmė + 2 min.</div>
@@ -1759,6 +1762,20 @@
       $(cid).appendChild(row); $('abWvS').disabled = true;
     };
     addLeg(); addLeg(); $('abWvA').onclick = () => addLeg('abWvL'); $('abWvA2').onclick = () => addLeg('abWvL2');
+    $('abWvRp').onclick = () => {                     // v23.35: tos pačios bangos kopijos iš paskos (pvz. hammer + 30 katapultų bangų) – nereikia pildyti kiekvienos
+      const rows = [...$('abWvL').children]; if (!rows.length) return abAlert('Pirma užpildyk bent vieną bangą.');
+      const ix = String($('abWvRpI').value).trim() === '' ? rows.length : parseInt($('abWvRpI').value, 10);
+      if (!(ix >= 1 && ix <= rows.length)) return abAlert(`Bangos nr. turi būti nuo 1 iki ${rows.length}.`);
+      const tot = Math.min(100, parseInt($('abWvRpN').value, 10) || 0), step = Math.max(0, parseInt($('abWvRpD').value, 10) || 1000);
+      if (tot <= rows.length) return abAlert(`Jau yra ${rows.length} bangų – įrašyk didesnį bendrą skaičių.`);
+      const src = rows[ix - 1], did = src.querySelector('select').value, u = {}; src.querySelectorAll('[data-u]').forEach(i => { u[i.dataset.u] = i.value; });
+      if (!Object.values(u).some(v => String(v).trim() !== '' && String(v).trim() !== '0')) return abAlert(`Banga nr. ${ix} tuščia – įrašyk jos karius.`);
+      let off = Math.max(...rows.map(r => parseInt(r.querySelector('[data-ms]').value, 10) || 0));
+      for (let k = rows.length; k < tot; k++) { addLeg('abWvL'); const r = $('abWvL').lastChild; off += step;
+        r.querySelector('select').value = did; r.querySelector('[data-ms]').value = off; r.querySelectorAll('[data-u]').forEach(i => { i.value = u[i.dataset.u] || ''; }); }
+      try { saveForm(); } catch (e) {}
+      $('abWvR').innerHTML = `<b style="color:#060">Pridėta ${tot - rows.length} bangų (kopijos nr. ${ix}).</b> Iš viso ${tot}. Spausk „1. Apskaičiuoti“.`;
+    };
     // v22.22: formos turinys įsimenamas (taikinys, kariai, parinktys) – nereikia kaskart rašyti iš naujo; išvalyk ranka, jei nebereikia
     const FORM_IDS = ['abWvX1', 'abWvY1', 'abWvT', 'abWvC1', 'abWvC2', 'abWvW', 'abWvMs', 'abWvH', 'abWvLm'];
     const rowsOf = cid => [...$(cid).children].map(r => { const u = {}; r.querySelectorAll('[data-u]').forEach(i => { if (i.value !== '') u[i.dataset.u] = i.value; }); return { did: r.querySelector('select').value, off: r.querySelector('[data-ms]').value, u }; });
