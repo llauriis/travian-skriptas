@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.36
+// @version      23.37
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -33,6 +33,7 @@
 // @grant        GM_xmlhttpRequest
 // @connect      firebasedatabase.app
 // @connect      firebaseio.com
+// @connect      ntfy.sh
 // ==/UserScript==
 
 // v22.71: KIEKVIENO SERVERIO DUOMENYS ATSKIRAI. Visi skripto įrašai saugomi su serverio priešdėliu („ts50.x5.international.travian.com::raktas“), todėl
@@ -803,6 +804,71 @@
   const STUCK_OFF_MS = 4 * 60000;      // v21.63: tiek ilgai ne dorf1 be darbo (ir be žmogaus veiklos) – grįžtam į dorf1, net jei žaidimas nuolat perkrauna puslapį
   let statusEl, paintStatus = () => {}, paintHmRef = () => {};
   function setStatus(t) { try { GM_setValue('lastStatus', { t: String(t).slice(0, 220), ts: Date.now(), r: ROLE, d: DID }); } catch (e) {} if (statusEl) paintStatus(); log(ROLE, DID, t); actLog(t); try { vset('lastSt', { t: String(t).slice(0, 220), ts: Date.now() }); } catch (e) {} }
+  // ---- v23.37: ĮSPĖJIMAI – matomi pulte; jei nustatyta ntfy tema – ir push į telefoną (sugrupuoti, ne dažniau kaip kas ~45 s) ----
+  const ALERT_T = { wave: 'Bangos', stuck: 'Skriptas stovi', self: 'Savitikra', inc: 'PUOLIMAS', test: 'Bandymas' };
+  function alertPush(kind, text, key, ttlMin = 60) {
+    try {
+      const now = Date.now(), seen = jget('alertSeen', {}) || {}, k = kind + ':' + String(key || text).slice(0, 90);
+      if (seen[k] && now - seen[k] < ttlMin * 60000) return false;
+      seen[k] = now; for (const x of Object.keys(seen)) if (now - seen[x] > 26 * 3600000) delete seen[x]; jset('alertSeen', seen);
+      const a = jget('alerts', []) || []; a.push({ t: now, k: kind, s: String(text).slice(0, 240) }); jset('alerts', a.filter(e => now - e.t < 48 * 3600000).slice(-80));
+      const q = jget('alertQ', []) || []; q.push({ k: kind, s: String(text).slice(0, 240) }); jset('alertQ', q.slice(-25));
+      log('ĮSPĖJIMAS [' + kind + ']:', text);
+      return true;
+    } catch (e) { return false; }
+  }
+  function alertFlush(force) {
+    try {
+      const q = jget('alertQ', []) || []; if (!q.length) return;
+      const topic = String(GM_getValue('ntfyTopic', '') || '').trim(); if (!topic) { jset('alertQ', []); return; }
+      const now = Date.now(); if (!force && now - (GM_getValue('alertSendTs', 0) || 0) < 45000) return;
+      GM_setValue('alertSendTs', now); jset('alertQ', []);
+      const kinds = [...new Set(q.map(x => x.k))], hi = kinds.includes('inc') || kinds.includes('stuck') || kinds.includes('self');
+      const title = 'Travian: ' + (q.length === 1 ? ALERT_T[q[0].k] || q[0].k : kinds.map(k => ALERT_T[k] || k).join(', ') + ` (${q.length})`);
+      GM_xmlhttpRequest({ method: 'POST', url: 'https://ntfy.sh/', headers: { 'Content-Type': 'application/json' },
+        data: JSON.stringify({ topic, title, message: q.map(x => (q.length > 1 ? '• ' : '') + x.s).join('\n').slice(0, 3500), priority: kinds.includes('inc') ? 5 : hi ? 4 : 3, tags: kinds.includes('inc') ? ['rotating_light'] : ['warning'] }),
+        onload: r => { if (r.status >= 300) log('ntfy klaida', r.status); }, onerror: () => log('ntfy nepasiekiamas') });
+    } catch (e) {}
+  }
+  // ---- v23.37: SAVITIKRA – 2026-12 žaidimas pakeitė adresus ir skriptas tyliai stovėjo. Dabar: (1) jei žaidimas nukreipia ne ten, kur ėjom – įspėjimas;
+  //      (2) laukų puslapyje turi nusiskaityti 18 laukų su vietomis 1–18; (3) kas valandą – ar susibūrimo vietoje randama karių siuntimo forma.
+  function selfNote(key, ok, txt) {
+    const c = jget('selfChk', {}) || {}, now = Date.now(), o = c[key] || { n: 0 };
+    if (ok) { if (o.n >= 2) alertPush('self', `vėl veikia: ${txt}`, 'ok' + key, 60); c[key] = { ok: true, ts: now, n: 0, t: txt }; }
+    else { o.n = (o.n || 0) + 1; c[key] = { ok: false, ts: now, n: o.n, t: txt }; if (o.n === 2) alertPush('self', txt, 'bad' + key, 180); }
+    jset('selfChk', c);
+  }
+  function selfCheckPage() {
+    let ne = null; try { ne = JSON.parse(GM_getValue('navExp', 'null')); } catch (e) {}
+    if (ne && Date.now() - ne.ts < 90000) {
+      GM_setValue('navExp', 'null');
+      const want = PATHN(new URL(ne.u, location.origin).pathname), got = PATHN(location.pathname);
+      if (want === '/build.php' && /dorf[12]/.test(got)) selfNote('nav', false, `žaidimas nukreipia „${ne.u.replace(/newdid=\d+&?/, '').slice(0, 60)}“ į ${got === '/dorf2.php' ? 'kaimo centrą' : 'laukus'} – puslapių adresai galėjo pasikeisti (statybos / siuntimai stovės)`);
+      else if (want === got) selfNote('nav', true, 'puslapių adresai');
+    }
+    if (PATHN(location.pathname) === '/dorf1.php' && document.querySelector('#resourceFieldContainer')) {
+      const f = readFields(document), sl = new Set(f.map(x => +x.slot));
+      const ok = f.length === 18 && [...Array(18)].every((_, i) => sl.has(i + 1));
+      selfNote('fields', ok, ok ? 'resursų laukai' : `resursų laukai nenusiskaito (${f.length} laukų, vietos ${[...sl].slice(0, 6).join(',')}…) – laukų kėlimas stovės`);
+    }
+  }
+  async function selfCheckRally() {
+    const now = Date.now(); if (now < (GM_getValue('selfRallyNext', 0) || 0) || waveBusy()) return;
+    GM_setValue('selfRallyNext', now + rand(55, 70) * 60000);
+    try {
+      const r = await fetch('/build.php?gid=16&tt=2', { credentials: 'include' }), d = new DOMParser().parseFromString(await r.text(), 'text/html');
+      if (/\/\/lobby\./.test(r.url || '') || d.querySelector('input[type=password]')) return;   // atsijungta – tai ne puslapio pasikeitimas
+      const ok = !![...d.querySelectorAll('form')].find(f => f.querySelector('input[name^="troop"]'));
+      selfNote('rally', ok, ok ? 'susibūrimo vietos forma' : 'susibūrimo vietoje nerandama karių siuntimo forma – bangos, reidai ir oazės neveiks');
+    } catch (e) {}
+  }
+  function stuckCheck() {
+    if (!enabled()) return;
+    try { if (inPause() || onBreakNow() || waveBusy()) return; } catch (e) {}
+    const ls = GM_getValue('lastStatus', null), last = Math.max((ls && ls.ts) || 0, GM_getValue('navTs', 0) || 0, GM_getValue('pageTs', 0) || 0), m = (Date.now() - last) / 60000;
+    if (last && m > STUCK_MIN) alertPush('stuck', `skriptas nieko nedaro ${Math.round(m)} min. (paskutinė būsena: ${String((ls && ls.t) || '').slice(0, 80)})`, 'stuck', 120);
+  }
+  const STUCK_MIN = 40;
   // VEIKSMŲ ŽURNALAS: kiekviena būsena ir puslapis su laiku (paskutiniai 400) – matyti, kada ir kodėl skriptas stovėjo
   function actLog(t, k) {
     try {
@@ -1167,7 +1233,7 @@
       const rem = serverMs - wvNow();
       if (rem <= 0) return;
       if (rem > 1500) { const x = Math.min(rem - 1200, 5000), t0 = Date.now(); await wsl(x); const ov = Date.now() - t0 - x;
-        if (ov > 3000) { actLog(`BANGOS: skirtukas buvo sustabdytas ~${Math.round(ov / 1000)} s (naršyklė užmigdė skirtuką / kompiuteris miegojo)`, 'w'); GM_setValue('wvFrozen', JSON.stringify({ ts: Date.now(), s: Math.round(ov / 1000) })); } }
+        if (ov > 3000) { actLog(`BANGOS: skirtukas buvo sustabdytas ~${Math.round(ov / 1000)} s (naršyklė užmigdė skirtuką / kompiuteris miegojo)`, 'w'); alertPush('wave', `bangų metu skirtukas buvo sustabdytas ~${Math.round(ov / 1000)} s (Edge „miegantys skirtukai“ / kompiuteris miegojo)`, 'frz', 30); GM_setValue('wvFrozen', JSON.stringify({ ts: Date.now(), s: Math.round(ov / 1000) })); } }
       else if (rem > 35) await wsl(rem - 30);
       else { while (wvNow() < serverMs) { /* sukam – paskutinės ~30 ms */ } return; }
     }
@@ -1236,7 +1302,7 @@
     try {
       for (const p0 of w0) {
         const upd = fn => { const a = wavesGet(), q = a.find(x => x.id === p0.id); if (q && q.st === 'laukia') { fn(q); wavesSet(a); return true; } return false; };
-        if (Date.now() > p0.autoUntil) { upd(q => { q.st = 'nepavyko'; q.note = 'nesulaukta karių iki ' + hms(q.autoUntil); }); actLog(`BANGOS ${p0.x}|${p0.y}: nesulaukta visų karių iki ${hms(p0.autoUntil)} – atšaukta`, 'w'); continue; }
+        if (Date.now() > p0.autoUntil) { upd(q => { q.st = 'nepavyko'; q.note = 'nesulaukta karių iki ' + hms(q.autoUntil); }); actLog(`BANGOS ${p0.x}|${p0.y}: nesulaukta visų karių iki ${hms(p0.autoUntil)} – atšaukta`, 'w'); alertPush('wave', `${p0.x}|${p0.y}: nesulaukta karių iki ${hms(p0.autoUntil)} – planas atšauktas (${String(p0.note || '').slice(0, 100)})`, p0.id + 'to', 600); continue; }
         if (p0.loop && p0.loop.on && waveConquered(p0)) { upd(q => { q.st = 'atšaukta'; q.note = 'kaimas užimtas'; }); actLog(`KAMPANIJA ${p0.x}|${p0.y}: kaimas JAU TAVO – kampanija baigta`, 'b'); continue; }
         let lack; try { lack = await waveCheckAll(p0); GM_setValue('waveErrN', 0); } catch (e) {
           lack = ['klaida: ' + e.message];
@@ -1293,7 +1359,7 @@
         if (bad.length && anySent) { actLog(`BANGOS ${p.x}|${p.y}: dalis bangų jau išsiųsta, o likusioms trūksta (${bad.join('; ')}) – siunčiu, ką galiu`, 'w'); bad = []; }
         if (bad.length) {
           if (p.loop && p.loop.on) { actLog(`BANGOS ${p.x}|${p.y}: kariai dar ne visi namie (${bad.join('; ')}) – nesiunčiu, laukiu`, 'w'); upd(q => { q.st = 'laukia'; q.auto = true; q.T = null; q.autoUntil = Date.now() + ((q.loop && q.loop.waitH) || 12) * 3600000; q.note = 'laukiu karių: ' + bad.join('; ').slice(0, 160); q.legs.forEach(l => { l.err = null; }); }); return; }
-          actLog(`BANGOS ${p.x}|${p.y}: NEVYKDOMA – ${bad.join('; ')} (nieko nesiųsta)`, 'w'); upd(q => { q.st = 'nepavyko'; q.note = 'trūksta karių, nieko nesiųsta: ' + bad.join('; ').slice(0, 160); }); return;
+          actLog(`BANGOS ${p.x}|${p.y}: NEVYKDOMA – ${bad.join('; ')} (nieko nesiųsta)`, 'w'); alertPush('wave', `${p.x}|${p.y}: nieko nesiųsta – ${bad.join('; ').slice(0, 150)}`, p.id + 'bad', 600); upd(q => { q.st = 'nepavyko'; q.note = 'trūksta karių, nieko nesiųsta: ' + bad.join('; ').slice(0, 160); }); return;
         }
       }
       { let inf = []; upd(q => { const r = waveStagger(q, q.legs); r.out.forEach(o => { o.l.off = (o.l.off || 0) + o.d; }); inf = r.info; });
@@ -1339,13 +1405,14 @@
         if (rp) { actLog(`BANGOS ${p.x}|${p.y}: nespėta išsiųsti, bet nieko neišsiųsta – PERPLANUOJU (kai kariai namie – naujas nusileidimo laikas). Bangos lange nenaršyk šiame skirtuke!`, 'w'); return; } }
       const fin = upd(q => { const ok = q.legs.filter(l => l.sent).length; q.st = q.st === 'atšaukta' ? 'atšaukta' : (ok === q.legs.length ? 'išsiųsta' : ok ? 'dalinė' : 'nepavyko'); });
       if (fin) actLog(`BANGOS: baigta – ${fin.st} (${fin.legs.filter(l => l.sent).length}/${fin.legs.length})`, 'b');
+      if (fin && ['dalinė', 'nepavyko'].includes(fin.st)) alertPush('wave', `${fin.x}|${fin.y}: ${fin.st} – išsiųsta ${fin.legs.filter(l => l.sent).length}/${fin.legs.length}. ${((fin.legs.find(l => l.err) || {}).err || fin.note || '').slice(0, 120)}`, fin.id + fin.st, 600);
       if (fin && fin.loop && fin.loop.on && fin.st === 'išsiųsta') {
         const np = waveMakeNext(fin, false);
         if (np) { const a = wavesGet(); a.push(np); wavesSet(a); actLog(`KAMPANIJA ${fin.x}|${fin.y}: ${np.cyc}. ciklas – laukiu, kol kariai grįš namie (iki ${hms(np.autoUntil)}), tada išsiųsiu iš naujo`, 'b'); }
       } else if (fin && fin.loop && fin.loop.on && fin.st !== 'atšaukta') actLog(`KAMPANIJA ${fin.x}|${fin.y}: ciklas ${fin.st} – kampanija sustabdyta`, 'w');
       try { await fetch(`/dorf1.php?newdid=${DID}`, { credentials: 'include' }); } catch (e) {}      // grąžinam aktyvų kaimą
     } catch (e) {
-      actLog('BANGOS: KLAIDA – ' + e.message, 'w'); upd(q => { q.st = 'nepavyko'; q.note = e.message; });
+      actLog('BANGOS: KLAIDA – ' + e.message, 'w'); alertPush('wave', 'bangų klaida: ' + e.message, 'err' + e.message, 120); upd(q => { q.st = 'nepavyko'; q.note = e.message; });
     } finally { clearInterval(hb); window.removeEventListener('beforeunload', leave); GM_setValue('waveLock', ''); waveRunning = false; }
   }
   // v23.15: KELI PLANAI VIENU METU. Anksčiau variklis vykdė planus po vieną – jei kelių planų siuntimo langai persidengdavo (pvz. 5 atskiri planai į
@@ -1374,7 +1441,7 @@
         try { await waveResolve(V); for (const L of V.legs) if (L.rt && !L.sent && !L.firing) { const rt = L.rt; updLeg(L, l => { l.rt = rt; }); } } catch (e) { bad.push('ALL: ' + e.message); }
       }
       if (bad.length && anySent) { actLog(`BANGOS: dalis bangų jau išsiųsta, likusioms trūksta (${bad.join('; ')}) – siunčiu, ką galiu`, 'w'); bad = []; }
-      if (bad.length) { actLog(`BANGOS: NEVYKDOMA – ${bad.join('; ')} (nieko nesiųsta)`, 'w'); updPlans(q => { if (q.st !== 'atšaukta') { q.st = 'nepavyko'; q.note = 'trūksta karių, nieko nesiųsta: ' + bad.join('; ').slice(0, 160); } }); return; }
+      if (bad.length) { actLog(`BANGOS: NEVYKDOMA – ${bad.join('; ')} (nieko nesiųsta)`, 'w'); alertPush('wave', `nieko nesiųsta – ${bad.join('; ').slice(0, 150)}`, 'mb' + bad.join('').slice(0, 40), 600); updPlans(q => { if (q.st !== 'atšaukta') { q.st = 'nepavyko'; q.note = 'trūksta karių, nieko nesiųsta: ' + bad.join('; ').slice(0, 160); } }); return; }
       { V = build(); const r = waveStagger(V, V.legs); r.out.forEach(o => { const d = o.d; updLeg(o.l, l => { l.off = (l.off || 0) + d; }); });
         if (r.info.length) actLog(`BANGOS: kaimų grupės išskaidytos laike (kad spėtų paruošti): ${r.info.join(', ')}`, 'b'); }
       for (let guard = 0; guard < 600; guard++) {
@@ -1418,11 +1485,12 @@
       updPlans(q => { if (q.st === 'atšaukta') return; const ok = q.legs.filter(l => l.sent).length; q.st = ok === q.legs.length ? 'išsiųsta' : ok ? 'dalinė' : 'nepavyko'; done.push({ ...q }); });
       for (const fin of done) {
         actLog(`BANGOS ${fin.x}|${fin.y}: ${fin.st} (${fin.legs.filter(l => l.sent).length}/${fin.legs.length})`, 'b');
+        if (['dalinė', 'nepavyko'].includes(fin.st)) alertPush('wave', `${fin.x}|${fin.y}: ${fin.st} – išsiųsta ${fin.legs.filter(l => l.sent).length}/${fin.legs.length}. ${((fin.legs.find(l => l.err) || {}).err || fin.note || '').slice(0, 120)}`, fin.id + fin.st, 600);
         if (fin.loop && fin.loop.on && fin.st === 'išsiųsta') { const np = waveMakeNext(fin, false); if (np) { const a = wavesGet(); a.push(np); wavesSet(a); actLog(`KAMPANIJA ${fin.x}|${fin.y}: ${np.cyc}. ciklas – laukiu, kol kariai grįš`, 'b'); } }
       }
       try { await fetch(`/dorf1.php?newdid=${DID}`, { credentials: 'include' }); } catch (e) {}
     } catch (e) {
-      actLog('BANGOS: KLAIDA – ' + e.message, 'w'); updPlans(q => { if (q.st === 'vykdoma') { q.st = 'nepavyko'; q.note = e.message; } });
+      actLog('BANGOS: KLAIDA – ' + e.message, 'w'); alertPush('wave', 'bangų klaida: ' + e.message, 'err' + e.message, 120); updPlans(q => { if (q.st === 'vykdoma') { q.st = 'nepavyko'; q.note = e.message; } });
     } finally { clearInterval(hb); window.removeEventListener('beforeunload', leave); GM_setValue('waveLock', ''); waveRunning = false; }
   }
   function waveWarn() {                                                    // v22.28: bangos lange – ryškus įspėjimas NENARŠYTI (kiekvienas puslapio perkrovimas nutraukia ruošimą)
@@ -1552,6 +1620,23 @@
     const f2 = fk.find(l => (l.off || 0) > 0);
     return { when: p.auto ? 'auto' : 'fixed', w: p.waitH || (p.loop && p.loop.waitH) || 12, p: p.opName || '', xy: '', tg, fu, fl, n: Math.max(1, ...Object.values(perT), 1), g: f2 ? Math.round(f2.off / 1000) : 1, ns: 3,
       src: [...new Set(fk.map(l => String(l.did)))], cy: p.loop && p.loop.on ? p.loop.max || 1 : 1, cyl: (p.opc && p.opc.list) || [] };
+  }
+  const wvTplGet = () => jget('wvTpl', {}) || {};
+  // v23.37: šablonas → planas „kai visi kariai namie“ (telefonas: pasirenki šabloną, įrašai X|Y, paleidi)
+  function wvTplRun(n, x, y) {
+    const t = wvTplGet()[n]; if (!t) throw new Error(`šablonas „${n}“ nerastas`);
+    x = parseInt(x, 10); y = parseInt(y, 10); if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('blogos koordinatės');
+    { const f = Object.values(jget('farms', {}) || {}).find(q => q.x === x && q.y === y); if (f && isMyAlly(f)) throw new Error(`taikinys ${x}|${y} – draugas / „nepulti“ sąraše`); }
+    const vs = ownVillageList(), vn = d => ((vs.find(v => String(v.did) === String(d)) || {}).name) || String(d), v = t.v || {};
+    const legs = (t.L || []).map(r => { const tr = {}; for (const [u, val] of Object.entries(r.u || {})) { if (wvIsAll(val)) tr[u] = WV_ALL; else { const k = parseInt(val, 10); if (k > 0) tr[u] = k; } } return { did: String(r.did), name: vn(r.did), troops: tr, off: parseInt(r.off, 10) || 0 }; }).filter(l => Object.keys(l.troops).length);
+    if (!legs.length) throw new Error('šablone nėra bangų su kariais');
+    const d = [...new Set(legs.map(l => l.off))].sort((a, b) => a - b); legs.forEach(l => { l.off = d.indexOf(l.off) * 1000; });
+    const waitH = Math.max(0.1, Math.min(72, parseFloat(v.abWvW) || 12)), now = Date.now();
+    const p = { id: 'w' + now, st: 'laukia', auto: true, autoUntil: now + waitH * 3600000, created: now, x, y, type: +v.abWvT || 3, cat1: +v.abWvC1 || 99, cat2: String(v.abWvC2) === '0' ? 0 : (+v.abWvC2 || 99), waitH,
+      mid: v.abWvMs !== undefined && v.abWvMs !== '' ? Math.max(0, Math.min(999, +v.abWvMs)) : WAVE_MID, hold: v.abWvH !== undefined && v.abWvH !== '' ? +v.abWvH : WAVE_HOLD_H, legs, tpl: n };
+    const a = wavesGet(); a.push(p); wavesSet(a); GM_setValue('waveAutoNext', 0);
+    actLog(`BANGOS ${x}|${y}: šablonas „${n}“ (${legs.length} bangų) – siųsiu, kai visi kariai namie (iki ${waitH} val.)`, 'b');
+    return p;
   }
   function planEditBegin(id) {
     const p = wavesGet().find(q => q.id === id); if (!p) throw new Error('planas nerastas');
@@ -1734,6 +1819,7 @@
         <label><input type="radio" name="abWvM" value="auto" checked> kai tik VISI kariai bus namie (automatiškai, veikia ir naktį, ir per pauzes)</label>
         &nbsp; <label><input type="radio" name="abWvM" value="fixed"> fiksuotu nusileidimo laiku</label>
         · laukti kariams ne ilgiau kaip <input id="abWvW" size="3" value="12" style="padding:2px 4px;border:1px solid #999;border-radius:3px"> val.</div>
+      <div style="margin-bottom:6px;padding:3px;background:#f3eee2;border-radius:4px">Šablonas: <select id="abWvTs" style="${inp}"></select> <button id="abWvTl">Įkelti</button> <button id="abWvTv">💾 Išsaugoti kaip šabloną</button> <button id="abWvTd">Ištrinti</button> <span style="color:#666">(bangos + kariai, be taikinio; telefone – „Bangos“ → Šablonai)</span></div>
       <div style="margin-bottom:6px">Taikinys X <input id="abWvX1" size="4" style="${inp}"> Y <input id="abWvY1" size="4" style="${inp}"> Rūšis <select id="abWvT" style="${inp}"><option value="3">Puolimas</option><option value="4">Reidas</option><option value="5">Pastiprinimas</option></select>
         &nbsp; Katapultų taikinys 1 <select id="abWvC1" style="${inp}"><option value="99">Atsitiktinai</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="21">Dirbtuvės</option><option value="13">Kalvė</option><option value="22">Akademija</option><option value="16">Susibūrimo vieta</option><option value="24">Rotušė</option><option value="18">Ambasada</option><option value="17">Turgavietė</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="38">Didysis sandėlis</option><option value="39">Didžioji klėtis</option><option value="15">Gyvenamasis pastatas</option><option value="27">Iždinė</option><option value="28">Prekybos rūmai</option><option value="14">Arena</option><option value="1">Medžių kirtavietė</option><option value="2">Molio karjeras</option><option value="3">Geležies kasykla</option><option value="4">Grūdų ferma</option></select> 2 <select id="abWvC2" style="${inp}"><option value="99">Atsitiktinai</option><option value="0">– nėra antro taikinio –</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="21">Dirbtuvės</option><option value="13">Kalvė</option><option value="22">Akademija</option><option value="16">Susibūrimo vieta</option><option value="24">Rotušė</option><option value="18">Ambasada</option><option value="17">Turgavietė</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="38">Didysis sandėlis</option><option value="39">Didžioji klėtis</option><option value="15">Gyvenamasis pastatas</option><option value="27">Iždinė</option><option value="28">Prekybos rūmai</option><option value="14">Arena</option><option value="1">Medžių kirtavietė</option><option value="2">Molio karjeras</option><option value="3">Geležies kasykla</option><option value="4">Grūdų ferma</option></select>
         &nbsp; Nusileidimas <input id="abWvAt" type="datetime-local" step="1" value="${dflt}" style="${inp}"> sekundės dalis (ms) <input id="abWvMs" size="4" value="${WAVE_MID}" style="${inp}">
@@ -1791,6 +1877,15 @@
       } catch (e) {}
     };
     restoreForm();
+    // v23.37: BANGŲ ŠABLONAI – pvz. „hammer + 30 katapultų bangų“: išsaugai vieną kartą, toliau tik įkeli (arba paleidi iš telefono į naują taikinį)
+    const tplPaint = () => { const t = wvTplGet(); $('abWvTs').innerHTML = '<option value="">—</option>' + Object.keys(t).sort().map(n => `<option>${esc(n)}</option>`).join(''); };
+    tplPaint();
+    $('abWvTv').onclick = async () => { saveForm(); const o = jget('wvForm', null); if (!o || !(o.L || []).length) return abAlert('Pirma užpildyk bangas.');
+      const n = String(await abPrompt('Šablono pavadinimas:', $('abWvTs').value || 'Hammer + katapultos') || '').trim().slice(0, 40); if (!n) return;
+      const t = wvTplGet(); const c = JSON.parse(JSON.stringify(o)); if (c.v) { delete c.v.abWvX1; delete c.v.abWvY1; } t[n] = c; jset('wvTpl', t); tplPaint(); $('abWvTs').value = n; $('abWvR').innerHTML = `<b style="color:#060">Šablonas „${esc(n)}“ išsaugotas (${c.L.length} bangų).</b>`; };
+    $('abWvTl').onclick = () => { const n = $('abWvTs').value, t = wvTplGet()[n]; if (!t) return;
+      const o = JSON.parse(JSON.stringify(t)); o.v = { ...(o.v || {}), abWvX1: $('abWvX1').value, abWvY1: $('abWvY1').value }; jset('wvForm', o); restoreForm(); saveForm(); $('abWvR').innerHTML = `Įkeltas šablonas „${esc(n)}“ (${(o.L || []).length} bangų). Įrašyk taikinį ir spausk „1. Apskaičiuoti“.`; };
+    $('abWvTd').onclick = async () => { const n = $('abWvTs').value; if (!n) return; if (!(await abConfirm(`Ištrinti šabloną „${n}“?`))) return; const t = wvTplGet(); delete t[n]; jset('wvTpl', t); tplPaint(); };
     box.addEventListener('input', saveForm); box.addEventListener('change', saveForm); box.addEventListener('click', () => setTimeout(saveForm, 80));
     let draft = null, editId = null, editCyc = null;   // v22.18: „Redaguoti“ – laukiančio plano įkėlimas į formą (išsaugojus senasis pakeičiamas)
     const readDraft = () => {
@@ -1939,6 +2034,13 @@
   const rmCfg = () => ({ on: !!GM_getValue('rmOn', true), db: String(GM_getValue('rmDb', RM_DB_DEF) || '').trim().replace(/\/+$/, ''), key: String(GM_getValue('rmKey', '') || ''), page: String(GM_getValue('rmPage', '') || RM_PAGE_DEF) });
   const rmNewKey = () => { const a = new Uint8Array(30), s = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; crypto.getRandomValues(a); return [...a].map(b => s[b % s.length]).join('') + Date.now().toString(36).slice(-6) + 'pk'; };
   const rmLink = c => `${c.page}#db=${encodeURIComponent(c.db)}&k=${encodeURIComponent(c.key)}`;
+  // v23.37: „sargo“ signalas – GitHub Actions kas ~15 min. tikrina šį laiką; jei > 30 min. senas (kompiuteris miega / išjungtas / naršyklė uždaryta) – ntfy pranešimas
+  const RM_HB = 'hbJlhB79XATmIzLfPNj4ryotUvYsPHq3nhfJ1D6S1g';
+  function rmHb(force) {
+    const c = rmCfg(), now = Date.now(); if (!c.db || (!force && now - (GM_getValue('rmHbTs', 0) || 0) < 5 * 60000)) return;
+    GM_setValue('rmHbTs', now);
+    try { GM_xmlhttpRequest({ method: 'PATCH', url: `${c.db}/p/${RM_HB}.json`, headers: { 'Content-Type': 'application/json' }, timeout: 15000, data: JSON.stringify({ ts: now, en: enabled(), ntfy: String(GM_getValue('ntfyTopic', '') || ''), ver: (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '?' }), onload: () => {}, onerror: () => {} }); } catch (e) {}
+  }
   function rmReq(method, sub, body) {
     const c = rmCfg();
     return new Promise(res => {
@@ -1969,11 +2071,27 @@
       menu: REMOTE_UI ? REMOTE_UI.snap() : [],
       vils: vs.map(v => { const l = GM_getValue('lastSt@' + v.did, null), a = inc[v.did]; return { did: v.did, name: v.name, x: v.x, y: v.y, role: roleRaw(v.did), st: l ? String(l.t || '').slice(0, 120) : '', sts: l ? l.ts || 0 : 0, inc: a && a > now - 5 * 60000 ? a : 0 }; }),
       inc: Object.entries(inc).filter(([, a]) => a > now - 5 * 60000).map(([d, a]) => ({ v: vn(d), at: a })).sort((a, b) => a.at - b.at),
-      t24, plans, ev, tpl: (() => { try { return opTplList(); } catch (e) { return []; } })()
+      t24, plans, ev, tpl: (() => { try { return opTplList(); } catch (e) { return []; } })(),
+      msg: jget('rmMsg', null), wtpl: Object.entries(wvTplGet()).map(([n, t]) => ({ n, k: (t.L || []).length })),
+      alerts: (jget('alerts', []) || []).slice(-30).reverse(), self: jget('selfChk', {}) || {}, ntfy: String(GM_getValue('ntfyTopic', '') || ''),
+      rep: (() => { try { return rmReport(now); } catch (e) { return null; } })()
     };
+  }
+  function rmReport(now) {                                              // v23.37: paros suvestinė pultui
+    const L = (jget('actLog', []) || []).filter(e => now - (e.e || e.t) < 24 * 3600000), vs = ownVillageList(), vn = d => ((vs.find(v => String(v.did) === String(d)) || {}).name) || String(d);
+    const bl = L.filter(e => /PRADĖTA statyba/.test(e.s)), byV = {}; bl.forEach(e => { byV[vn(e.d)] = (byV[vn(e.d)] || 0) + (e.n || 1); });
+    const W24 = wavesGet().filter(p => now - (p.created || 0) < 24 * 3600000 || (p.legs || []).some(l => l.sent && now - l.sent < 24 * 3600000));
+    const wl = W24.flatMap(p => p.legs || []), al = (jget('alerts', []) || []).filter(a => now - a.t < 24 * 3600000);
+    let loot = ''; try { loot = statsBtnText(); } catch (e) {}
+    return { built: bl.reduce((a, e) => a + (e.n || 1), 0), byV, loot, wv: { plans: W24.length, sent: wl.filter(l => l.sent).length, fail: W24.filter(p => ['dalinė', 'nepavyko'].includes(p.st)).length },
+      inc: al.filter(a => a.k === 'inc').length, al: al.length, self: Object.values(jget('selfChk', {}) || {}).filter(x => x && x.ok === false).length };
   }
   function rmExec(c) {
     const P0 = 'Telefonas: ';
+    if (c.c === 'ntfy') { GM_setValue('ntfyTopic', String(c.v || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64)); actLog(P0 + 'ntfy tema ' + (c.v ? 'nustatyta' : 'išjungta'), 'w'); rmHb(true); return; }
+    if (c.c === 'ntfyTest') { alertPush('test', 'Bandomasis pranešimas – ntfy veikia ✔', 't' + Date.now(), 0); alertFlush(true); return; }
+    if (c.c === 'alertsClear') { jset('alerts', []); return; }
+    if (c.c === 'wvTplRun') { try { const p = wvTplRun(c.n, c.x, c.y); jset('rmMsg', { cid: c.cid || '', ok: `„${c.n}“ → ${p.x}|${p.y}: ${p.legs.length} bangų, siųsiu kai kariai namie`, ts: Date.now() }); } catch (e) { jset('rmMsg', { cid: c.cid || '', err: e.message, ts: Date.now() }); } return; }
     if (c.c === 'en') { if (!!c.v !== enabled() && REMOTE_UI) { actLog(P0 + (c.v ? 'START' : 'STOP'), 'w'); REMOTE_UI.b.click(); } return; }
     if (c.c === 'tile' || c.c === 'seg') { const r = REMOTE_UI && REMOTE_UI.press(c); if (r) actLog(P0 + r, 'w'); return; }
     if (c.c === 'role') {
@@ -2017,7 +2135,7 @@
     const fast = Date.now() < (GM_getValue('rmFastUntil', 0) || 0);
     if (did || GM_getValue('rmDirty', 0) || Date.now() - (GM_getValue('rmPushTs', 0) || 0) > (fast ? 6000 : 55000)) {
       const p = await rmReq('PUT', 'st', rmSnapshot());
-      if (p.ok) { GM_setValue('rmPushTs', Date.now()); GM_setValue('rmDirty', 0); }
+      if (p.ok) { GM_setValue('rmPushTs', Date.now()); GM_setValue('rmDirty', 0); rmHb(); }
       GM_setValue('rmLastTry', { ts: Date.now(), ok: p.ok, err: p.err || '' });
     }
   }
@@ -3406,6 +3524,7 @@
   const normUrl = u => { try { const x = new URL(u, location.origin); if (x.origin !== location.origin) return null; return PATHN(x.pathname) + '?' + [...x.searchParams.entries()].map(([k, v]) => (x.pathname === '/building' && k === 'id' ? 'gid' : k) + '=' + v).sort().join('&'); } catch (e) { return null; } };
   function navTo(url) {
     if (waveBusy()) return;                                              // v21.91: bangos langas – puslapio nekeičiam
+    try { GM_setValue('navExp', JSON.stringify({ u: String(url), ts: Date.now() })); } catch (e) {}   // v23.37: savitikra – ar žaidimas nenukreipė kitur
     let link = null;
     try {
       const want = normUrl(url);
@@ -7939,6 +8058,7 @@
         if (now - (fl[did] || 0) < 10 * 60000) continue;                   // neseniai tikrinta (signalas gali būti klaidingas) – nesukti ciklo
         fl[did] = now; inc[did] = now + 30 * 60000; ex[did] = false; flagged = true;
         const nm = clean((e.querySelector('.name') || {}).textContent || '').trim();
+        alertPush('inc', `Artėja puolimas į ${nm} (tikslus laikas tikslinamas)`, 'incf' + did, 30);
         log(`Kaimų sąraše pažymėtas artėjantis puolimas: „${nm}“ (${did}) – einu pasižiūrėti tikro laiko`, '| diagnostika:', String((e.querySelector('.incomingTroops') || {}).outerHTML || '').replace(/\s+/g, ' ').slice(0, 260));
       }
       if (flagged) { jset('incFlag', fl); jset('incoming', inc); jset('incomingExact', ex); }
@@ -7951,7 +8071,8 @@
     const now = Date.now();
     if (document.querySelector('#movements') || document.getElementById('l1')) {   // dorf1 įkelta: nėra bloko = atvykstančių karių nėra                          // šiame kaime tikslų laiką matom dorf1 „Atvykstantys kariai“
       const am = document.querySelector('#movements') ? attackInMin() : Infinity, ex = jget('incomingExact', {});   // bloko nėra – atvykstančių karių nėra
-      if (isFinite(am)) { if (!inc[DID] || inc[DID] < now) log(`ARTĖJA PUOLIMAS į šį kaimą (${DID}): po ${Math.round(am)} min.`); inc[DID] = now + am * 60000; ex[DID] = true; } else if (inc[DID] || ex[DID]) { delete inc[DID]; delete ex[DID]; }
+      if (isFinite(am)) { if (!inc[DID] || inc[DID] < now) log(`ARTĖJA PUOLIMAS į šį kaimą (${DID}): po ${Math.round(am)} min.`);
+        try { const at = now + am * 60000, nm = (ownVillageList().find(v => String(v.did) === String(DID)) || {}).name || DID; alertPush('inc', `Puolimas į ${nm}: atvyksta ${hms(at)} (po ${Math.round(am)} min.)`, 'inc' + DID + Math.round(at / 120000), 240); } catch (e) {} inc[DID] = now + am * 60000; ex[DID] = true; } else if (inc[DID] || ex[DID]) { delete inc[DID]; delete ex[DID]; }
       jset('incoming', inc); jset('incomingExact', ex);
     }
     const exactT = jget('incomingExact', {}), vs = ownVillageList();
@@ -10901,6 +11022,9 @@
   noteBorn();
   try { if (/build/.test(location.pathname)) setTimeout(noteDemolish, 1500); } catch (e) {}
   try { const si = stockInfo(); if (si.cw > 0 && si.cg > 0) vset('stockNow', { h: si.have, cw: si.cw, cg: si.cg, ts: Date.now() }); } catch (e) {}   // v22.43: kiekvieno kaimo atsargos (herojaus gamybai)
+  GM_setValue('pageTs', Date.now());
+  try { selfCheckPage(); } catch (e) {}
+  setInterval(() => { try { stuckCheck(); selfCheckRally(); alertFlush(); } catch (e) {} }, 30000);
   if (!enabled()) { setStatus('išjungta'); return; }
   const path = PATHN(location.pathname);
   // Sargas: jei skriptas atvedė į kitą puslapį, o po kelių minučių vis dar čia – grįžti į dorf1 (kad niekada neužstrigtų)

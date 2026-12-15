@@ -325,12 +325,43 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   }
   const sw = (on, warn, attrs, pk) => `<button class="sw ${on ? (warn ? 'warn' : 'on') : ''} ${pend[pk] ? 'pend' : ''}" role="switch" aria-checked="${on}" ${attrs}><span></span></button>`;
 
+  let ALL_AL = false;
+  const KV = {};                                               // v23.37: įvesties laukai, kurie neturi dingti perpiešiant (X|Y, ntfy tema)
+  const kin = (k, ph, w) => `<input data-keep="${k}" value="${esc(KV[k] != null ? KV[k] : '')}" placeholder="${esc(ph)}" style="width:${w || '100%'};min-height:40px;border:1px solid #3A3F47;border-radius:8px;background:#121418;padding:0 10px">`;
+  const AK = { wave: '🌊', stuck: '⏸', self: '🔧', inc: '⚔️', test: '🔔' };
+  function vAlerts(all) {
+    const a = S.alerts || [], n24 = a.filter(x => Date.now() - x.t < 24 * 3600000).length;
+    let h = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><div class="cap">Įspėjimai${n24 ? ` · ${n24} per 24 val.` : ''}</div>${a.length ? `<button class="btn2" style="flex:0 0 auto;min-height:32px;padding:0 10px" data-alx="1">Išvalyti</button>` : ''}</div>`;
+    if (!a.length) h += '<div class="muted">Įspėjimų nėra ✔</div>';
+    for (const x of a.slice(0, all ? 30 : 4)) h += `<div style="font-size:14px">${AK[x.k] || '•'} ${esc(x.s)}<span class="muted"> · ${ago(x.t)}</span></div>`;
+    if (!all && a.length > 4) h += `<button class="btn2" data-alall="1">Visi (${a.length})</button>`;
+    const bad = Object.values(S.self || {}).filter(x => x && x.ok === false);
+    h += `<div class="muted">Savitikra: ${bad.length ? '<span style="color:#FF8A80">' + bad.map(x => esc(x.t)).join('; ') + '</span>' : Object.keys(S.self || {}).length ? 'viskas veikia ✔' : 'dar netikrinta'}</div></div>`;
+    return h;
+  }
+  function vReport() {
+    const r = S.rep; if (!r) return '';
+    const bv = Object.entries(r.byV || {}).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([v, n]) => `${esc(v)} ${n}`).join(', ');
+    return `<div class="card"><div class="cap">Paros suvestinė (24 val.)</div>
+      <div class="tiles"><div class="tile"><div>Statybos</div><div>${fmt(r.built || 0)}</div></div><div class="tile"><div>Bangos išsiųstos</div><div>${fmt((r.wv || {}).sent || 0)}</div></div>
+      <div class="tile"><div>Nepavykę planai</div><div>${fmt((r.wv || {}).fail || 0)}</div></div><div class="tile"><div>Puolimai į tave</div><div>${fmt(r.inc || 0)}</div></div></div>
+      ${r.loot ? `<div style="font-size:14px">💰 ${esc(r.loot)}</div>` : ''}${bv ? `<div class="muted">Statybos pagal kaimą: ${bv}</div>` : ''}</div>`;
+  }
+  function vNtfy() {
+    if (KV.ntfy == null) KV.ntfy = S.ntfy || '';
+    return `<div class="card"><div class="cap">Pranešimai į telefoną (ntfy)</div>
+      <div class="muted">${S.ntfy ? `Įjungta – tema <b style="color:#E8EAED">${esc(S.ntfy)}</b>. ntfy programėlėje turi būti užsiprenumeruota būtent ši tema.` : '1) Įsidiek „ntfy“ programėlę (Google Play). 2) Spausk „Sugeneruoti“ ir „Išsaugoti“. 3) Programėlėje „+“ → įrašyk tą pačią temą → Subscribe.'}</div>
+      ${kin('ntfy', 'tema, pvz. travian-llauriis-…')}
+      <div style="display:flex;gap:8px"><button class="btn2" data-nt="gen">Sugeneruoti</button><button class="btn2" data-nt="save">Išsaugoti</button>${S.ntfy ? '<button class="btn2" data-nt="test">Bandyti</button><button class="btn2" data-nt="off">Išjungti</button>' : ''}</div></div>`;
+  }
   function vHome() {
     let h = '';
     if (S.inc && S.inc.length) h += `<div class="alert"><b>Puolimai į tave</b>${S.inc.map(i => `<span>${esc(i.v)} – atvyks ${hms(i.at)} (${inT(i.at)})</span>`).join('')}</div>`;
     const st = S.st;
     h += `<div class="card"><div class="cap">Dabar daro</div><div style="font-size:16px;font-weight:600">${esc(st ? st.t : '—')}</div><div class="muted">${st ? `${esc(st.v)} · prieš ${ago(st.ts)}` : ''}</div></div>`;
+    h += vAlerts(ALL_AL);
     h += `<div class="big">${S.en ? `<button class="stop ${pend.en ? 'pend' : ''}" data-en="0">■ STOP</button>` : `<button class="start ${pend.en ? 'pend' : ''}" data-en="1">▶ START</button>`}</div>`;
+    h += vReport();
     const t = Object.entries(S.t24 || {});
     h += `<div class="cap" style="padding-top:4px">Kariai per 24 val.</div><div class="tiles">${t.length ? t.map(([u, n]) => `<div class="tile"><div>${esc(U[u] || u)}</div><div>${fmt(n)}</div></div>`).join('') : '<div class="tile"><div>Pagaminta</div><div>0</div></div>'}</div>`;
     for (const tab of S.menu || []) {
@@ -343,6 +374,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
       });
       h += '</div>';
     }
+    h += vNtfy();
     return h;
   }
   function vVils() {
@@ -356,6 +388,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     const ps = (S.plans || []).slice().reverse(), act = ps.filter(p => ['laukia', 'planuota', 'vykdoma'].includes(p.st));
     const lk = re => { for (const t of S.menu || []) for (const it of t.it) if (it.k === 'l' && re.test(it.l)) return `<button class="btn2" data-open="${esc(t.n)}" data-i="${it.i}"><span class="lab" style="display:none"><span>${esc(it.l)}</span></span>${esc(it.l.replace(/\s*\(.*$/, ''))}</button>`; return ''; };
     let h = `<div style="display:flex;gap:8px">${lk(/^Bangos/)}${lk(/^Operacija/)}</div>`;
+    if ((S.wtpl || []).length) h += `<div class="card"><div class="cap">Bangų šablonai</div>${S.wtpl.map(t => `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="flex:1 1 100%;font-weight:600">${esc(t.n)} <span class="muted">· ${t.k} bangų</span></span>${kin('xy:' + t.n, 'X|Y, pvz. 96|32', '55%')}<button class="btn2" data-wtr="${esc(t.n)}">▶ Paleisti</button></div>`).join('')}<div class="muted">Išeis, kai visi šablono kariai bus namie. Naują šabloną išsaugai Bangų lange („💾 Išsaugoti kaip šabloną“).</div></div>`;
     if ((S.tpl || []).length) h += `<div class="card"><div class="cap">Operacijų šablonai</div>${tplList(true)}</div>`;
     if (!ps.length) h += '<div class="card"><div class="muted">Bangų planų nėra. Naują sukurk mygtuku „Bangos“ arba „Operacija“ viršuje.</div></div>';
     for (const p of ps) {
@@ -386,7 +419,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     if (!S) { m.innerHTML = `<div class="card"><div class="muted">${err ? 'Nepavyko gauti būsenos: ' + esc(err) + '. Patikrink, ar skripte pultas įjungtas ir ar adresas teisingas.' : 'Laukiama pirmos būsenos iš kompiuterio…'}</div></div>`; return; }
     const y = scrollY;
     if (view === 'op') { if (!OP.init && !OP.wait) opSend({ c: 'opInit' }, 'Kraunama…'); if (OP.need) { OP.need = false; m.innerHTML = vOp(); scrollTo(0, y); } }
-    else { m.innerHTML = view === 'vils' ? vVils() : view === 'waves' ? vWaves() : vHome(); scrollTo(0, y); }
+    else { const ae = document.activeElement; if (!(ae && ae.dataset && ae.dataset.keep != null && m.contains(ae))) { m.innerHTML = view === 'vils' ? vVils() : view === 'waves' ? vWaves() : vHome(); scrollTo(0, y); } }
     const bar = $('bar');
     if (cmdN || Object.keys(pend).length) { bar.style.display = 'block'; bar.textContent = 'Išsiųsta – laukiu, kol kompiuteris įvykdys (iki ~20 s)…'; }
     else if (err) { bar.style.display = 'block'; bar.textContent = 'Ryšio klaida: ' + err; }
@@ -396,6 +429,23 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     const b = e.target.closest('button'); if (!b) return;
     if (b.parentElement && b.parentElement.id === 'nav') { if (view === 'op') opCollect(); view = b.dataset.v; LS.set('view', view); OP.need = true; scrollTo(0, 0); render(); return; }
     if (b.dataset.opx) { if (!OP.F && b.dataset.opx === 'run') { OP.F = opDef(); } if (b.dataset.opx === 'run' && view !== 'op') { if (!confirm(`Paleisti šabloną „${b.dataset.nm}“? Bangos išeis, kai visi kariai bus namie.`)) return; opSend({ c: 'opRun', id: b.dataset.id }, 'Paleidžiama…'); return; } opClick(b); return; }
+    if (b.dataset.alx) { if (confirm('Išvalyti įspėjimų sąrašą?')) send({ c: 'alertsClear' }); return; }
+    if (b.dataset.alall) { ALL_AL = true; render(); return; }
+    if (b.dataset.nt) {
+      const a = b.dataset.nt;
+      if (a === 'gen') { KV.ntfy = 'travian-' + Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 8); render(); return; }
+      if (a === 'save') { const v = String(KV.ntfy || '').replace(/[^A-Za-z0-9_-]/g, ''); if (v.length < 12) { toast('Tema per trumpa – spausk „Sugeneruoti“ (kuo ilgesnė, tuo saugiau)'); return; } send({ c: 'ntfy', v }); toast('Išsaugota. Dabar ntfy programėlėje užsiprenumeruok: ' + v); return; }
+      if (a === 'test') { send({ c: 'ntfyTest' }); toast('Išsiųsta – pranešimas turi ateiti per ~1 min.'); return; }
+      if (a === 'off') { if (confirm('Išjungti pranešimus į telefoną?')) { KV.ntfy = ''; send({ c: 'ntfy', v: '' }); } return; }
+    }
+    if (b.dataset.wtr != null) {
+      const n = b.dataset.wtr, m = String(KV['xy:' + n] || '').match(/(-?\d+)\D+(-?\d+)/);
+      if (!m) { toast('Įrašyk taikinį X|Y'); return; }
+      if (!confirm(`Paleisti „${n}“ į ${m[1]}|${m[2]}? Bangos išeis, kai visi kariai bus namie.`)) return;
+      const cid = 'c' + Date.now(); send({ c: 'wvTplRun', n, x: +m[1], y: +m[2], cid });
+      const t0 = Date.now(); const iv = setInterval(() => { const g = S && S.msg; if (g && g.cid === cid) { clearInterval(iv); toast(g.ok ? '✔ ' + g.ok : '✘ ' + g.err); } else if (Date.now() - t0 > 60000) clearInterval(iv); }, 1500);
+      return;
+    }
     if (b.dataset.edit != null) {                                // v23.34: plano redagavimas – atidaromas Operacijos / Bangų langas su įkeltu planu
       const re = b.dataset.eop === '1' ? /^Operacija/ : /^Bangos/; let L = null;
       for (const t of S.menu || []) for (const it of t.it) if (!L && it.k === 'l' && re.test(it.l)) L = { tab: t.n, i: it.i, l: it.l };
@@ -408,6 +458,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     if (b.dataset.seg != null) { if (b.classList.contains('act')) return; send({ c: 'seg', tab: b.dataset.seg, l: b.dataset.l, o: +b.dataset.o }, `m:${b.dataset.seg}:${b.dataset.l}`); return; }
     if (b.dataset.cancel != null) { if (!confirm(b.dataset.cancel === '*' ? 'Atšaukti visus aktyvius planus?' : 'Atšaukti šį planą?')) return; send({ c: 'plan', id: b.dataset.cancel }, 'p:' + b.dataset.cancel); }
   });
+  document.addEventListener('input', e => { const t = e.target; if (t.dataset && t.dataset.keep != null) KV[t.dataset.keep] = t.value; });
   document.addEventListener('change', e => { const s = e.target.closest('select[data-role]'); if (s && !s.closest('#wb')) send({ c: 'role', did: s.dataset.role, v: s.value }, 'r:' + s.dataset.role); });
   bindWin(); render(); poll();
   if (DB && KEY) send({ c: 'ping', w: false });

@@ -1,0 +1,37 @@
+# Travian skripto sargas: kas ~15 min. tikrina, ar kompiuteryje veikiantis skriptas gyvas (signalas Firebase).
+# Jei signalas senesnis nei 30 min. – praneša per ntfy (tema – skripto nustatymuose, pulte). Kai vėl veikia – praneša irgi.
+name: sargas
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Tikrinti
+        env:
+          DB: https://travian-pultas-default-rtdb.europe-west1.firebasedatabase.app
+          HB: hbJlhB79XATmIzLfPNj4ryotUvYsPHq3nhfJ1D6S1g
+        run: |
+          set -u
+          J=$(curl -fsS "$DB/p/$HB.json") || { echo "Firebase nepasiekiamas"; exit 0; }
+          [ "$J" = "null" ] && { echo "signalo dar nėra"; exit 0; }
+          TS=$(echo "$J" | jq -r '.ts // 0'); NT=$(echo "$J" | jq -r '.ntfy // ""'); AL=$(echo "$J" | jq -r '.wd // 0')
+          NOW=$(( $(date +%s) * 1000 )); AGE=$(( (NOW - TS) / 60000 ))
+          echo "signalas prieš $AGE min., tema: ${NT:+yra}"
+          [ -z "$NT" ] && exit 0
+          send() { curl -fsS -X POST https://ntfy.sh/ -H 'Content-Type: application/json' -d "$(jq -n --arg t "$NT" --arg ti "$1" --arg m "$2" --argjson p "$3" '{topic:$t,title:$ti,message:$m,priority:$p,tags:["warning"]}')" >/dev/null || true; }
+          if [ "$AGE" -ge 30 ]; then
+            # kartojam ne dažniau kaip kas 2 val.
+            if [ "$AL" = "0" ] || [ $(( (NOW - AL) / 60000 )) -ge 120 ]; then
+              send "Travian: skriptas NEVEIKIA" "Skriptas kompiuteryje negyvas jau $AGE min. (kompiuteris miega / išjungtas, naršyklė ar Travian skirtukas uždarytas, ryšio nėra)." 4
+              curl -fsS -X PATCH "$DB/p/$HB.json" -d "{\"wd\":$NOW}" >/dev/null || true
+            fi
+          elif [ "$AL" != "0" ]; then
+            send "Travian: skriptas vėl veikia" "Signalas vėl ateina (prieš $AGE min.)." 3
+            curl -fsS -X PATCH "$DB/p/$HB.json" -d '{"wd":0}' >/dev/null || true
+          fi
