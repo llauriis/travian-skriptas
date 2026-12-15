@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.38
+// @version      23.39
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -204,7 +204,8 @@
   // HEROJUS + ARMIJA: į oazę su gyvūnais kartu eina ir pėstininkai (bei visi EI), jei kova neišeina į minusą:
   // premija už nukautus gyvūnus (~OASIS_BONUS_PER_UP resursų už 1 gyvūno išlaikymo vnt., iš tavo ataskaitos: 9 vnt. → 1 440) ≥ žuvusių karių kaina
   const OASIS_STOCK_PER_ANIMAL = 60, OASIS_STOCK_MAX = 8000;   // oazės sandėlis ≤ ~2000 kiekvienos žaliavos (ataskaita 76|31: 1311/2000/1311/2000)
-  const OASIS_ARMY = true, OASIS_BONUS_PER_UP = 100, ARMY_MAX_MIN = 60, ARMY_NOHERO_MIN = 60, OASIS_STOCK_GUESS = 400;   // pėstininkai į oazes su gyvūnais – iki 20 min. kelio į vieną pusę (toliau – herojus su raiteliais)
+  const OASIS_ARMY = true, OASIS_BONUS_PER_UP = 160,   // v23.39: tikra premija – 40 kiekvieno resurso už 1 išlaikymo vnt. (Travian pagalba; tavo ataskaita: 9 vnt. → 1 440 = 160/vnt.); buvo 100 – skriptas praleisdavo pelningas oazes
+  /* */ ARMY_MAX_MIN = 60, ARMY_NOHERO_MIN = 60, OASIS_STOCK_GUESS = 400;   // pėstininkai į oazes su gyvūnais – iki 20 min. kelio į vieną pusę (toliau – herojus su raiteliais)
   const UNIT_ATT_R = { t1: 40, t3: 70, t5: 120 }, UNIT_COST_R = { t1: 400, t3: 600, t5: 1410 };          // daugiausia EI kartu su herojumi
   const EI_BUSY_COST = 25;          // EI, išėjęs su herojumi, negali plėšti kitur – kad prieš 1 gyvūną nesiųstų 30 EI
   const HERO_MOUNTED = true;        // herojus su žirgu – kovoje skaičiuojamas kaip raitelis
