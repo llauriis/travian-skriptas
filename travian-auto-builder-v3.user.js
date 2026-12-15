@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.40
+// @version      23.41
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -5219,7 +5219,8 @@
   // ---- LEGIONIERIŲ (ir imperionų) ARMIJA į oazes SU GYVŪNAIS, be herojaus ir be EI: tuščių oazių mažai (gyvūnai atsiranda greitai),
   //      o šimtai legionierių stovėjo namie, nes ši paieška anksčiau vykdavo tik kai namie buvo EI ----
   const HERO_IN_ARMY = true;         // herojus eina kartu su pėstininkų armija į oazes su gyvūnais (patirtis už nukautus gyvūnus; sveikatos ribos – karžygio nustatymuose)
-  const LEG_ARMY_MIN = 30;           // tiek pėstininkų namie – verta ieškoti oazės su gyvūnais
+  const LEG_ARMY_MIN = 2;   // v23.41 (tavo taisyklė): oazės su gyvūnais – nuo 2 karių, visada; ar verta – sprendžia pelnas (premija + grobis ≥ 2 × žuvusių kaina)
+  /* buvo 30 */           // tiek pėstininkų namie – verta ieškoti oazės su gyvūnais
   const maxLeft = (tr, n) => (tr.imp || 0) + (tr.armyLeg || 0) - n;
   // EILĖ: 1) pirma išplėšiamos tuščios oazės (artimiausios pirmiau); 2) tik kai tuščių nebėra kur siųsti (eoIdleTs ≤ 25 min.) – legionieriai ima valyti gyvūnus (≤1 val. kelio)
   const emptyRaidIdle = () => !EMPTY_OASIS_RAID || !emptyOn() || (Date.now() - (vget('eoIdleTs', 0) || 0)) < 25 * 60000;
@@ -5389,7 +5390,8 @@
   // GYVŪNŲ AUGIMAS: kol kariai keliauja (iki ~1 val.), oazėje atsiranda daugiau gyvūnų. Ataskaita (79|34): skriptas matė 10 gyvūnų, kovoje buvo 25 (gynyba ×2,5) → minusinis reidas.
   // Todėl gynyba ir premija skaičiuojamos × animalGrow(): iš ataskaitų išmoktas faktinės / prognozuotos gynybos santykis (kol nėra duomenų – ANIMAL_GROW_DEFAULT)
   const ANIMAL_GROW_DEFAULT = 2.0;
-  const animalGrow = () => { const g = jget('oaGrow', null); return Math.min(3, Math.max(1, g && g.n ? g.r : ANIMAL_GROW_DEFAULT)); };
+  const animalGrow = () => { if (protNow()) return 1; const g = jget('oaGrow', null); return Math.min(3, Math.max(1, g && g.n ? g.r : ANIMAL_GROW_DEFAULT)); };   // v23.41: naujoko apsaugos metu nauji gyvūnai neatsiranda (Travian pagalba) – ×1
+  const protNow = () => { const on = GM_getValue('protOn', 0) || 0; return !!on && !GM_getValue('protEnd', 0) && Date.now() - on < 3 * 3600000; };
   // OAZIŲ MINIMUMAS: šiame serveryje (ts50.x5) gyvūnai atsiranda ištuštintose oazėse – 15 legionierių žūdavo. Todėl į oazę – bent 50.
   // Tik šiam serveriui (pagal domeną); naujame serveryje lieka 15. Galima keisti GM reikšme 'oasisLegMin' (0 = išjungta).
   const OASIS_LEG_MIN_HOSTS = { 'ts50.x5.international.travian.com': 50 };
@@ -5536,14 +5538,14 @@
         // OASIS_SAFETY – tik riba „ar apskritai pakanka jėgos“; nuostolis skaičiuojamas be jos (ataskaita 76|31: prognozė 37 žuvę / 89 % nukauta, faktas 36 / 89 %)
         const maxN = (tr.imp || 0) + (tr.armyLeg || 0);
         const opts = [];
-        for (let n = 10; n <= maxN; n += n < 60 ? 5 : 10) {
+        for (let n = 2; n <= maxN; n += n < 10 ? 1 : n < 60 ? 5 : 10) {   // v23.41: nuo 2 karių
           const a = Math.min(tr.imp || 0, n), l = n - a, att = a * UNIT_ATT_R.t3 + l * UNIT_ATT_R.t1;
           if (att <= DI * OASIS_SAFETY) continue;
-          const x = Math.pow(DI / att, 1.5), f = x / (1 + x), dA = Math.round(a * f), dL = Math.round(l * f);
+          const x = Math.pow(DI / att, 1.5), f = x / (1 + x), dA = a * f, dL = l * f;   // v23.41: tikėtini žuvusieji (ne apvalinti – 0,55 → 1 žuvęs perdėdavo nuostolį mažiems būriams)
           const lost = dA * UNIT_COST_R.t3 + dL * UNIT_COST_R.t1, carry = (n - dA - dL) * 50;
           const bonus = Math.round(OASIS_BONUS_PER_UP * ups / (1 + Math.pow(DI / att, 1.5)));
           const profit = Math.min(carry, stock) + bonus - lost;
-          if (profit <= 0 || profit < 0.5 * lost || profit < ARMY_LOW_PROFIT) continue;
+          if (profit <= 0 || profit < lost || profit < ARMY_LOW_PROFIT) continue;   // v23.41: (grobis + premija) ≥ 2 × žuvusių kaina (Travian gairė)
           if (profit < ARMY_MIN_PROFIT && armyRoundH(c.dist, l, a) > ARMY_LOW_MAX_H) continue;   // mažo pelno rezervas – tik netoli
           opts.push({ troops: { ...(a ? { t3: a } : {}), ...(l ? { t1: l } : {}) }, n, lost, bonus, profit, deaths: dA + dL, f, rh: armyRoundH(c.dist, l, a) });
         }
@@ -5552,7 +5554,7 @@
         const bo = opts.filter(o => o.profit >= 0.97 * maxP).sort((o1, o2) => o1.n - o2.n)[0] || null;
         if (!bo) { done[k] = now + rand(60, 120) * 60000; why.none++; log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk., gynyba ${DI}) – armijai netinka: ${opts.length ? 'pelnas per mažas' : (maxN * UNIT_ATT_R.t1 <= DI * OASIS_SAFETY ? `per stipri (turim ~${Math.round(maxN * UNIT_ATT_R.t1)} atakos)` : 'nepelninga / per toli rezervui')}`); continue; }
         const tier = bo.profit >= ARMY_MIN_PROFIT ? 1 : 0, sc = bo.profit / (1 + bo.rh);     // pirmenybė – pelningos (≥ 4000), tarp jų – pelnas / (1 + kelionės val.)
-        log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk.) pėstininkų armija: ${bo.n} (žus ${bo.deaths}, ${bo.lost} res.), premija ~${bo.bonus}, pelnas ~${bo.profit} (${tier ? 'pirmenybinė' : 'rezervas'}, kelionė ${bo.rh.toFixed(1)} val., balas ${Math.round(sc)})`);
+        log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk.) pėstininkų armija: ${bo.n} (žus ~${(+bo.deaths).toFixed(1)}, ${Math.round(bo.lost)} res.), premija ~${bo.bonus}, pelnas ~${bo.profit} (${tier ? 'pirmenybinė' : 'rezervas'}, kelionė ${bo.rh.toFixed(1)} val., balas ${Math.round(sc)})`);
         if (!best || tier > best.tier || (tier === best.tier && sc > best.sc)) best = { c, bo, info, tier, sc, DI0 };
       }
       jset('eoDone', done);
@@ -5625,15 +5627,15 @@
             for (const fr of FRAC) {
               const units = Object.fromEntries(Object.entries(base).map(([u, m]) => [u, m ? Math.max(1, Math.round(m * fr)) : 0]));
               const tot = units.t5 + units.t3 + units.t1, key = JSON.stringify(units);
-              if (tot < 10 || seenU.has(key)) continue; seenU.add(key);
+              if (tot < 2 || seenU.has(key)) continue; seenU.add(key);   // v23.41: nuo 2 karių
               const ev = evalU(units); if (ev) cand.push({ ...ev, tot });
             }
             if (!cand.length) continue;
             const ch = cand.reduce((p, q) => (q.profit - ARMY_IDLE_COST * q.tot > p.profit - ARMY_IDLE_COST * p.tot ? q : p)), units = ch.units, profit = ch.profit;   // didžiausias pelnas atėmus kariuomenės užimtumą (ARMY_IDLE_COST res. už karį)
-            log(`Oazė ${k} (${info.total} gyv.) be herojaus: EI ${units.t5}, imper. ${units.t3}, legion. ${units.t1} – žus ${JSON.stringify(ch.deaths)} (${ch.lost}), grobis ~${ch.gain - ch.bonus} + premija ~${ch.bonus} → ${profit >= 0.5 * ch.lost ? 'tinka' : 'neapsimoka'} [pelnas pagal būrį: ${cand.map(x => x.tot + ':' + Math.round(x.profit)).join(' ')}]`);
+            log(`Oazė ${k} (${info.total} gyv.) be herojaus: EI ${units.t5}, imper. ${units.t3}, legion. ${units.t1} – žus ${JSON.stringify(ch.deaths)} (${ch.lost}), grobis ~${ch.gain - ch.bonus} + premija ~${ch.bonus} → ${profit >= ch.lost ? 'tinka' : 'neapsimoka'} [pelnas pagal būrį: ${cand.map(x => x.tot + ':' + Math.round(x.profit)).join(' ')}]`);
             const rh = armyRoundH(c.dist, units.t1, units.t3);
             const okP = profit >= ARMY_MIN_PROFIT || (profit >= ARMY_LOW_PROFIT && rh <= ARMY_LOW_MAX_H);     // ≥ 4000 – pirmenybė; mažiau – rezervas tik netoli
-            if (profit >= 0.5 * ch.lost && okP && (!bestA || profit > bestA.profit)) bestA = { units, profit, info, rh };
+            if (profit >= ch.lost && okP && (!bestA || profit > bestA.profit)) bestA = { units, profit, info, rh };
           }
           if (bestA) { weakPick.push({ c, k, bestA, tier: bestA.profit >= ARMY_MIN_PROFIT ? 1 : 0, sc: bestA.profit / (1 + bestA.rh) }); continue; }
         }
