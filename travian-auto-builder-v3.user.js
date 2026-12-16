@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.48
+// @version      23.49
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -3239,7 +3239,7 @@
     if (e && e.hasHammer && e.sum < CROP_EMPIRE_MARGIN) return `visų kaimų grūdų balansas ${e.sum}/val.`;
     return null;
   }
-  function decide(fields, builds, have, caps, free, blockedB) {
+  function decide(fields, builds, have, caps, free, blockedB, sim) {   // v23.49: sim – be šalutinių efektų (planuotojo simuliacija)
     { const ds = demoActiveSlot(); if (ds) builds = builds.map(x => String(x.slot) === String(ds) ? { ...x, good: false, demo: true } : x); }   // v22.35: griaunamas – nekeliamas atgal
     const FOCUS = settleFocus() || eiRush();
     const fieldLaneFree = free.field;
@@ -3414,14 +3414,14 @@
         if (info.eff >= stepL) continue;
         done.building = true;
         if (info.uc) { if (!ROMAN) return { wait: true, desc: `${step.b} statoma` }; continue; }
-        if (!headWait) vset('nextPlanB', { gid: def.gid, lvl: info.eff + 1 });       // laukiamas plano pastatas – pigaus užpildo palyginimui
+        if (!headWait && !sim) vset('nextPlanB', { gid: def.gid, lvl: info.eff + 1 });       // laukiamas plano pastatas – pigaus užpildo palyginimui
         if (info.slot) {
           res.building = { lane: 'building', kind: 'upgrade', slot: info.slot, gid: def.gid, key, desc: `${step.b} → ${info.eff + 1}` };
         } else {
           const slot = def.slot ? ((builds.find(x => x.slot === def.slot) || {}).gid === 0 ? def.slot : null)
                                 : (builds.filter(x => x.slot <= 38 && x.gid === 0)[0] || {}).slot;
           if (!slot) { if (step.b === 'EMBASSY' && ROLE !== 'RESOURCE') { done.building = false; continue; }   // v21.68: ne DEF kaime Ambasados dėlei vietos neatlaisvinam; v22.35: done.building atstatomas – anksčiau užblokuodavo VISUS tolesnius plano pastatus
-            log('Nėra laisvos vietos:', step.b); vset('needSlot', Date.now()); done.building = false; continue; }
+            if (!sim) { log('Nėra laisvos vietos:', step.b); vset('needSlot', Date.now()); } done.building = false; continue; }
           res.building = { lane: 'building', kind: 'new', slot, gid: def.gid, cat: def.cat, key, desc: `nauja: ${step.b} (vieta ${slot})` };
         }
         if (!FOCUS && defCount() >= SKIP_AHEAD_MIN_DEFF && res.building && res.building.key === key && have) {
@@ -3430,7 +3430,7 @@
           const aff = !cst || cst.every((v, i) => have[i] - (tres[i] || 0) >= v);
           if (!headWait) { if (!aff) { headWait = { act: res.building, cst, step: step.b + ' ' + step.l }; res.building = undefined; done.building = false; } }
           else if (aff && cst && sumC(cst) <= SKIP_AHEAD_FRAC * sumC(headWait.cst)) {
-            const sg = headWait.step + '>' + key; if (vget('skipSig', '') !== sg) { vset('skipSig', sg); log(`Plano eilė: „${headWait.step}“ dar neužtenka resursų – keliu kitą plano pastatą: ${res.building.desc}`); }
+            const sg = headWait.step + '>' + key; if (!sim && vget('skipSig', '') !== sg) { vset('skipSig', sg); log(`Plano eilė: „${headWait.step}“ dar neužtenka resursų – keliu kitą plano pastatą: ${res.building.desc}`); }
             res.building = { ...res.building, desc: res.building.desc + ' (plano eilėje pirmyn – laukiantis per brangus)' };
           } else { res.building = undefined; done.building = false; }
         }
@@ -8356,12 +8356,24 @@
     await sleep(rand(2500, 5000));
     const open = [...document.querySelectorAll('button')].find(b => b.offsetParent && /^\s*(exchange resources|keistis resursais)\s*$/i.test(b.textContent));
     if (!open) { setStatus('NPC: mygtuko nerasta'); return fail(); }
-    hClick(open);
+    await hClick(open);
     await sleep(rand(2000, 3500));
     const dlg = [...document.querySelectorAll('div')].filter(e => e.offsetParent && e.querySelector('input[name=desired0]')).pop();
     if (!dlg) { setStatus('NPC: langas nerastas'); return fail(); }
     const st = stockInfo();
     const total = st.have.reduce((a, b) => a + b, 0);
+    if (ratio && ratio.want) {                                            // v23.49 planuotojas: tikslūs kiekiai (K plano statybų + likutis), perskaičiuojama pagal dabartinius resursus
+      const pa = vget('pfAhead', null), w = pa && pa.list ? pfNpcWant(pa.list, st.have, st.cw, st.cg) : null, want = w ? w.want : null;
+      if (!want) { setStatus('NPC (planuotojas): dabar neapsimoka – nekeičiu'); log('Planuotojas: NPC atšauktas – po mainų neužtektų ' + PF_K_MIN + ' statybų'); return finishChore(); }
+      for (let i = 0; i < 4; i++) { setInput(dlg.querySelector(`input[name=desired${i}]`), String(want[i])); await sleep(rand(250, 550)); }
+      await sleep(rand(700, 1200));
+      const txt = clean(dlg.textContent).replace(/\s+/g, ' ');
+      const redeem = [...dlg.querySelectorAll('button')].find(b => /redeem|perskirstyti resursus/i.test(b.textContent) && b.offsetParent && !b.disabled && !/disabled/.test(b.className));
+      if (!/(Rest|Liko):?\s*0(?!\d)/i.test(txt) || !redeem) { setStatus('NPC (planuotojas): patikra nepraėjo (gal trūksta aukso?)'); log('Planuotojas: NPC patikra nepraėjo (gal neužtenka aukso?)'); vset('pfNext', Date.now() + 3 * 3600000); return finishChore(); }
+      await hClick(redeem); await sleep(rand(2000, 3000));
+      log(`Planuotojas: NPC atliktas → ${want.join('/')} (užteks ${w.K} plano statyboms)`); actLog(`NPC (planuotojas): ${want.join('/')} – ${w.K} statyboms`, 'b'); setStatus(`NPC: ${want.join('/')} – statau`);
+      return finishChore();
+    }
     if (ratio && ratio.cost) {
       // GELBĖJIMAS: viską paskirstyti pagal kario kainos santykį, kad būtų galima pastatyti kuo daugiau karių
       const sumC = ratio.cost.reduce((a, b) => a + b, 0);
@@ -8372,7 +8384,7 @@
       await sleep(rand(700, 1200));
       const txt = clean(dlg.textContent).replace(/\s+/g, ' ');
       const redeem = [...dlg.querySelectorAll('button')].find(b => /redeem|perskirstyti resursus/i.test(b.textContent) && b.offsetParent && !b.disabled && !/disabled/.test(b.className));
-      if (!/(Rest|Liko):?\s*0\b/i.test(txt) || !redeem) { setStatus('NPC (gelbėjimas): patikra nepraėjo'); log('Gelbėjimas: NPC patikra nepraėjo (gal neužtenka aukso?)'); return fail(); }
+      if (!/(Rest|Liko):?\s*0(?!\d)/i.test(txt) || !redeem) { setStatus('NPC (gelbėjimas): patikra nepraėjo'); log('Gelbėjimas: NPC patikra nepraėjo (gal neužtenka aukso?)'); return fail(); }
       hClick(redeem);
       log('Gelbėjimas: NPC pagal kario kainą', want.join('/'));
       await sleep(rand(2000, 3000));
@@ -8395,7 +8407,7 @@
     for (let i = 0; i < 4; i++) { setInput(dlg.querySelector(`input[name=desired${i}]`), String(want[i])); await sleep(rand(300, 700)); }
     await sleep(rand(800, 1500));
     const txt = clean(dlg.textContent).replace(/\s+/g, ' ');
-    const restOk = /(Rest|Liko):?\s*0\b/i.test(txt);
+    const restOk = /(Rest|Liko):?\s*0(?!\d)/i.test(txt);
     const redeem = [...dlg.querySelectorAll('button')].find(b => /redeem|perskirstyti resursus/i.test(b.textContent) && b.offsetParent && !b.disabled && !/disabled/.test(b.className));
     let cost = redeem ? parseInt(clean(redeem.textContent).replace(/\D/g, ''), 10) || 0 : 0;
     if (redeem && !cost) cost = NPC_MAX_GOLD;          // lietuviškame lange kaina ant mygtuko nerodoma (įprastai 3 auksai) – laikome maksimumu
@@ -8483,6 +8495,44 @@
     setStatus(done ? `turgus: priimta ${done} pasiūl. – gauta ${gained}, atiduota ${gave}` : `turgus: pasiūlymų ${rowsAll.length}, mano naudai (≥1:${TRADE_MIN_RATIO}) ${good}, tinkamų priimti nėra`);
     if (!done) log(`Turgus: peržiūrėta ${rowsAll.length}, mano naudai ${good}, priimti netinka (resursai/vieta/prekeiviai)`);
     finishChore();
+  }
+  async function onPfBuy() {                                             // v23.49 planuotojas: turgaus pasiūlymai 1:1 ar geriau – trūkstamam resursui už perteklių
+    GM_setValue('chore', '');
+    await sleep(rand(2500, 4500));
+    const plan = jget('pfBuy', null); jset('pfBuy', null); vset('pfMktTried', Date.now());
+    if (!plan || Date.now() - plan.ts > 10 * 60000) return finishChore();
+    const pageTxt = clean(document.body.innerText);
+    const mm = pageTxt.match(/(?:Merchants|Prekeiviai):?\s*(\d+)\s*\/\s*(\d+)/i), freeM = mm ? +mm[1] : 0;
+    const resIdx = { lumber: 0, wood: 0, clay: 1, iron: 2, crop: 3 };
+    const icon = td => { const i = td && td.querySelector('i[class*="_small"]'); const m = i && String(i.className).match(/(lumber|wood|clay|iron|crop)_small/); return m ? resIdx[m[1]] : -1; };
+    const n = td => parseInt(clean((td || {}).textContent || '').replace(/\D/g, ''), 10) || 0;
+    const mins = t => { const m = clean(t || '').match(/(\d+):(\d+):(\d+)/); return m ? (+m[1]) * 60 + (+m[2]) + (+m[3]) / 60 : 999; };
+    const short = plan.short.slice(), surplus = plan.surplus.slice(), got = [0, 0, 0, 0];
+    let freeNow = freeM, maxDur = 0, nAcc = 0;
+    const want = short.indexOf(Math.max(...short));                       // filtras „Ieškau“ – labiausiai trūkstamas resursas
+    const fg = [...document.querySelectorAll('div.filterGroup')].find(g => g.offsetParent && /Ieškau|Search/i.test((g.previousElementSibling || {}).textContent || ''));
+    const fb = fg && fg.querySelectorAll('button')[want];
+    if (fb && !/\bactive\b/.test(fb.className)) { await hClick(fb); await sleep(rand(2000, 3000)); }
+    const pick = () => [...document.querySelectorAll('table.offers tr')].filter(r => r.querySelector('td.accept button')).map(r => ({
+      get: icon(r.querySelector('td.offered')), gAmt: n(r.querySelector('td.offered')), give: icon(r.querySelector('td.wanted')), wAmt: n(r.querySelector('td.wanted')),
+      merch: n(r.querySelector('td.merchants')), dur: mins((r.querySelector('td.duration') || {}).textContent), btn: r.querySelector('td.accept button') }))
+      .filter(c => c.get >= 0 && c.give >= 0 && c.get !== c.give && short[c.get] > 0 && c.gAmt >= c.wAmt && c.wAmt <= surplus[c.give] && c.gAmt <= short[c.get] * 1.3 + 200
+        && c.merch <= freeNow && c.dur <= PF_MKT_MAX_MIN && !c.btn.disabled && !/disabled/.test(c.btn.className))
+      .sort((a, b) => (b.gAmt / Math.max(1, b.wAmt) - a.gAmt / Math.max(1, a.wAmt)) || (b.gAmt - a.gAmt) || (a.dur - b.dur));
+    for (let k = 0; k < 3; k++) {
+      const c = pick()[0]; if (!c) break;
+      await hClick(c.btn); await sleep(rand(1500, 2500));
+      const dlgBtn = [...document.querySelectorAll('.dialogContents button, [class*=dialog] button')].find(b => b.offsetParent && /green/.test(b.className) && !/disabled/.test(b.className) && !/atšaukti|cancel/i.test(b.textContent));
+      if (dlgBtn) { await hClick(dlgBtn); await sleep(rand(1500, 2500)); }
+      const mm2 = clean(document.body.innerText).match(/(?:Merchants|Prekeiviai):?\s*(\d+)\s*\/\s*(\d+)/i), ok = mm2 ? +mm2[1] < freeNow : null;
+      log(`Planuotojas: turgus – ${c.gAmt} ${resName[c.get]} už ${c.wAmt} ${resName[c.give]} (${Math.round(c.dur)} min.) – ${ok === false ? 'NEPAVYKO?' : 'priimta'}`);
+      if (ok === false) break;
+      freeNow = mm2 ? +mm2[1] : freeNow - c.merch; short[c.get] -= c.gAmt; surplus[c.give] -= c.wAmt; got[c.get] += c.gAmt; maxDur = Math.max(maxDur, c.dur); nAcc++;
+      await sleep(rand(1200, 2500));
+    }
+    if (nAcc) { vset('pfInc', { r: got, until: Date.now() + (maxDur + 3) * 60000 }); vset('pfNext', Date.now() + Math.min(maxDur + 3, 45) * 60000); actLog(`turgus (planuotojas): gauta ${got.join('/')}`, 'b'); setStatus(`turgus: ${got.join('/')} atkeliauja – laukiu`); }
+    else { log('Planuotojas: tinkamo turgaus pasiūlymo (1:1 ar geriau) nėra'); setStatus('turgus: tinkamo pasiūlymo nėra – kitas žingsnis NPC'); }
+    return finishChore();
   }
   async function onCropBuy() {
     GM_setValue('chore', '');
@@ -9551,6 +9601,100 @@
   //  (kai kuprinė padengia visą trūkumą ir pats kaimas jį pagamintų ilgiau nei BAG_WAIT_MIN). Senasis būdas (AUTO / konkretus kaimas) – tame pačiame mygtuke.
   const bagAllMode = () => GM_getValue('heroResVil', 'auto') === 'all';
   const BAG_WAIT_MIN = 15;
+  // ===== v23.49: PIRMO KAIMO PLANUOTOJAS (kol žaidėjas turi 1 kaimą) =====
+  // Kitai plano statybai trūksta resursų ir pačiam laukti > PF_WAIT_MIN → eilė: KUPRINĖ (biudžetas: trūkumas PF_K_MIN statyboms) → TURGUS (pasiūlymai 1:1 ar geriau,
+  // atiduodamas tik perteklius virš PF_K_MIN statybų poreikio) → NPC (tik jei po mainų užtenka ≥ PF_K_MIN plano statybų iš eilės; ≤ PF_NPC_DAY per parą). Užduočių statybos – tik plano.
+  const PLAN_FUND = true, PF_K_MIN = 3, PF_WAIT_MIN = 30, PF_NPC_DAY = 5, PF_AHEAD = 8, PF_MKT_EVERY = 20, PF_MKT_MAX_MIN = 90;
+  const pfOn = () => PLAN_FUND && allVillages().length === 1;
+  function planAhead(fields, builds, n = PF_AHEAD) {                     // decide() „sausai“: kitos n plano statybų (abi linijos) su kainomis
+    const F = fields.map(f => ({ ...f, lvl: f.lvl + (f.uc ? 1 : 0), uc: false, good: true })), Bs = builds.map(b => ({ ...b, lvl: (b.lvl || 0) + (b.uc ? 1 : 0), uc: false, good: true }));
+    const big = [1e8, 1e8, 1e8, 1e8], cp = { w: 1e9, g: 1e9 }, out = [];
+    for (let k = 0; k < n * 2 && out.length < n; k++) {
+      let d; try { d = decide(F, Bs, big, cp, { field: true, building: true }, false, true); } catch (e) { break; }
+      let moved = false;
+      for (const a of [d && d.building, d && d.field]) {
+        if (!a || !a.slot || out.length >= n || (d.complete && a === d.building) || !/^(upgrade|new)$/.test(a.kind || 'upgrade')) continue;
+        let cost = null;
+        if (a.lane === 'field') { const f = F.find(x => +x.slot === +a.slot); if (!f) continue; cost = bCost(f.gid, f.lvl + 1); f.lvl++; }
+        else if (a.kind === 'new') { const b = Bs.find(x => +x.slot === +a.slot); if (b) { b.gid = a.gid; b.lvl = 1; } else Bs.push({ slot: a.slot, gid: a.gid, lvl: 1, good: true }); cost = bCost(a.gid, 1); }
+        else { const b = Bs.find(x => +x.slot === +a.slot); if (!b) continue; cost = bCost(b.gid, b.lvl + 1); b.lvl++; }
+        if (!cost) return out;                                          // kaina nežinoma – toliau neplanuojam
+        out.push({ desc: a.desc, cost, lane: a.lane }); moved = true;
+      }
+      if (!moved) break;
+    }
+    return out;
+  }
+  const pfCum = (list, k) => [0, 1, 2, 3].map(i => list.slice(0, k).reduce((s2, a) => s2 + a.cost[i], 0));
+  function pfNpcWant(list, have, cw, cg) {                                // NPC paskirstymas: K plano statybų kainos + likutis pagal tolesnes; null – jei K < PF_K_MIN
+    const total = have.reduce((a, b) => a + b, 0), capOf = i => (i < 3 ? cw : cg);
+    let K = 0;
+    for (let k = 1; k <= list.length; k++) { const c = pfCum(list, k); if (c.reduce((a, b) => a + b, 0) <= total && c.every((v, i) => v <= capOf(i))) K = k; else break; }
+    if (K < PF_K_MIN) return null;
+    const want = pfCum(list, K); let rest = total - want.reduce((a, b) => a + b, 0);
+    const nx = pfCum(list, Math.min(list.length, K + 3)).map((v, i) => v - want[i]), nxs = nx.reduce((a, b) => a + b, 0);
+    const w = nxs > 0 ? nx : want.slice(), ws = w.reduce((a, b) => a + b, 0) || 1;
+    for (let i = 0; i < 4; i++) { const add = Math.min(Math.floor(rest * w[i] / ws), capOf(i) - want[i]); want[i] += Math.max(0, add); }
+    rest = total - want.reduce((a, b) => a + b, 0);
+    for (let i = 3; i >= 0 && rest > 0; i--) { const add = Math.min(rest, capOf(i) - want[i]); want[i] += add; rest -= add; }
+    return rest === 0 ? { want, K } : null;
+  }
+  function planFundChore() {
+    if (!pfOn() || Date.now() < (vget('pfNext', 0) || 0)) return false;
+    const pa = vget('pfAhead', null); if (!pa || !pa.list || !pa.list.length || Date.now() - pa.ts > 10 * 60000) return false;
+    const st = stockInfo(); if (!st.cw || !st.cg) return false;
+    const pr = ((jget('villStock', {}) || {})[DID] || {}).prod || [], list = pa.list, capOf = i => (i < 3 ? st.cw : st.cg);
+    const inc = vget('pfInc', null), incA = inc && Date.now() < inc.until ? inc.r : [0, 0, 0, 0];
+    const have = st.have.map((h, i) => h + (incA[i] || 0));
+    const short1 = list[0].cost.map((c, i) => Math.max(0, c - have[i]));
+    if (!short1.some(x => x > 0)) return false;
+    const wait = Math.max(...short1.map((x, i) => x <= 0 ? 0 : (pr[i] > 0 ? x / pr[i] * 60 : Infinity)));
+    if (wait <= PF_WAIT_MIN) return false;
+    const kN = Math.min(PF_K_MIN, list.length), needK = pfCum(list, kN).map((c, i) => Math.max(0, c - have[i]));
+    const room = [0, 1, 2, 3].map(i => Math.max(0, Math.floor(capOf(i) * 0.95) - st.have[i]));
+    const why = `${list[0].desc} (laukti ~${isFinite(wait) ? Math.round(wait) : '∞'} min.)`;
+    // A) KUPRINĖ – nemokama, imama pirma (dalimis – kiek yra, iki PF_K_MIN statybų trūkumo)
+    const bag = jget('heroBag', null);
+    if (HERO_RESOURCES && Date.now() >= (vget('pfBagNext', 0) || 0)) {
+      const take = [0, 1, 2, 3].map(i => Math.min(needK[i], room[i], bag && Date.now() - bag.ts < 60 * 60000 ? (bag.r[i] || 0) : Infinity));
+      const fresh = bag && Date.now() - bag.ts < 60 * 60000;
+      if (!fresh || take.reduce((a, b) => a + b, 0) >= 100) {
+        vset('pfBagNext', Date.now() + rand(8, 12) * 60000);
+        jset('bagNeedPlan', { did: String(DID), need: take.map(x => (isFinite(x) ? x : 0)), want: needK.map((x, i) => Math.min(x, room[i])), part: true, desc: 'planas: ' + why, ts: Date.now() });
+        log(`Planuotojas: ${why} – žiūriu kuprinę`); startChore('heroResNeed', '/hero/inventory'); return true;
+      }
+    }
+    // B) TURGUS – pasiūlymai 1:1 ar geriau; atiduodam tik tai, ko nereikia artimiausioms statyboms
+    const lv = vget('blv', {}) || {};
+    const surplus = pfCum(list, kN).map((c, i) => Math.max(0, st.have[i] - c - 100));
+    if ((lv[17] || 0) >= 1 && !mktNoTrade() && Date.now() >= (vget('pfMktNext', 0) || 0) && needK.some(x => x > 0) && surplus.some(x => x > 0)) {
+      vset('pfMktNext', Date.now() + PF_MKT_EVERY * 60000);
+      jset('pfBuy', { short: needK, surplus, ts: Date.now() });
+      log(`Planuotojas: ${why} – ieškau turguje (trūksta ${needK.join('/')}, galiu atiduoti ${surplus.join('/')})`); startChore('pfBuy', '/build.php?gid=17&t=1'); return true;
+    }
+    // C) NPC – tik kai turgus jau bandytas ir po mainų užtenka ≥ PF_K_MIN statybų
+    const day = tzParts().day, nd = vget('pfNpcDay', null), nToday = nd && nd.day === day ? nd.n : 0;
+    if (NPC_TRADE && !mktNoTrade() && (lv[17] || 0) >= 1 && nToday < PF_NPC_DAY && Date.now() - (vget('pfMktTried', 0) || 0) < 60 * 60000) {
+      // v23.49 (tavo taisyklė): PRIEŠ NPC iš kuprinės išimama VISKAS, kas telpa į sandėlius (ne tik trūkumas) – NPC perskirsto didesnę sumą
+      if (HERO_RESOURCES) {
+        const fresh = bag && Date.now() - bag.ts < 30 * 60000, dump = [0, 1, 2, 3].map(i => Math.min(room[i], fresh ? (bag.r[i] || 0) : Infinity));
+        if ((!fresh || dump.some(x => x >= 50)) && Date.now() >= (vget('pfDumpNext', 0) || 0)) {
+          vset('pfDumpNext', Date.now() + 15 * 60000);
+          jset('bagNeedPlan', { did: String(DID), need: [0, 0, 0, 0], want: room, part: true, desc: 'prieš NPC – viskas, kas telpa', ts: Date.now() });
+          log(`Planuotojas: prieš NPC – iš kuprinės viskas, kas telpa (${room.join('/')})`); startChore('heroResNeed', '/hero/inventory'); return true;
+        }
+      }
+      const w = pfNpcWant(list, st.have, st.cw, st.cg);
+      if (w) {
+        vset('pfNext', Date.now() + rand(15, 25) * 60000); vset('pfNpcDay', { day, n: nToday + 1 });
+        jset('npcRatio', { want: w.want, pf: true });
+        log(`Planuotojas: ${why} – NPC (${nToday + 1}/${PF_NPC_DAY} šiandien) → ${w.want.join('/')}, užteks ${w.K} plano statyboms`);
+        startChore('npc', '/build.php?gid=17&t=0'); return true;
+      }
+      vset('pfNext', Date.now() + 10 * 60000); setStatus(`planuotojas: NPC neapsimoka – resursų užtektų < ${PF_K_MIN} statybų`);
+    }
+    return false;
+  }
   const bagNeedOf = (b, pr) => {                                         // trūkumas (bNeed) + gamyba/val. → { need, wait } arba null (nėra trūkumo / pats pagamins < BAG_WAIT_MIN)
     const nd = b && b.need; if (!nd || !nd.some(x => x > 0)) return null;
     const w = Math.max(...nd.map((x, i) => x <= 0 ? 0 : (pr[i] > 0 ? x / pr[i] * 60 : Infinity)));
@@ -9605,6 +9749,7 @@
     if (FAST_ROUND && !wHold && !choreStarved && ((jget('roundLeft', []) || []).length > 0 || bOverdue())) {      // ratas dar nebaigtas ARBA kitame kaime baigėsi statyba (v21.99) – tik skubūs darbai
       if (ovfChore()) return true;
       if (cropFeedChore()) return true;
+      if (planFundChore()) return true;
       if (bagNeedChore()) return true;
       if (bldFeedChore()) return true;                                     // v22.06: statybų rėmimas – kad kaimas nestovėtų be statybų
       return false;
@@ -9615,6 +9760,7 @@
     oasisWhyLog();                                                         // diagnostika (kas 25 min.) – ŠIAME kaime, prieš kitus darbus, kad ji tikrai pasirodytų žurnale
     if (ovfChore()) return true;                                           // resursai bėga per kraštus – pirmiausia
     if (cropFeedChore()) return true;                                       // HAMMER grūdų atsarga ≥ 8 val. valgymo (v21.60)
+    if (planFundChore()) return true;                                       // v23.49: pirmo kaimo planuotojas
     if (bagNeedChore()) return true;                                        // v23.48: kuprinė → trūkstama dalis statybai
     if (ROLE === 'RESOURCE' && hammerQFull() && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length && trainChore()) return true;   // v23.24: HAMMER eilės pilnos – pirma legionieriai, tik tada likutis
     if (drainChore()) return true;                                          // pastatytas kaimas – resursai į HAMMER karių gamybai
@@ -9717,7 +9863,7 @@
     }
     const starved = Date.now() - (GM_getValue('starvedTs', 0) || 0) < 3 * 60000;
     // herojaus kuprinės resursai keliauja į AKTYVŲ kaimą – kai yra naujesnių kaimų, 1 kaime jų neimam (jie skirti naujiems)
-    if (HERO_RESOURCES && !bagAllMode() && !notNewest() && (Date.now() >= (vget('heroResNext', 0) || 0) || (starved && Date.now() - (vget('heroResLast', 0) || 0) > 8 * 60000))) {
+    if (HERO_RESOURCES && !bagAllMode() && !pfOn() && !notNewest() && (Date.now() >= (vget('heroResNext', 0) || 0) || (starved && Date.now() - (vget('heroResLast', 0) || 0) > 8 * 60000))) {
       vset('heroResLast', Date.now());
       vset('heroResNext', Date.now() + rand(...HERO_RES_EVERY) * 60 * 1000);
       const have = [1, 2, 3, 4].map(i => num(document.getElementById('l' + i)));
@@ -9957,8 +10103,9 @@
     await sleep(rand(2000, 3500));
     const plan = jget('bagNeedPlan', null), bag = readBag(); jset('heroBag', { ts: Date.now(), r: bag });
     if (!plan || plan.did !== String(DID) || Date.now() - plan.ts > 10 * 60000) { setStatus('kuprinė: planas pasenęs / kitas kaimas – nedarau'); return finishChore(); }
-    const need = plan.need.map(x => Math.max(0, Math.ceil(+x || 0)));
-    if (!need.some(x => x > 0)) return finishChore();
+    let need = plan.need.map(x => Math.max(0, Math.ceil(+x || 0)));
+    if (plan.part) need = (plan.want || plan.need).map((x, i) => Math.max(0, Math.min(Math.ceil(+x || 0), bag[i])));   // v23.49 planuotojas: kiek yra kuprinėje
+    if (!need.some(x => x > 0)) { if (plan.part) { vset('pfBagNext', Date.now() + 40 * 60000); log('Planuotojas: kuprinėje reikiamų resursų nėra'); } return finishChore(); }
     if (need.some((x, i) => x > bag[i])) { vset('bagNeedNext', Date.now() + 30 * 60000); log(`Kuprinė: neužtenka – reikia ${need.join('/')}, yra ${bag.join('/')} – laukiu`); setStatus(`kuprinėje neužtenka (reikia ${need.join('/')}, yra ${bag.join('/')})`); return finishChore(); }
     const vis = e => e.offsetParent !== null;
     const it = [...document.querySelectorAll('.item.item145, .item.item146, .item.item147, .item.item148')].filter(vis).sort((a, b) => (need[BAG_IDX[(b.className.match(/item14[5-8]/) || [])[0]]] > 0) - (need[BAG_IDX[(a.className.match(/item14[5-8]/) || [])[0]]] > 0))[0];
@@ -10954,6 +11101,7 @@
         const fdn = !(d3 && d3.field), bdn = !!(d3 && (!d3.building || d3.complete));
         const fd = jget('fieldsDone', {}) || {}; fd[DID] = { done: fdn && bdn, fields: fdn, builds: bdn, ts: Date.now() }; jset('fieldsDone', fd);
       }
+      if (pfOn()) { try { vset('pfAhead', { ts: Date.now(), list: planAhead(fields, builds) }); } catch (e) {} }   // v23.49: pirmo kaimo planuotojas – kitos plano statybos su kainomis
       if (items.length) {
         const cost = [0, 1, 2, 3].map(k => items.reduce((s2, it) => s2 + it.cost[k], 0));   // abiem linijoms kartu
         const me = ownVillageList().find(v => v.did === String(DID)) || {};
@@ -11263,6 +11411,7 @@
   else if (path.includes('build') && chorePending('flRun')) onFlRun();
   else if (path.includes('build') && chorePending('flStart')) onFlStart();
   else if (path.includes('build') && chorePending('cropBuy')) onCropBuy();
+  else if (path.includes('build') && chorePending('pfBuy')) onPfBuy();
   else if (path.includes('build') && chorePending('trade')) onTrade();
   else if (path.includes('build') && (chorePending('recall') || chorePending('recallConfirm'))) onRecall();
   else if (path.includes('build') && (chorePending('train') || chorePending('trainDone'))) onTrain();
