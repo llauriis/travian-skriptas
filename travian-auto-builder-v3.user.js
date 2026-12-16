@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.49
+// @version      23.50
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -331,6 +331,18 @@
   const heroOasisOk = () => GM_getValue('heroPtsMode', HERO_FIGHT ? 'atack' : 'deff') === 'atack';
   const HERO_ARMY_INFANTRY = false;
   const raidOasOn = () => GM_getValue('raidOas', true) !== false, raidVilOn = () => GM_getValue('raidVil', true) !== false;
+  // v23.50: „TURTINGI KAIMAI – PULTI VISADA“ (jungiklis Reiduose, numatyta IŠJ.): žvalgyba rado ≥ RICH_ANY_H val. vidutinio savo kaimo gamybos (≥ RICH_ANY_MIN) –
+  //  puolama nepaisant aktyvumo, didesnės populiacijos ir TOP 10 aljanso (savo / konfed. / NAP / „nepulti“ – NIEKADA). Žvalgyba ≤ RICH_FRESH_H val. (senesnė – žvalgoma iš naujo).
+  //  Su gynėjais – tik jei grobis ≥ 2× žuvusiųjų kaina; jei su grįžtančiais kariais žūtų ≥ RICH_WAIT_GAIN mažiau – laukiama iki RICH_WAIT_MIN min.
+  const RICH_ANY_H = 3, RICH_ANY_MIN = 5000, RICH_FRESH_H = 2, RICH_WAIT_MIN = 60, RICH_WAIT_GAIN = 0.30;
+  function richAnyOn() { return GM_getValue('richAny', false) === true; }
+  function richThr() {
+    const vs = jget('villStock', {}) || {}, now = Date.now();
+    const pr = Object.values(vs).filter(x => x && Array.isArray(x.prod) && now - (x.ts || 0) < 24 * 3600000).map(x => x.prod.reduce((a, b) => a + Math.max(0, +b || 0), 0));
+    const avg = pr.length ? pr.reduce((a, b) => a + b, 0) / pr.length : 0;
+    return Math.max(RICH_ANY_MIN, Math.round(avg * RICH_ANY_H / 1000) * 1000);
+  }
+  function richAnyOf(rc, now) { return richAnyOn() && !!rc && rc.scoutRes === 1 && (rc.stock || 0) >= richThr() && now - (rc.stockTs || 0) < 24 * 3600000; }
   // TURGAVIETĖS MYGTUKAS (šoninė juosta): 'on' – viskas (siuntimai tarp kaimų + prekyba: pasiūlymai, grūdų pirkimas, NPC);
   // 'send' – tik siuntimai tarp kaimų (be prekybos ir NPC); 'off' – turgavietė nenaudojama visai (nei siuntimų, nei prekybos)
   const mktMode = () => { const m = GM_getValue('mktMode', 'on'); return m === 'send' || m === 'off' ? m : 'on'; };
@@ -2464,6 +2476,12 @@
     const bRO = mkRaidBtn('raidOas', 'Visi oazių reidai (pagrindinis jungiklis): ĮJUNGTI', 'Visi oazių reidai (pagrindinis jungiklis): IŠJUNGTI – į oazes nesiunčiama nieko', '#486');
     bRO.title = 'PAGRINDINIS oazių jungiklis. IŠJUNGUS į oazes nesiunčiamas niekas: nei herojus, nei kariai į tuščias oazes, nei armija gyvūnams valyti.\nĮJUNGUS – veikia pagal kitus du mygtukus („Herojus → oazės su gyvūnais“ ir „Kariai → tuščios oazės“).';
     { const o = bRO.onclick; bRO.onclick = () => { o(); try { paint4(); paintEO(); } catch (e) {} }; }
+    const bRA = document.createElement('button');                        // v23.50: turtingi kaimai – pulti visada (numatyta IŠJ.)
+    const paintRA = () => { const on = richAnyOn(); bRA.textContent = on ? `Turtingi kaimai (≥ ${richThr()}) – pulti visada: ĮJUNGTA` : 'Turtingi kaimai – pulti visada: IŠJUNGTA'; bRA.style.background = on ? '#a52' : '#777'; };
+    bRA.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px';
+    bRA.title = 'Žvalgyba rado ≥ 3 val. vidutinio tavo kaimo gamybos – puolama nepaisant, ar žaidėjas aktyvus, didesnis, TOP 10 aljanse. Savo / konfed. / NAP / „nepulti“ – niekada. Gynėjai – tik jei grobis ≥ 2× žuvusiųjų.';
+    bRA.onclick = () => { GM_setValue('richAny', !richAnyOn()); log('Turtingi kaimai – pulti visada:', richAnyOn() ? 'ĮJUNGTA' : 'IŠJUNGTA'); paintRA(); };
+    paintRA();
     const bRV = mkRaidBtn('raidVil', 'Kariai → kitų žaidėjų kaimai (fermos): ĮJUNGTA', 'Kariai → kitų žaidėjų kaimai (fermos): IŠJUNGTA', '#846');
     bRV.title = 'Reidai į kitų žaidėjų kaimus (fermas, „Fermos“ mygtukas) ir žaidimo fermų sąrašus. Oazių tai neliečia.';
     const bVF = document.createElement('button');
@@ -2656,7 +2674,7 @@
       ['Statybos', [T(bB, 'Statybos', 'build'), L(bOr), L(bVs)]],
       ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'),
         S(bSA, 'Kalvė', [['Išj', /auto IŠJUNGTA/i], ['Auto', /: AUTO/]]), L(b6, 'Kariai – nustatymai'), L(bWv), L(bOp)]],
-      ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bGC, 'Aukso klubas', 'coin'),
+      ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bGC, 'Aukso klubas', 'coin'),
         S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas kas val.', /PILNAS/]]),
         L(b8), L(b9), L(bExp), L(bNo), L(bRs)]],
       ['Karžygys', [T(bHS, 'Šalmai treniruojant', 'shield'), S(bHP, 'Karžygio taškai', [['Atack', /ATACK/], ['Deff', /DEFF/]]), S(b2, 'Hero resursų gamyba', [['Rankinis', /RANKINIS/], ['Auto', /AUTO/]]), L(bH), L(bK)]],
@@ -5096,8 +5114,9 @@
     const cands = Object.values(farms).map(f => ({ ...f, ...farmStatus(f), dist: Math.hypot(f.x - v.x, f.y - v.y), pop: (f.hist[f.hist.length - 1] || [0, 0])[1] }))
       .map(f => ({ ...f, active: !(f.st === 'NEAKTYVUS' || f.st === 'galbūt neaktyvus' || (f.allyFarm && now - f.allyFarm < 48 * 3600000) || (RAID_NATARS && isNatar(f))) }))
       .map(f => ({ ...f, hot: hotStock(raids[f.x + '|' + f.y], now) }))
-      .filter(f => !(tagNorm(f.ally) && allyProtected(f) && !(f.allyFarm && now - f.allyFarm < 72 * 3600000) && !f.hot))   // ALJANSO narys – aktyvus: nežvalgom ir nepuolam, nebent mūsų aljansas jį sėkmingai plėšia (ar „karštas“ taikinys)
-      .filter(f => (!f.active || f.hot || (ACTIVE_RAID && f.dist <= ACTIVE_MAX_DIST)) && !plBlocked(f, now) && f.pop >= RAID_MIN_POP && (ei >= RAID_MIN_EI || f.dist <= (f.dist <= EI_RAID_MAX_DIST && scoutFar(f) ? EI_RAID_MAX_DIST : RAID_MAX_DIST)) &&   /* v22.97: EI – be atstumo ribos; be EI (legionieriai) – ribos lieka */ !/WW Village/i.test(f.name || ''))   // natarų kaimai – papildomas šaltinis; AKTYVŪS – tik arti ir tik be gynėjų; Pasaulio stebuklo kaimų – NE
+      .map(f => (richAnyOf(raids[f.x + '|' + f.y], now) ? { ...f, richAny: true, active: false } : f))   // v23.50: turtingas – puolamas nepaisant aktyvumo / populiacijos / TOP 10
+      .filter(f => f.richAny || !(tagNorm(f.ally) && allyProtected(f) && !(f.allyFarm && now - f.allyFarm < 72 * 3600000) && !f.hot))   // ALJANSO narys – aktyvus: nežvalgom ir nepuolam, nebent mūsų aljansas jį sėkmingai plėšia (ar „karštas“ taikinys)
+      .filter(f => (f.richAny || ((!f.active || f.hot || (ACTIVE_RAID && f.dist <= ACTIVE_MAX_DIST)) && !plBlocked(f, now))) && f.pop >= RAID_MIN_POP && (ei >= RAID_MIN_EI || f.dist <= (f.dist <= EI_RAID_MAX_DIST && scoutFar(f) ? EI_RAID_MAX_DIST : RAID_MAX_DIST)) &&   /* v22.97: EI – be atstumo ribos; be EI (legionieriai) – ribos lieka */ !/WW Village/i.test(f.name || ''))   // natarų kaimai – papildomas šaltinis; AKTYVŪS – tik arti ir tik be gynėjų; Pasaulio stebuklo kaimų – NE
       .map(f => ({ ...f, noInf: ei < RAID_MIN_EI && eiElsewhere.some(x => Math.hypot(f.x - x.x, f.y - x.y) <= EI_RAID_MAX_DIST) }))
       .filter(f => !isMyAlly(f))                                                                    // savo aljanso ir tavo „nepulti“ sąrašo – NIEKADA
       .filter(f => { const r = raids[f.x + '|' + f.y] || {}; const deathHold = r.scoutDead && now < (r.deadUntil || 0) && !(r.deadActive && playerStill(r, now)), otherBlock = r.block > now && r.block !== r.deadUntil; return !scoutBarred(r, f, now) && !crannyBarred(r, f) && !deathHold && !otherBlock && (now - (r.last || 0) > (40 + f.dist * 4) * 60000 || (r.scouted && r.scouted === r.last && stockFreshFor(r, f, now))); })   // ką tik žvalgytą (ataskaita gauta) – pulti iškart
@@ -5118,26 +5137,45 @@
     };
     for (const c of cands) {
       const rc = raids[c.x + '|' + c.y] || { good: 0, bad: 0 };
+      if (c.richAny && now - (rc.stockTs || 0) > RICH_FRESH_H * 3600000) continue;   // v23.50: turtingas – tik pagal ≤ 2 val. žvalgybą (senesnė – žvalgoma 2) žingsnyje)
       const fresh = stockFreshFor(rc, c, now) && activeOk(c, rc);
       if (fresh && isNatar(c) && !(rc.scoutRes === 1 && now - (rc.defTs || 0) < NATAR_SCOUT_H * 3600000)) continue;
       const E = fresh ? rc.stock : blindStock(c, rc);
       if (E == null || E < RAID_MIN_STOCK) continue;
       const rr = { ...rc, stock: E, ...(!fresh && c.hot ? { def: 0 } : {}) };            // karštas: gynėjų nėra (naujausia ataskaita)
-      const ep = ei >= RAID_MIN_EI && (!(rc.def > 0) || c.active || !fresh) ? eiRaidPlan(rr, ei, !fresh && c.hot ? HOT_MAX_EI : (fresh && rc.scoutRes === 1 && !(rc.def > 0) && !(rc.defUnits > 0) ? Math.max(ei, eiCap(rr)) : eiCap(rr))) : null;   // v23.14: šviežiai be gynėjų – iki visų EI   // EI – tik be gynėjų (kitaip – „numušimas“ žemiau)
+      const ep = ei >= RAID_MIN_EI && (!(rc.def > 0) || c.active || !fresh || c.richAny) ? eiRaidPlan(rr, ei, !fresh && c.hot ? HOT_MAX_EI : (fresh && rc.scoutRes === 1 && !(rc.def > 0) && !(rc.defUnits > 0) ? Math.max(ei, eiCap(rr)) : eiCap(rr))) : null;   // v23.14: šviežiai be gynėjų – iki visų EI   // EI – tik be gynėjų (kitaip – „numušimas“ žemiau)
       const ip = c.dist <= INF_MAX_DIST && !isNatar(c) && !c.noInf ? infPlan(rr, imp, leg) : null;
       const cm = rc.def > 0 && fresh && !c.active && !c.noInf && c.dist <= INF_MAX_DIST ? (() => { const hh = heroClearAtt(); return (hh && clearMix(rr, leg, ei, hh)) || clearMix(rr, leg, ei, null); })() : null;      // valymas legionieriais (+EI, jei sumažina žuvusiųjų kainą)
       const cmP = cm ? { troops: cm.troops, n: cm.L + cm.E, loot: cm.loot, deaths: cm.deaths, v: cm.v, clear: true, lost: cm.lost } : null;
       let pick = ip && (!ep || ip.v > ep.v) ? ip : ep ? { troops: { t5: ep.n }, n: ep.n, loot: ep.loot, deaths: ep.deaths, v: ep.v } : null;
       if (cmP && (!pick || cmP.v > pick.v || rc.def > 0)) pick = cmP;       // yra gynėjų – valymas legionieriais pirmiau už EI „numušimą“
       if (!pick) continue;
+      if (c.richAny && rc.def > 0) {                                       // v23.50: turtingas su gynėjais – grobis ≥ 2× žuvusiųjų kaina; daugiau karių (grįžta) → laukti iki 60 min.
+        const lostC = pick.lost != null ? pick.lost : (pick.deaths || 0) * ((pick.troops && pick.troops.t5) ? UNIT_COST_R.t5 : UNIT_COST_R.t1);
+        if (!((pick.loot || 0) >= 2 * lostC)) continue;
+        const own = (((jget('troopCnts', {})[DID] || {}).c) || {}), eiA = Math.max(ei, own.t5 || 0), legA = Math.max(leg, own.t1 || 0);
+        if (eiA > ei || legA > leg) {
+          let alt = null;
+          try { alt = [eiA >= RAID_MIN_EI ? eiRaidPlan(rr, eiA, Math.max(eiA, eiCap(rr))) : null, c.dist <= INF_MAX_DIST && !c.noInf ? clearMix(rr, legA, eiA, null) : null].filter(Boolean).sort((a, b) => (a.deaths || 0) - (b.deaths || 0))[0]; } catch (e) {}
+          const w = rc.richWait || 0, k0 = c.x + '|' + c.y;
+          if (alt && (alt.deaths || 0) <= (1 - RICH_WAIT_GAIN) * (pick.deaths || 0) && (!w || now < w)) {
+            if (!w) { rc.richWait = now + RICH_WAIT_MIN * 60000; raids[k0] = rc; jset('raids', raids); log(`Turtingas ${k0} (${rc.stock}): gynėjai – laukiu grįžtančių karių (žūtų ~${(+alt.deaths || 0).toFixed(1)} vietoj ~${(+pick.deaths || 0).toFixed(1)}), iki ${RICH_WAIT_MIN} min.`); }
+            continue;
+          }
+        }
+      }
       const score = pick.v / (1 + c.dist / 10);                            // naudingiausias (grobis − žuvusieji), arčiau – geriau
       if (!best1 || score > best1.score) best1 = { c, rc, ip: { ...pick, blind: !fresh, est: E }, score };
     }
-    if (best1) { f = best1.c; r = best1.rc; infP = best1.ip; }
+    if (best1) { f = best1.c; r = best1.rc; infP = best1.ip; if (f.richAny) { r.richWait = 0; log(`Turtingas ${f.x}|${f.y}: ${r.stock} resursų (riba ${richThr()}) – puolu nepaisant aktyvumo / populiacijos${r.def > 0 ? ', gynyba ~' + r.def : ''}`); } }
     // 2) ŽVALGYTI / kiti atvejai (kaip anksčiau)
     const candsB = cands.slice().sort((a, b) => (((raids[a.x + '|' + a.y] || {}).scouted ? 1 : 0) - ((raids[b.x + '|' + b.y] || {}).scouted ? 1 : 0)));   // NAUJI (dar nežvalgyti) – pirmiau
     if (!f) for (const c of candsB) {
       const rc = raids[c.x + '|' + c.y] || { good: 0, bad: 0 };
+      if (c.richAny) {                                                     // v23.50: turtingas, žvalgyba senesnė nei 2 val. – žvalgom iš naujo (ne dažniau kaip kas 2 val.)
+        if (sc > 0 && now - (rc.stockTs || 0) > RICH_FRESH_H * 3600000 && now - (rc.scouted || 0) > RICH_FRESH_H * 3600000) { f = c; r = rc; troops = { t4: 1 }; r.scouted = now; break; }
+        continue;
+      }
       if (c.active) {                                                     // aktyvus – tik žvalgas (kas ACTIVE_SCOUT_H val.), puolama tik per 1) žingsnį
         if (sc > 0 && now - (rc.scouted || 0) > ACTIVE_SCOUT_H * 3600000) { f = c; r = rc; troops = { t4: 1 }; r.scouted = now; break; }
         continue;
