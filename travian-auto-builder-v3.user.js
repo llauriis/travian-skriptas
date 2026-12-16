@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.42
+// @version      23.43
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -2988,6 +2988,11 @@
     }
     return best;
   }
+  function hamLate() {                                                    // v23.43: seniausiai lankytas HAMMER kaimas, jei jau vėluojama (> 1,5 × visitMax)
+    const vl = jget('vLast', {}) || {}, now = Date.now();
+    return allVillages().filter(v => String(v) !== String(DID) && roleOf(String(v)) === 'HAMMER' && now - (+vl[v] || 0) > visitMax(v) * 1.5 * 60000)
+      .sort((a, b) => (+vl[a] || 0) - (+vl[b] || 0))[0] || null;
+  }
   function scheduleNext(waitSec, sprint) {
     const due = jget('due', {});
     waitSec = Math.min(waitSec, visitMax(DID) * 60 * (Math.random() < 0.1 ? 1.8 + Math.random() * 1.2 : 0.7 + Math.random() * 0.9));   // ritmas nepastovus: kartais ilgai nežiūrima
@@ -3005,6 +3010,16 @@
       arr.last = now; jset('bvArr', arr);
       if (now - (vget('bvStayTs', 0) || 0) < 3 * 60000 && now - arr.ts < BV_STAY_MAX * 60000 && attackInMin() >= 30) { later(rand(4, 12), () => navTo('/dorf1.php')); return; }
     }
+    // v23.43: HAMMER PIRMIAU NEI „STATYBA BAIGĖSI“. Gyvai 2026-12-16: po pertraukos 17 kaimų statybos buvo pasibaigusios, jie visi ėjo pirmi, o HAMMER
+    //  (stato 13 val. pastatą – niekada nebūna „baigėsi“) laukė >1 val. su pilnu sandėliu (400k). „Nelankytas“ apsauga pagrindiniame cikle irgi nesuveikdavo – ji leidžia
+    //  išeiti tik kai šiame kaime statybos jau sutvarkytos, o čia keliaujama anksčiau. Dabar: HAMMER, nelankytas ilgiau nei 1,5 × visitMax (15 min.) – einam ten pirma.
+    { const hm = hamLate();
+      if (hm && attackInMin() >= 30) {
+        jset('roundLeft', (jget('roundLeft', []) || []).filter(v => v !== hm));
+        setStatus('einu į HAMMER kaimą (seniai lankytas)');
+        later(rand(...VILLAGE_GAP), () => (navTo(`/dorf1.php?newdid=${hm}`)));
+        return;
+      } }
     // v21.99: kaimas, kurio statyba jau baigėsi – pirmas (prieš ratą)
     { const od = bOverdue();
       if (od) {
@@ -7218,10 +7233,13 @@
     const surplus = [0, 1, 2].map(k => Math.max(0, Math.floor(st.have[k] - HQF_KEEP * st.cw)));
     if (surplus[0] + surplus[1] + surplus[2] < SUPPLY_MIN) return false;
     const me = ownVillageList().find(v => v.did === String(DID)) || {}, now = Date.now();
+    // v23.43: gavėjas tinka, jei priima bent ketvirtį pertekliaus. Gyvai: x (400k) siuntė kitam HAMMER „F Yokohama“ tik 2256 – jo sandėlis beveik pilnas,
+    //  o OFF / DEF kaimai nė nesvarstyti. Dabar mažai priimantis gavėjas praleidžiamas ir einama toliau pagal eilę (HAMMER → OFF → DEF).
+    const surTot = surplus[0] + surplus[1] + surplus[2], worth = Math.max(SUPPLY_MIN, Math.floor(surTot * 0.25)), sumSend = r => [0, 1, 2].reduce((a, k) => a + Math.min(surplus[k], r[k]), 0);
     { const oh0 = supplyHammer(String(DID)), oh = oh0 && oh0.x !== null && !attackSoon(oh0.did, 60) ? oh0 : null;   // v22.75: artimiausias (pagrindiniam – pirmenybė) kitas ne pilnas HAMMER   // v22.74: pirma – kitam HAMMER, kurio eilės dar ne pilnos
       const room = oh && destRoom(oh.did, HQF_FILL, 60);
       if (oh && room) { const send = [0, 1, 2].map(k => Math.min(surplus[k], room[k]));
-        if (send[0] + send[1] + send[2] >= SUPPLY_MIN) {
+        if (send[0] + send[1] + send[2] >= worth) {
           log(`HAMMER „${me.name || DID}“ eilės pilnos → resursai kitam HAMMER „${oh.name}“: ${send.join('/')}`);
           setStatus(`eilės pilnos – siunčiu į HAMMER „${oh.name}“ ${send.join('/')}`);
           jset('supplyPlan', { did: oh.did, x: oh.x, y: oh.y, send, crop: 0, route: true });
@@ -7232,6 +7250,8 @@
       .map(v => ({ ...v, d: me.x !== undefined && me.x !== null ? Math.hypot(v.x - me.x, v.y - me.y) : 99, room: destRoom(v.did, HQF_FILL, 60) }))
       .filter(v => v.room && v.room[0] + v.room[1] + v.room[2] >= SUPPLY_MIN)
       .sort((a, b) => ((roleOf(a.did) === 'RESOURCE_START' ? 0 : 1) - (roleOf(b.did) === 'RESOURCE_START' ? 0 : 1)) || a.d - b.d);   // v23.38: pirma OFF, po to DEF
+    { const good = cand.filter(v => sumSend(v.room) >= worth);                   // v23.43: pirmas pagal eilę, kuris priima bent ketvirtį; nėra tokio – kuris priima daugiausia
+      if (good.length) cand.splice(0, cand.length, ...good); else cand.sort((a, b) => sumSend(b.room) - sumSend(a.room)); }
     if (!cand.length) { setStatus(`HAMMER eilės pilnos (${(hammerQH() || []).join(' / ')} val.) – nėra kaimo, kuris priimtų resursus (sandėliai pilni / duomenys seni)`); return false; }
     const t = cand[0], send = [0, 1, 2].map(k => Math.min(surplus[k], t.room[k]));
     log(`HAMMER eilės pilnos (Kareivinės / Arklidė ${(hammerQH() || []).join(' / ')} val. ≥ ${capFor(DID).toFixed(1)}) → resursai artimiausiam kaimui „${t.name}“ (${t.d.toFixed(1)} lauk.): ${send.join('/')} – ten bus gaminami legionieriai`);
