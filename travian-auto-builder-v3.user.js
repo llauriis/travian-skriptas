@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.50
+// @version      23.51
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -2669,9 +2669,15 @@
     const LSset = (k, v) => { try { localStorage.setItem('ab_' + k, JSON.stringify(v)); } catch (e) {} };
     // v22.95: NAUJAS MENIU (1 variantas): skirtukai → plytelės (įj./išj.) → pasirinkimai (kelių būsenų) → langai. Mygtukų logika ta pati – naujas vaizdas
     // spaudžia senus mygtukus (jų onclick) ir būseną skaito iš jų teksto, todėl niekas nepasikeitė, kas ką daro.
+    const bNW = document.createElement('button');                        // v23.51: dirbti naktį (kieta naktis 02:30–06:30 lieka)
+    const paintNW = () => { const on = GM_getValue('nightWork', false) === true; bNW.textContent = on ? 'Dirbti naktį (poilsis tik 02:30–06:30): ĮJUNGTA' : 'Dirbti naktį: IŠJUNGTA – nakties pauzė ~00:30–07:30'; bNW.style.background = on ? '#46a' : '#777'; };
+    bNW.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px';
+    bNW.title = 'Įjungus skriptas dirba ir naktį; tik 02:30–06:30 (kieta naktis) nieko nedaro.';
+    bNW.onclick = () => { GM_setValue('nightWork', !(GM_getValue('nightWork', false) === true)); log('Dirbti naktį:', GM_getValue('nightWork', false) ? 'ĮJUNGTA' : 'IŠJUNGTA'); paintNW(); };
+    paintNW();
     const T = (btn, label, icon) => ({ k: 'tile', btn, label, icon }), S = (btn, label, opts) => ({ k: 'seg', btn, label, opts }), L = (btn, label) => ({ k: 'link', btn, label });
     const tabs = [
-      ['Statybos', [T(bB, 'Statybos', 'build'), L(bOr), L(bVs)]],
+      ['Statybos', [T(bB, 'Statybos', 'build'), T(bNW, 'Dirbti naktį', 'moon'), L(bOr), L(bVs)]],
       ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'),
         S(bSA, 'Kalvė', [['Išj', /auto IŠJUNGTA/i], ['Auto', /: AUTO/]]), L(b6, 'Kariai – nustatymai'), L(bWv), L(bOp)]],
       ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bGC, 'Aukso klubas', 'coin'),
@@ -2825,6 +2831,7 @@
     if (!NIGHT_PAUSE) return false;
     if (Date.now() < (GM_getValue('defUntil', 0) || 0) || nightDefWindow().inside) return false;     // pastebėtas puolimas: trumpam „atsibundam“ perskaityti laiką, o prieš pat atvykimą – ginti
     const hNow = nowHour(), hard = hNow >= HARD_NIGHT[0] && hNow < HARD_NIGHT[1];
+    if (!hard && GM_getValue('nightWork', false) === true) return false;  // v23.51: „Dirbti naktį“ – nakties pauzės nėra, lieka tik kieta naktis 02:30–06:30
     if (!hard && (Date.now() < (GM_getValue('awakeUntil', 0) || 0) || Date.now() < (GM_getValue('rushUntil', 0) || 0))) return false;   // mygtukai (įjungimas / START) kietos nakties NEpanaikina
     if (!hard && preNightNow()) return false;                             // v22.78: prieš naktį – ratas dar nebaigtas
     const w = pauseWindow(), h = nowHour();
@@ -9643,7 +9650,10 @@
   // Kitai plano statybai trūksta resursų ir pačiam laukti > PF_WAIT_MIN → eilė: KUPRINĖ (biudžetas: trūkumas PF_K_MIN statyboms) → TURGUS (pasiūlymai 1:1 ar geriau,
   // atiduodamas tik perteklius virš PF_K_MIN statybų poreikio) → NPC (tik jei po mainų užtenka ≥ PF_K_MIN plano statybų iš eilės; ≤ PF_NPC_DAY per parą). Užduočių statybos – tik plano.
   const PLAN_FUND = true, PF_K_MIN = 3, PF_WAIT_MIN = 30, PF_NPC_DAY = 5, PF_AHEAD = 8, PF_MKT_EVERY = 20, PF_MKT_MAX_MIN = 90;
-  const pfOn = () => PLAN_FUND && allVillages().length === 1;
+  // v23.51: planuotojas – VISIEMS dar statomiems kaimams (plane liko ką statyti); NPC – tik PIRMAME kaime (tas, kuris buvo vienintelis)
+  const pfOn = () => { if (!PLAN_FUND) return false; const vs = allVillages(); if (vs.length === 1 && GM_getValue('pfFirst', '') !== String(DID)) GM_setValue('pfFirst', String(DID));
+    const fd = (jget('fieldsDone', {}) || {})[DID]; return vs.length === 1 || !(fd && fd.done); };
+  const pfNpcOk = () => allVillages().length === 1 || GM_getValue('pfFirst', '') === String(DID);
   function planAhead(fields, builds, n = PF_AHEAD) {                     // decide() „sausai“: kitos n plano statybų (abi linijos) su kainomis
     const F = fields.map(f => ({ ...f, lvl: f.lvl + (f.uc ? 1 : 0), uc: false, good: true })), Bs = builds.map(b => ({ ...b, lvl: (b.lvl || 0) + (b.uc ? 1 : 0), uc: false, good: true }));
     const big = [1e8, 1e8, 1e8, 1e8], cp = { w: 1e9, g: 1e9 }, out = [];
@@ -9712,7 +9722,7 @@
     }
     // C) NPC – tik kai turgus jau bandytas ir po mainų užtenka ≥ PF_K_MIN statybų
     const day = tzParts().day, nd = vget('pfNpcDay', null), nToday = nd && nd.day === day ? nd.n : 0;
-    if (NPC_TRADE && !mktNoTrade() && (lv[17] || 0) >= 1 && nToday < PF_NPC_DAY && Date.now() - (vget('pfMktTried', 0) || 0) < 60 * 60000) {
+    if (NPC_TRADE && pfNpcOk() && !mktNoTrade() && (lv[17] || 0) >= 1 && nToday < PF_NPC_DAY && Date.now() - (vget('pfMktTried', 0) || 0) < 60 * 60000) {
       // v23.49 (tavo taisyklė): PRIEŠ NPC iš kuprinės išimama VISKAS, kas telpa į sandėlius (ne tik trūkumas) – NPC perskirsto didesnę sumą
       if (HERO_RESOURCES) {
         const fresh = bag && Date.now() - bag.ts < 30 * 60000, dump = [0, 1, 2, 3].map(i => Math.min(room[i], fresh ? (bag.r[i] || 0) : Infinity));
