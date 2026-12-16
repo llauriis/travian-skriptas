@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.45
+// @version      23.46
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1106,18 +1106,32 @@
     }
     return { out, info };
   }
-  function waveClearBad(P, legs, L) {                      // tikros atakos katapultų / taranų banga, kai tos atakos PIRMOJI (valymo) banga nepavyko
-    if (L.fake) return false;
-    const t = legT(L); if (!(t.t7 || t.t8)) return false;
+  function waveClearBad(P, legs, L) {                      // tikros atakos banga, kai tos atakos PIRMOJI (valymo) banga nepavyko
+    if (L.fake) return false;                              // v23.46: ne tik katapultos / taranai – ir SENATORIAI, ir bet kuri kita tikra banga (gyvai 2026-12-16: K senatoriai išėjo be valymo)
     const c = legs.filter(l => !l.fake && wvTk(P, l) === wvTk(P, L)).sort((a, b) => (a.off || 0) - (b.off || 0))[0];
     return !!(c && c !== L && c.err && !c.sent);
   }
-  async function wavePrepR(P, l) {                         // paruošimas su pakartojimu, jei tinklo klaida
+  // v23.46: tinklo klaida (pvz. „Failed to fetch“ iškart po kompiuterio pabudimo) nebežymi bangos klaida – kartojama, kol artėja siuntimo laikas (ar maxMs);
+  //  nepavyko – e.late: kviečiantysis perkelia VISĄ tos atakos grupę kartu (valymas, katapultos, senatoriai – tvarka išlieka). Gyvai: valymas gavo klaidą, senatoriai išėjo vieni.
+  async function wavePrepR(P, l, maxMs = Infinity) {
+    const t0 = Date.now();
     for (let k = 0; ; k++) {
       try { return await wavePrep(P, l); }
-      catch (e) { if (k >= 2 || !/fetch|network|tinkl/i.test(e.message) || waveSendAt(P, l) - wvNow() < 4000) throw e; await wsl(600); }
+      catch (e) {
+        if (!/fetch|network|tinkl/i.test(e.message)) throw e;
+        if (waveSendAt(P, l) - wvNow() < 2500 || Date.now() - t0 > maxMs) { e.late = true; throw e; }
+        await wsl(k < 3 ? 600 : 2000);
+      }
     }
   }
+  // v23.46: Windows / ekranas neužmiega, kol skriptas ĮJUNGTAS ir Travian langas matomas (Screen Wake Lock). Gyvai 2026-12-16 11:16–12:05 kompiuteris / skirtukas
+  //  užmigo prieš pat valymo bangą (49 min. – visame skripte nė vieno įrašo). Paslėptame / sumažintame lange naršyklė užrakto neduoda – lieka Windows nustatymai.
+  const wakeKeep = (() => { let wl = null, busy = false;
+    const tick = async () => { if (busy) return; busy = true;
+      try { if (enabled() && !document.hidden && !wl && navigator.wakeLock) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => { wl = null; }); }
+            else if (wl && !enabled()) { await wl.release(); wl = null; } } catch (e) { wl = null; } busy = false; };
+    try { document.addEventListener('visibilitychange', tick); setInterval(tick, 30000); setTimeout(tick, 1500); } catch (e) {}
+    return tick; })();
   const wvAwake = (() => { let rel = null; const nm = 'tv-wave-' + Math.random().toString(36).slice(2);
     return on => { try { if (on && !rel && navigator.locks) { navigator.locks.request(nm, () => new Promise(r => { rel = r; })); } else if (!on && rel) { rel(); rel = null; } } catch (e) {} }; })();
   function waveWindow(p) {
@@ -1373,7 +1387,7 @@
           } catch (e) { bad.push('ALL: ' + e.message); }
         }
         { const live = p.legs.filter(l => !l.sent && !l.firing && l.dur != null), t1 = live.length ? Math.min(...live.map(l => waveSendAt(p, l))) : 0;   // v23.30: pilnas patikrinimas – tik jei laiko užtenka (po perkrovimo – ne)
-          if (!bad.length && !anySent && t1 - wvNow() > (30 + 2.5 * live.length) * 1000) for (const l of live) { try { await wavePrepR(p, l); } catch (e) { bad.push(`${l.name || l.did}: ${e.message}`); } } }
+          if (!bad.length && !anySent && t1 - wvNow() > (30 + 2.5 * live.length) * 1000) for (const l of live) { try { await wavePrepR(p, l, 30000); } catch (e) { if (!e.late) bad.push(`${l.name || l.did}: ${e.message}`); } } }   // v23.46: tinklo klaida – ne priežastis atšaukti (siunčiant bus kartojama)
         if (bad.length && anySent) { actLog(`BANGOS ${p.x}|${p.y}: dalis bangų jau išsiųsta, o likusioms trūksta (${bad.join('; ')}) – siunčiu, ką galiu`, 'w'); bad = []; }
         if (bad.length) {
           if (p.loop && p.loop.on) { actLog(`BANGOS ${p.x}|${p.y}: kariai dar ne visi namie (${bad.join('; ')}) – nesiunčiu, laukiu`, 'w'); upd(q => { q.st = 'laukia'; q.auto = true; q.T = null; q.autoUntil = Date.now() + ((q.loop && q.loop.waitH) || 12) * 3600000; q.note = 'laukiu karių: ' + bad.join('; ').slice(0, 160); q.legs.forEach(l => { l.err = null; }); }); return; }
@@ -1398,7 +1412,8 @@
             if (pr.dur !== o.l.dur) { actLog(`BANGOS: ${o.l.name || o.l.did} kelionė pasikeitė ${fmtDur(o.l.dur)} → ${fmtDur(pr.dur)} – laikas perskaičiuotas`, 'w'); upd(q => { q.legs[o.i].dur = pr.dur; }); o.l.dur = pr.dur; }
             if (waveSendAt(p, o.l) - wvNow() < 1500) { late.add(wvTk(p, o.l)); continue; }   // v23.30: nespėta – visa kaimo grupė bus perkelta (ne prarasta)
             prep[o.i] = pr;
-          } catch (e) { actLog(`BANGOS: ${o.l.name || o.l.did} – KLAIDA: ${e.message}`, 'w'); upd(q => { q.legs[o.i].err = e.message; }); }
+          } catch (e) { if (e.late) { late.add(wvTk(p, o.l)); actLog(`BANGOS: ${o.l.name || o.l.did} – tinklo klaida (${e.message}) – perkeliu VISĄ ${wvTk(p, o.l)} ataką kartu`, 'w'); continue; }
+            actLog(`BANGOS: ${o.l.name || o.l.did} – KLAIDA: ${e.message}`, 'w'); upd(q => { q.legs[o.i].err = e.message; }); }
         }
         if (late.size) {
           grp.forEach(o => { if (late.has(wvTk(p, o.l))) delete prep[o.i]; });
@@ -1478,7 +1493,8 @@
             if (pr.dur !== L.dur) { actLog(`BANGOS: ${L.name || L.did} kelionė ${fmtDur(L.dur)} → ${fmtDur(pr.dur)} – laikas perskaičiuotas`, 'w'); const d = pr.dur; updLeg(L, l => { l.dur = d; }); }
             if (waveSendAt(V, L) - wvNow() < 1500) { late.add(wvTk(V, L)); continue; }
             prep.set(L, pr);
-          } catch (e) { actLog(`BANGOS: ${L.name || L.did} – KLAIDA: ${e.message}`, 'w'); const m = e.message; updLeg(L, l => { l.err = m; }); }
+          } catch (e) { if (e.late) { late.add(wvTk(V, L)); actLog(`BANGOS: ${L.name || L.did} – tinklo klaida (${e.message}) – perkeliu VISĄ ${wvTk(V, L)} ataką kartu`, 'w'); continue; }
+            actLog(`BANGOS: ${L.name || L.did} – KLAIDA: ${e.message}`, 'w'); const m = e.message; updLeg(L, l => { l.err = m; }); }
         }
         if (late.size) {
           grp.forEach(L => { if (late.has(wvTk(V, L))) prep.delete(L); });
