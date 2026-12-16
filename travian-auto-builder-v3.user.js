@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.46
+// @version      23.47
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1863,7 +1863,7 @@
         <br><label><input type="checkbox" id="abWvNs" checked> taranus ir katapultas pilnai siųsti TIK pirmame cikle (kituose cikluose – ne daugiau kaip 10 taranų ir 10 katapultų bangoje, katapultos – į Rezidenciją: kad apgriautų naują sieną / Rezidenciją, bet nenugriautų kaimo, kurį užimi)</label>
         <br><span style="color:#666">Sustoja, kai kaimas tampa tavo, pasiekus ciklų skaičių arba pritrūkus karių (tada nesiunčiamas nė vienas būrys). Per naktį skirtukas turi likti atidarytas, kompiuteris neturi užmigti.</span></div>
       <div id="abWvL"></div><button id="abWvA" style="margin:4px 0;padding:2px 8px">+ banga</button>
-      <span style="margin-left:8px;white-space:nowrap">⧉ kartoti bangą nr. <input id="abWvRpI" size="2" placeholder="pask." style="${inp}"> kol bus iš viso <input id="abWvRpN" size="3" value="30" style="${inp}"> bangų, kas <input id="abWvRpD" size="4" value="1000" style="${inp}"> ms <button id="abWvRp" style="padding:2px 8px">Pridėti kopijas</button></span>
+      <span style="margin-left:8px;white-space:nowrap">⧉ kartoti bangą nr. <input id="abWvRpI" size="2" placeholder="pask." style="${inp}"> kol bus iš viso <input id="abWvRpN" size="3" placeholder="30" style="${inp}"> bangų, kas <input id="abWvRpD" size="4" value="1000" style="${inp}"> ms <button id="abWvRp" style="padding:2px 8px">Pridėti kopijas</button></span>
       <div style="margin:8px 0 2px;padding:4px;background:#eef6ff;border-radius:4px"><b>VĖLESNIEMS CIKLAMS</b> (kampanija): kai kariai grįžta po pirmo puolimo, skriptas pats paleidžia šias bangas (pvz. be taranų ir katapultų). Palik tuščią – kartosis tos pačios bangos.
         <div id="abWvL2"></div><button id="abWvA2" style="margin:4px 0;padding:2px 8px">+ banga vėlesniems ciklams</button></div>
       <div style="color:#666;margin:2px 0 6px">Kiekvienai bangai įrašyk, kiek kokių karių siųsti (tuščia = 0). Kiekviena banga gali eiti iš skirtingo kaimo. „Poslinkis“: kuo mažesnis, tuo anksčiau banga nusileidžia. Skirtingų poslinkių bangos nusileidžia bent 1 SEKUNDE viena nuo kitos (žaidimas tą pačią sekundę nusileidžiančias atakas apdoroja išsiuntimo tvarka, todėl milisekundžių nepakanka): valymo banga 0, senatorių banga 1000. Nusileidimo laikas turi būti vėlesnis nei dabar + kelionės trukmė + 2 min.</div>
@@ -1882,8 +1882,12 @@
       $(cid).appendChild(row); $('abWvS').disabled = true;
     };
     addLeg(); addLeg(); $('abWvA').onclick = () => addLeg('abWvL'); $('abWvA2').onclick = () => addLeg('abWvL2');
-    $('abWvRp').onclick = () => {                     // v23.35: tos pačios bangos kopijos iš paskos (pvz. hammer + 30 katapultų bangų) – nereikia pildyti kiekvienos
-      const rows = [...$('abWvL').children]; if (!rows.length) return abAlert('Pirma užpildyk bent vieną bangą.');
+    // v23.47: kopijų pridėjimas – ir mygtuku, ir AUTOMATIŠKAI paspaudus „1. Apskaičiuoti“ (gyvai 2026-12-16: įrašyta „3.“ / „50“, mygtukas telefone už ekrano – išėjo tik 3 bangos).
+    //  „Iš viso“ laukas tuščias pagal nutylėjimą (anksčiau 30) – kopijos pridedamos tik įrašius skaičių. Grąžina true, jei pridėjo.
+    const wvRepeat = auto => {                        // v23.35: tos pačios bangos kopijos iš paskos (pvz. hammer + 30 katapultų bangų) – nereikia pildyti kiekvienos
+      const rows = [...$('abWvL').children];
+      if (auto && (!rows.length || String($('abWvRpN').value).trim() === '' || (parseInt($('abWvRpN').value, 10) || 0) <= rows.length)) return false;
+      if (!rows.length) return abAlert('Pirma užpildyk bent vieną bangą.');
       const ix = String($('abWvRpI').value).trim() === '' ? rows.length : parseInt($('abWvRpI').value, 10);
       if (!(ix >= 1 && ix <= rows.length)) return abAlert(`Bangos nr. turi būti nuo 1 iki ${rows.length}.`);
       const tot = Math.min(100, parseInt($('abWvRpN').value, 10) || 0), step = Math.max(0, parseInt($('abWvRpD').value, 10) || 1000);
@@ -1894,8 +1898,10 @@
       for (let k = rows.length; k < tot; k++) { addLeg('abWvL'); const r = $('abWvL').lastChild; off += step;
         r.querySelector('select').value = did; r.querySelector('[data-ms]').value = off; r.querySelectorAll('[data-u]').forEach(i => { i.value = u[i.dataset.u] || ''; }); }
       try { saveForm(); } catch (e) {}
-      $('abWvR').innerHTML = `<b style="color:#060">Pridėta ${tot - rows.length} bangų (kopijos nr. ${ix}).</b> Iš viso ${tot}. Spausk „1. Apskaičiuoti“.`;
+      $('abWvR').innerHTML = `<b style="color:#060">Pridėta ${tot - rows.length} bangų (kopijos nr. ${ix}).</b> Iš viso ${tot}.` + (auto ? '' : ' Spausk „1. Apskaičiuoti“.');
+      return true;
     };
+    $('abWvRp').onclick = () => { wvRepeat(false); };
     // v22.22: formos turinys įsimenamas (taikinys, kariai, parinktys) – nereikia kaskart rašyti iš naujo; išvalyk ranka, jei nebereikia
     const FORM_IDS = ['abWvX1', 'abWvY1', 'abWvT', 'abWvC1', 'abWvC2', 'abWvW', 'abWvMs', 'abWvH', 'abWvLm'];
     const rowsOf = cid => [...$(cid).children].map(r => { const u = {}; r.querySelectorAll('[data-u]').forEach(i => { if (i.value !== '') u[i.dataset.u] = i.value; }); return { did: r.querySelector('select').value, off: r.querySelector('[data-ms]').value, u }; });
@@ -1939,6 +1945,7 @@
       return { x, y, type: +$('abWvT').value, cat1: +$('abWvC1').value || 99, cat2: $('abWvC2').value === '0' ? 0 : (+$('abWvC2').value || 99), auto, waitH, T: auto ? null : Math.floor(T / 1000) * 1000, mid: Math.max(0, Math.min(900, parseInt($('abWvMs').value, 10) || 0)), hold: Math.max(0, Math.min(48, parseFloat($('abWvH').value) || 0)), legs, ...(legs2.length && $('abWvLp').checked ? { legs2 } : {}), ...($('abWvLp').checked ? { loop: { on: true, max: Math.max(0, parseInt($('abWvLm').value, 10) || 0), waitH, noSiege: $('abWvNs').checked }, cyc: editCyc || 1 } : {}) };
     };
     $('abWvC').onclick = async () => {
+      let rpMsg = ''; try { if (wvRepeat(true)) rpMsg = $('abWvR').innerHTML + '<br>'; } catch (e) {}   // v23.47: kopijos – automatiškai
       $('abWvS').disabled = true; $('abWvR').textContent = 'skaičiuoju…';
       try {
         const p = readDraft(); const lines = []; let bad = 0;
@@ -1960,13 +1967,13 @@
         if (lack.length) lines.push(`<div style="color:#a60;margin-top:4px">Dabar namie dar trūksta: ${esc(lack.join('; '))}.${p.auto ? ' Skriptas lauks, kol grįš, ir tada pats išsiųs.' : ' Fiksuotu laiku siunčiant, jei iki siuntimo nepagausi – nebus išsiųsta nieko.'}</div>`);
         if (p.auto) {
           lines.push(`<div style="margin-top:4px">Siuntimas: kai tik visi kariai namie (laukti iki ${p.waitH} val.). Nusileidimas bus ~${fmtDur(Math.max(...p.legs.map(l => l.dur || 0)) + WAVE_LEAD + 45)} po to, kai kariai bus namie.</div>`);
-          $('abWvR').innerHTML = lines.join('');
+          $('abWvR').innerHTML = rpMsg + lines.join('');
           if (!bad) { draft = p; $('abWvS').disabled = false; } else draft = null;
           return;
         }
         const bTime = p.T < now + 150000;
         lines.push(`<div style="margin-top:4px">Nusileidimas: <b>${hms(p.T)}</b> (${new Date(p.T).toLocaleDateString('lt-LT')}) – po ${((p.T - now) / 60000).toFixed(1)} min.</div>`);
-        $('abWvR').innerHTML = lines.join('');
+        $('abWvR').innerHTML = rpMsg + lines.join('');
         if (!bad && !bTime && early >= now + 120000) { draft = p; $('abWvS').disabled = false; } else { draft = null; if (!bad) $('abWvR').innerHTML += '<div style="color:#b00">Per mažai laiko – pasirink vėlesnį nusileidimą.</div>'; }
       } catch (e) { $('abWvR').innerHTML = `<span style="color:#b00">${esc(e.message)}</span>`; }
     };
