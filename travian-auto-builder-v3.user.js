@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.47
+// @version      23.48
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -2567,10 +2567,10 @@
     bNo.onclick = showNoAttack;
     const bK = document.createElement('button');
     const vName = d => (allVillages().indexOf(d) + 1) + ' kaimas „' + clean((document.querySelector(`#sidebarBoxVillageList .listEntry.village[data-did="${d}"] .name`) || {}).textContent || d).trim() + '“';   // eilė pagal įkūrimą
-    const paintK = () => { const c = GM_getValue('heroResVil', 'auto'); bK.textContent = 'Kuprinės resursai → ' + (c === 'auto' || !allVillages().includes(c) ? `AUTO (naujausias: ${vName(heroResDid())})` : vName(c)); bK.style.background = '#6a6a46'; };
+    const paintK = () => { const c = GM_getValue('heroResVil', 'auto'); bK.textContent = 'Kuprinės resursai → ' + (c === 'all' ? 'VISI KAIMAI (trūkumas statybai)' : c === 'auto' || !allVillages().includes(c) ? `AUTO (naujausias: ${vName(heroResDid())})` : vName(c)); bK.style.background = '#6a6a46'; };
     bK.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px';
-    bK.onclick = () => {                                                   // AUTO → 1 kaimas → 2 kaimas → … → AUTO
-      const opts = ['auto', ...allVillages()], c = GM_getValue('heroResVil', 'auto');
+    bK.onclick = () => {                                                   // AUTO → VISI KAIMAI (v23.48) → 1 kaimas → 2 kaimas → … → AUTO
+      const opts = ['auto', 'all', ...allVillages()], c = GM_getValue('heroResVil', 'auto');
       GM_setValue('heroResVil', opts[(Math.max(0, opts.indexOf(c)) + 1) % opts.length]);
       GM_setValue('heroResNext@' + heroResDid(), 0);                       // pasirinktas kaimas – patikrinti greitai
       paintK();
@@ -9547,6 +9547,15 @@
   // Kuriam kaimui atiduoti kuprinės resursus ir užduočių atlygius: pasirenkama mygtuku „Kuprinė → …“ (AUTO – naujausias kaimas)
   const heroResDid = () => { const vs = allVillages(), c = GM_getValue('heroResVil', 'auto'); return c !== 'auto' && vs.includes(c) ? c : (BONUS_TO_NEW ? vs[vs.length - 1] : DID); };
   const notNewest = () => { const vs = allVillages(); return vs.length > 1 && DID !== heroResDid(); };
+  // v23.48: „Kuprinės resursai → VISI KAIMAI“ – bet kuriam kaimui, kuriam trūksta resursų kitam plano pastatui / laukui, iš kuprinės paimama TIK trūkstama dalis
+  //  (kai kuprinė padengia visą trūkumą ir pats kaimas jį pagamintų ilgiau nei BAG_WAIT_MIN). Senasis būdas (AUTO / konkretus kaimas) – tame pačiame mygtuke.
+  const bagAllMode = () => GM_getValue('heroResVil', 'auto') === 'all';
+  const BAG_WAIT_MIN = 15;
+  const bagNeedOf = (b, pr) => {                                         // trūkumas (bNeed) + gamyba/val. → { need, wait } arba null (nėra trūkumo / pats pagamins < BAG_WAIT_MIN)
+    const nd = b && b.need; if (!nd || !nd.some(x => x > 0)) return null;
+    const w = Math.max(...nd.map((x, i) => x <= 0 ? 0 : (pr[i] > 0 ? x / pr[i] * 60 : Infinity)));
+    return w > BAG_WAIT_MIN ? { need: nd.map(x => Math.max(0, Math.ceil(x))), desc: b.desc, wait: isFinite(w) ? Math.round(w) : 999, ts: Date.now() } : null;
+  };
   // DIAGNOSTIKA: kodėl oazių niekas nepuola – ne dažniau kaip kas 25 min. į žurnalą surašom visas kliūtis (skaičiai ir sąlygos tikros, ne spėjimai)
   function oasisWhyLog() {
     try {
@@ -9574,6 +9583,17 @@
       log('OAZĖS kodėl nepuola? | herojus:', hero.join('; '), '| kariai (' + (goldOn() ? 'fermų sąrašas' : 'tiesiogiai per Susibūrimo vietą') + '):', troops.join('; '));
     } catch (e) {}
   }
+  function bagNeedChore() {                                               // v23.48: kuprinė → trūkstama dalis šio kaimo statybai (skubus – ir rato metu, prieš statybų rėmimą)
+    if (!HERO_RESOURCES || !bagAllMode()) return false;
+    {
+      const bq = vget('bagNeed', null), bag = jget('heroBag', null);
+      if (bq && Date.now() - bq.ts < 5 * 60000 && Date.now() >= (vget('bagNeedNext', 0) || 0)) {
+        if (bag && Date.now() - bag.ts < 30 * 60000 && bq.need.some((x, i) => x > (bag.r[i] || 0))) { vset('bagNeedNext', Date.now() + 20 * 60000); setStatus(`kuprinėje neužtenka (${bq.desc}): reikia ${bq.need.join('/')}, yra ${bag.r.join('/')} – laukiu`); }
+        else { vset('bagNeedNext', Date.now() + rand(3, 6) * 60000); jset('bagNeedPlan', { did: String(DID), need: bq.need, desc: bq.desc, ts: Date.now() }); log(`Kuprinė → ${bq.desc}: trūksta ${bq.need.join('/')} (pačiam laukti ~${bq.wait} min.)`); startChore('heroResNeed', '/hero/inventory'); return true; }
+      }
+    }
+    return false;
+  }
   function maybeChores() { const r = maybeChores0(); if (r) vset('choreAt', Date.now()); if (builtVil(DID) || Date.now() < (vget('choreSess', 0) || 0)) vset('bvStayTs', r ? Date.now() : 0); if (!r) vset('choreSess', 0); return r; }   // v22.66: pastatytame kaime – liekam, kol yra darbų   // kada paskutinį kartą pradėtas šalutinis darbas (statybų pirmumo taisyklei)
   function maybeChores0() {
     noteStock();                                                           // šio kaimo sandėlis – kitiems kaimams (kiek galima atsiųsti)
@@ -9585,6 +9605,7 @@
     if (FAST_ROUND && !wHold && !choreStarved && ((jget('roundLeft', []) || []).length > 0 || bOverdue())) {      // ratas dar nebaigtas ARBA kitame kaime baigėsi statyba (v21.99) – tik skubūs darbai
       if (ovfChore()) return true;
       if (cropFeedChore()) return true;
+      if (bagNeedChore()) return true;
       if (bldFeedChore()) return true;                                     // v22.06: statybų rėmimas – kad kaimas nestovėtų be statybų
       return false;
     }
@@ -9594,6 +9615,7 @@
     oasisWhyLog();                                                         // diagnostika (kas 25 min.) – ŠIAME kaime, prieš kitus darbus, kad ji tikrai pasirodytų žurnale
     if (ovfChore()) return true;                                           // resursai bėga per kraštus – pirmiausia
     if (cropFeedChore()) return true;                                       // HAMMER grūdų atsarga ≥ 8 val. valgymo (v21.60)
+    if (bagNeedChore()) return true;                                        // v23.48: kuprinė → trūkstama dalis statybai
     if (ROLE === 'RESOURCE' && hammerQFull() && Date.now() - (vget('planDoneTs', 0) || 0) < 3 * 3600000 && !myOrders().length && trainChore()) return true;   // v23.24: HAMMER eilės pilnos – pirma legionieriai, tik tada likutis
     if (drainChore()) return true;                                          // pastatytas kaimas – resursai į HAMMER karių gamybai
     // Užduočių burbulas (!) – surinkti atlygį ir netrukus perkelti iš kuprinės į sandėlį
@@ -9695,7 +9717,7 @@
     }
     const starved = Date.now() - (GM_getValue('starvedTs', 0) || 0) < 3 * 60000;
     // herojaus kuprinės resursai keliauja į AKTYVŲ kaimą – kai yra naujesnių kaimų, 1 kaime jų neimam (jie skirti naujiems)
-    if (HERO_RESOURCES && !notNewest() && (Date.now() >= (vget('heroResNext', 0) || 0) || (starved && Date.now() - (vget('heroResLast', 0) || 0) > 8 * 60000))) {
+    if (HERO_RESOURCES && !bagAllMode() && !notNewest() && (Date.now() >= (vget('heroResNext', 0) || 0) || (starved && Date.now() - (vget('heroResLast', 0) || 0) > 8 * 60000))) {
       vset('heroResLast', Date.now());
       vset('heroResNext', Date.now() + rand(...HERO_RES_EVERY) * 60 * 1000);
       const have = [1, 2, 3, 4].map(i => num(document.getElementById('l' + i)));
@@ -9923,7 +9945,43 @@
     const l = bagLog24(); l.push({ ts: Date.now(), amt: Math.round(amt), did: DID }); jset('bagLog', l.slice(-300));
     log(`Kuprinės resursai perkelti: ${Math.round(amt)} (per 24 val. ${bagSum24()})`);
   }
+  const BAG_IDX = { item145: 0, item146: 1, item147: 2, item148: 3 };
+  function readBag() {                                                    // v23.48: kuprinės resursai [mediena, molis, geležis, grūdai] (heroItem tekstas)
+    const r = [0, 0, 0, 0];
+    document.querySelectorAll('.item.item145, .item.item146, .item.item147, .item.item148').forEach(e => { const k = (e.className.match(/item14[5-8]/) || [])[0], h = e.closest('.heroItem') || e;
+      if (k in BAG_IDX) r[BAG_IDX[k]] = parseInt(clean(h.textContent || '').replace(/\D/g, ''), 10) || 0; });
+    return r;
+  }
+  async function onBagNeed() {                                            // v23.48: iš kuprinės – tik trūkstama dalis aktyviam kaimui
+    GM_setValue('chore', '');
+    await sleep(rand(2000, 3500));
+    const plan = jget('bagNeedPlan', null), bag = readBag(); jset('heroBag', { ts: Date.now(), r: bag });
+    if (!plan || plan.did !== String(DID) || Date.now() - plan.ts > 10 * 60000) { setStatus('kuprinė: planas pasenęs / kitas kaimas – nedarau'); return finishChore(); }
+    const need = plan.need.map(x => Math.max(0, Math.ceil(+x || 0)));
+    if (!need.some(x => x > 0)) return finishChore();
+    if (need.some((x, i) => x > bag[i])) { vset('bagNeedNext', Date.now() + 30 * 60000); log(`Kuprinė: neužtenka – reikia ${need.join('/')}, yra ${bag.join('/')} – laukiu`); setStatus(`kuprinėje neužtenka (reikia ${need.join('/')}, yra ${bag.join('/')})`); return finishChore(); }
+    const vis = e => e.offsetParent !== null;
+    const it = [...document.querySelectorAll('.item.item145, .item.item146, .item.item147, .item.item148')].filter(vis).sort((a, b) => (need[BAG_IDX[(b.className.match(/item14[5-8]/) || [])[0]]] > 0) - (need[BAG_IDX[(a.className.match(/item14[5-8]/) || [])[0]]] > 0))[0];
+    if (!it) { setStatus('kuprinėje resursų daikto nerasta'); return finishChore(); }
+    await hClick(it.closest('.heroItem') || it); await sleep(rand(1000, 1800));
+    { const useEl = [...document.querySelectorAll('button, a, li, div, span')].filter(vis).find(e => e.children.length < 3 && /^(panaudoti|naudoti|use)$/i.test((e.textContent || '').trim())); if (useEl) { await hClick(useEl); await sleep(rand(1200, 2000)); } }
+    const dlg = [...document.querySelectorAll('.dialogContents, .dialog, [class*=dialog]')].filter(vis).find(e => /Perkelti resursus|Transfer resources/i.test(e.textContent || ''));
+    if (!dlg) { log('Kuprinė: perkėlimo langas neatsidarė'); setStatus('kuprinė: perkėlimo lango nerasta'); return finishChore(); }
+    const names = ['lumber', 'clay', 'iron', 'crop'], inps = names.map(n => dlg.querySelector(`input[name="${n}"]`));
+    if (inps.some(i => !i)) { log('Kuprinė: perkėlimo lange nėra 4 kiekio laukelių'); setStatus('kuprinė: kiekio laukelių nerasta – nedarau'); return finishChore(); }
+    for (let i = 0; i < 4; i++) { setInput(inps[i], String(need[i])); await sleep(rand(250, 500)); }
+    await sleep(rand(600, 1100));
+    const tr = [...dlg.querySelectorAll('button')].filter(vis).find(b => /^(perkelti|transfer)$/i.test(clean(b.textContent).trim()));
+    if (!tr || tr.disabled || /disabled/.test(tr.className)) { setStatus('kuprinė: „Perkelti“ neaktyvus'); return finishChore(); }
+    await hClick(tr); await sleep(rand(1800, 2600));
+    const sum = need.reduce((a, b) => a + b, 0); bagNote(sum); vset('bagNeed', null);
+    jset('heroBag', { ts: Date.now(), r: bag.map((b, i) => Math.max(0, b - need[i])) });
+    log(`Kuprinė → ${plan.desc}: perkelta ${need.join('/')}`); actLog(`kuprinė → statybai (${plan.desc}): ${need.join('/')}`, 'b'); setStatus(`iš kuprinės paimta ${need.join('/')} – statau`);
+    finishChore();
+  }
   async function onInventory() {
+    try { jset('heroBag', { ts: Date.now(), r: readBag() }); } catch (e) {}
+    if (chorePending('heroResNeed')) return onBagNeed();
     if (!chorePending('heroRes')) return;
     GM_setValue('chore', '');
     await sleep(rand(2000, 4000));
@@ -10902,6 +10960,9 @@
         if (me.x != null) bn[DID] = { need: cost.map((c, i) => Math.max(0, Math.min(c, i < 3 ? caps.w : caps.g) - have[i])), cost, desc: items.map(it => it.desc).join(' + '), x: me.x, y: me.y, ts: Date.now() };
       }
       jset('bNeed', bn);
+      if (bagAllMode()) {                                                  // v23.48: kuprinė – kiek trūksta ir ar verta (laukti > BAG_WAIT_MIN)
+        vset('bagNeed', bagNeedOf(bn[DID], ((jget('villStock', {}) || {})[DID] || {}).prod || []));
+      }
     } catch (e) {}
     try { vset('bDiag', { ts: Date.now(), q: qLen, have, cw: caps.w, cg: caps.g, f: d.field ? d.field.desc : null, b: d.building ? d.building.desc : null, wait: d.resWait || d.desc || null, done: !!d.planDone, complete: !!d.complete, frF: !!free.field, frB: !!free.building }); } catch (e) {}   // v21.73: kaimų būsenos lentelei
     // DIAGNOSTIKA: laukų linija laisva, bet laukas nekeliamas – į žurnalą įrašom PRIEŽASTĮ (kad nereikėtų spėlioti)
