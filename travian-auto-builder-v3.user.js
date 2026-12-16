@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.44
+// @version      23.45
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -7134,7 +7134,8 @@
       const room = destRoom(hd, HAMMER_RECV_FILL, 45) || [0, 0, 0, 0];      // tik tiek, kiek HAMMER priims (≤ HAMMER_RECV_FILL sandėlio); jo duomenys seni – nesiunčiam (laukiam, kol skriptas jį aplankys)
       if (!destRoom(hd, HAMMER_RECV_FILL, 45)) setStatus(`perpildymas: „${(tv || {}).name}“ sandėlio duomenys seni – laukiu`);
       const send = [0, 1, 2, 3].map(k => Math.max(0, Math.min(room[k], Math.floor(st.have[k] - OVF_KEEP * (k < 3 ? st.cw : st.cg)))));   // kai bent viena žaliava ≥ OVF_SEND – VISOS žaliavos mažinamos iki OVF_KEEP
-      if (tv && tv.x !== null && send.reduce((a, b) => a + b, 0) >= SUPPLY_MIN) {
+      const give = [0, 1, 2].map(k => Math.max(0, Math.floor(st.have[k] - OVF_KEEP * st.cw)));
+      if (tv && tv.x !== null && send.reduce((a, b) => a + b, 0) >= SUPPLY_MIN && hamWorth(room, give)) {   // v23.45: telpa < ¼ – nesiunčiam trupinių, gaminam čia
         log(`PERPILDYMAS (${Math.round(top * 100)} %): perteklius ${send.join('/')} → HAMMER „${tv.name}“`);
         setStatus(`perpildymas ${Math.round(top * 100)} % – siunčiu į „${tv.name}“`);
         jset('supplyPlan', { did: String(hd), x: tv.x, y: tv.y, send: send.slice(0, 3), crop: send[3], route: true });
@@ -7147,7 +7148,8 @@
       // v22.72: Kareivinės pilnos (≥ 20 val.) – EI viso pertekliaus nesunaudoja (riboja molis), todėl mediena / molis / geležis virš HQF_KEEP – artimiausiems kaimams legionieriams
       if (ROLE === 'HAMMER' && !emergOn() && Math.max(0, ((vget('qEnd', {}) || {})[19] || 0) - Date.now()) / 3600000 >= hCapH() && hqfShareChore(true)) return true;
       const tc = trainCfgFor(DID);
-      if (tc.mode !== 'off') { if (ovfTrain()) return true; if (ROLE === 'HAMMER') return hqfShareChore(true); return false; }   // v22.72: HAMMER pastatų eilės pilnos – perteklius kitiems kaimams
+      if (tc.mode !== 'off') { if (ovfTrain()) return true; if (ROLE === 'HAMMER') return hqfShareChore(true); return false; }
+      if (ROLE === 'RESOURCE' && vget('planDoneTs', 0) && !settlerSaving() && !myOrders().length) { vset('defArmyNext', 0); return defArmyTrain(); }   // v23.45: pastatytas DEF perpildytas, HAMMER netelpa – gynėjai iš visko   // v22.72: HAMMER pastatų eilės pilnos – perteklius kitiems kaimams
     }
     return false;
   }
@@ -7218,28 +7220,39 @@
     const surplus = [0, 1, 2].map(k => Math.max(0, Math.floor(st.have[k] - HQF_KEEP * st.cw)));
     if (surplus[0] + surplus[1] + surplus[2] < SUPPLY_MIN) return false;
     const me = ownVillageList().find(v => v.did === String(DID)) || {}, now = Date.now();
-    { const oh0 = supplyHammer(String(DID)), oh = oh0 && oh0.x !== null && !attackSoon(oh0.did, 60) ? oh0 : null;   // v22.75: artimiausias (pagrindiniam – pirmenybė) kitas ne pilnas HAMMER   // v22.74: pirma – kitam HAMMER, kurio eilės dar ne pilnos
-      const room = oh && destRoom(oh.did, HQF_FILL, 60);
-      if (oh && room) { const send = [0, 1, 2].map(k => Math.min(surplus[k], room[k]));
-        if (send[0] + send[1] + send[2] >= SUPPLY_MIN) {
-          log(`HAMMER „${me.name || DID}“ eilės pilnos → resursai kitam HAMMER „${oh.name}“: ${send.join('/')}`);
-          setStatus(`eilės pilnos – siunčiu į HAMMER „${oh.name}“ ${send.join('/')}`);
-          jset('supplyPlan', { did: oh.did, x: oh.x, y: oh.y, send, crop: 0, route: true });
-          startChore('supply', '/build.php?gid=17&t=5'); return true; } } }
-    const cand = ownVillageList().filter(v => v.did !== String(DID) && v.x !== null && roleOf(v.did) !== 'HAMMER' && !attackSoon(v.did, 60) && !newvActive(v.did))
-      .filter(v => ((GM_getValue('blv@' + v.did, {}) || {})[19] || 0) >= 1 && now - (GM_getValue('planDoneTs@' + v.did, 0) || 0) < 6 * 3600000)   // pastatytas kaimas su Kareivinėmis – jis gamina legionierius
-      .filter(v => ((jget('trainCfg', {})[v.did] || {}).mode) !== 'off')
-      .map(v => ({ ...v, d: me.x !== undefined && me.x !== null ? Math.hypot(v.x - me.x, v.y - me.y) : 99, room: destRoom(v.did, HQF_FILL, 60) }))
-      .filter(v => v.room && v.room[0] + v.room[1] + v.room[2] >= SUPPLY_MIN)
-      .sort((a, b) => ((roleOf(a.did) === 'RESOURCE_START' ? 0 : 1) - (roleOf(b.did) === 'RESOURCE_START' ? 0 : 1)) || a.d - b.d);   // v23.38: pirma OFF, po to DEF
-    if (!cand.length) { setStatus(`HAMMER eilės pilnos (${(hammerQH() || []).join(' / ')} val.) – nėra kaimo, kuris priimtų resursus (sandėliai pilni / duomenys seni)`); return false; }
-    const t = cand[0], send = [0, 1, 2].map(k => Math.min(surplus[k], t.room[k]));
-    log(`HAMMER eilės pilnos (Kareivinės / Arklidė ${(hammerQH() || []).join(' / ')} val. ≥ ${capFor(DID).toFixed(1)}) → resursai artimiausiam kaimui „${t.name}“ (${t.d.toFixed(1)} lauk.): ${send.join('/')} – ten bus gaminami legionieriai`);
-    setStatus(`HAMMER eilės pilnos – siunčiu į „${t.name}“ ${send.join('/')}`);
-    jset('supplyPlan', { did: t.did, x: t.x, y: t.y, send, crop: 0, route: true });
-    startChore('supply', '/build.php?gid=17&t=5');
-    return true;
+    // v23.45 (tavo taisyklė 2026-12-16): gavėjų eilė HAMMER → STATOMI kaimai (iki 70 % sandėlio) → OFF, kurio eilė < pagal gyventojus (1000 gyv. = 1 val.).
+    //  Gavėjas tinka, tik jei priima bent ketvirtį pertekliaus (gyvai x siuntė pilnam „F Yokohama“ 2256 ir tuo baigdavo). Niekur netelpa → x gamina pats virš ribos (hamOver).
+    const surTot = surplus[0] + surplus[1] + surplus[2], worth = Math.max(SUPPLY_MIN, Math.floor(surTot * 0.25));
+    const sendOf = r => [0, 1, 2].map(k => Math.min(surplus[k], r[k])), dOf = v => me.x !== undefined && me.x !== null && v.x !== null ? Math.hypot(v.x - me.x, v.y - me.y) : 99;
+    const built = d => now - (GM_getValue('planDoneTs@' + d, 0) || 0) < 6 * 3600000;
+    const others = ownVillageList().filter(v => v.did !== String(DID) && v.x !== null && !attackSoon(v.did, 60) && !newvActive(v.did));
+    const tiers = [
+      { why: 'kitam HAMMER', fill: HQF_FILL, list: others.filter(v => roleOf(v.did) === 'HAMMER' && !hammerFullOf(v.did)) },
+      { why: 'statomam kaimui (iki 70 %)', fill: 0.70, list: others.filter(v => roleOf(v.did) !== 'HAMMER' && !built(v.did)) },
+      { why: 'OFF kaimui kariams', fill: HQF_FILL, list: others.filter(v => roleOf(v.did) === 'RESOURCE_START' && offQLow(v.did) && ((jget('trainCfg', {})[v.did] || {}).mode) !== 'off') }];
+    for (const t of tiers) {
+      const c = t.list.map(v => ({ ...v, d: dOf(v), room: destRoom(v.did, t.fill, 60) })).filter(v => v.room).map(v => ({ ...v, send: sendOf(v.room) }))
+        .filter(v => v.send[0] + v.send[1] + v.send[2] >= worth).sort((a, b) => a.d - b.d)[0];
+      if (!c) continue;
+      vset('hamOver', 0);
+      log(`HAMMER eilės pilnos (${(hammerQH() || []).join(' / ')} val. ≥ ${capFor(DID).toFixed(1)}) → perteklius ${t.why} „${c.name}“ (${c.d.toFixed(1)} lauk.): ${c.send.join('/')}`);
+      setStatus(`HAMMER eilės pilnos – siunčiu ${t.why} „${c.name}“ ${c.send.join('/')}`);
+      jset('supplyPlan', { did: c.did, x: c.x, y: c.y, send: c.send, crop: 0, route: true });
+      startChore('supply', '/build.php?gid=17&t=5');
+      return true;
+    }
+    vset('hamOver', now + 40 * 60000);                                       // niekur netelpa – gaminam čia (trainChore), nors eilė virš ribos
+    log(`HAMMER: perteklius ${surplus.join('/')} niekur netelpa (HAMMER / statomi / OFF) – gaminu karius čia, nors eilė virš ribos`);
+    setStatus('HAMMER: perteklius niekur netelpa – gaminu karius čia');
+    return false;
   }
+  const hamOverNow = () => ROLE === 'HAMMER' && Date.now() < (vget('hamOver', 0) || 0);
+  function offQLow(did) {                                                   // v23.45: OFF kaimo Kareivinių ar Arklidės eilė < pagal gyventojus (kaip HAMMER)
+    const lv = GM_getValue('blv@' + did, {}) || {}, q = GM_getValue('qEnd@' + did, {}) || {}, now = Date.now(), cap = Math.max(1, (popOf(String(did)) || HAM_POP_PER_H) / HAM_POP_PER_H) * 3600000;
+    return [19, 20].some(g => (lv[g] || 0) >= 1 && ((q[g] || 0) - now) < cap);
+  }
+  // v23.45: ar HAMMER VERTA siųsti – telpa bent ketvirtis to, ką šis kaimas atiduotų (gyvai: K 137 % siuntė į beveik pilną „F Yokohama“ ir karių negamino)
+  const hamWorth = (room, give) => !!room && [0, 1, 2].reduce((a, k) => a + Math.min(room[k], give[k] || 0), 0) >= Math.max(SUPPLY_MIN, Math.floor(0.25 * [0, 1, 2].reduce((a, k) => a + (give[k] || 0), 0)));
   // v23.24: PASTATYTO DEF KAIMO RESURSAI (taisyklė iš tavo žodžių):
   //  • HAMMER Kareivinių ir Arklidės eilės < 20 val. – resursai pirmiausia į HAMMER (kiek jo sandėlis priima, iki 95 %); DEF kaimas tada karių negamina;
   //  • HAMMER eilės ≥ 20 val. (hammerQFull) – DEF kaimas viską naudoja legionieriams, į HAMMER siunčia tik LIKUTĮ (ir tik tiek, kad HAMMER neperpildytų);
@@ -7247,7 +7260,9 @@
   function hammerTakes() {
     if (hammerQFull() || mktNoSend()) return false;
     const hd = (supplyHammer() || {}).did; if (!hd || hd === String(DID) || attackSoon(String(hd), 60)) return false;
-    const room = destRoom(hd, 0.95, 90); return !!room && room[0] + room[1] + room[2] >= SUPPLY_MIN;
+    const room = destRoom(hd, 0.95, 90), st = stockInfo();
+    if (!st.cw) return !!room && room[0] + room[1] + room[2] >= SUPPLY_MIN;
+    return hamWorth(room, [0, 1, 2].map(k => Math.max(0, st.have[k] - Math.ceil(DRAIN_KEEP * st.cw))));   // v23.45: telpa < ¼ – DEF gamina pats
   }
   function drainWanted(ignorePlan) {
     if (ROLE === 'HAMMER' || !GM_getValue('buildOn', true)) return false;
@@ -7288,7 +7303,7 @@
     if (!room) { setStatus(`kaimas pastatytas → „${tv.name}“: jo sandėlio duomenys seni – laukiu`); return false; }
     const keep = drainKeep(st);
     const send = [0, 1, 2, 3].map(k => Math.max(0, Math.min(room[k], Math.floor(st.have[k] - keep[k]))));
-    if (send.reduce((a, b) => a + b, 0) < SUPPLY_MIN) { setStatus(`kaimas pastatytas → „${tv.name}“: siųsti dar nėra ko (palieku ${keep.join('/')}, „${tv.name}“ priims ${room.join('/')})`); return false; }
+    if (send.reduce((a, b) => a + b, 0) < SUPPLY_MIN || !hamWorth(room, [0, 1, 2].map(k => Math.max(0, st.have[k] - keep[k])))) { setStatus(`kaimas pastatytas → „${tv.name}“: siųsti dar nėra ko / priimtų < ¼ (palieku ${keep.join('/')}, „${tv.name}“ priims ${room.join('/')})`); return false; }
     log(`KAIMAS PASTATYTAS → „${tv.name}“: ${send.join('/')} (palieku ${keep.join('/')})`);
     setStatus(`kaimas pastatytas – siunčiu į „${tv.name}“ ${send.join('/')}`);
     jset('supplyPlan', { did: String(hd), x: tv.x, y: tv.y, send: send.slice(0, 3), crop: send[3], route: true });
@@ -9213,6 +9228,11 @@
   function trainChore() {
     if (starveRisk()) { setStatus(`DĖMESIO: grūdų balansas neigiamas, klėtis ištuštės per < ${STARVE_H} val. – kariai negaminami`); return false; }
     if (ROLE === 'HAMMER' && hammerFullOf(String(DID)) && !preNightNow() && hammerOvfCats()) return true;   // v23.28: eilės pilnos ir sandėlis perpildytas – perteklius katapultoms
+    if (hamOverNow() && GM_getValue('trainOn', true) && hammerFullOf(String(DID))) {   // v23.45: perteklius niekur netelpa – gaminam VIRŠ ribos iš visų resursų (0 %), Kareivinės pirma
+      const lv0 = vget('blv', {}) || {}, last = vget('hamOverU', '');
+      const g = (lv0[19] || 0) >= 1 && (last !== 't1' || !((lv0[20] || 0) >= 1 && resDone().imperatoris)) ? 19 : (lv0[20] || 0) >= 1 && resDone().imperatoris ? 20 : 0;
+      if (g) { vset('hamOverU', g === 19 ? 't1' : 't5'); jset('trainPlan', { unit: g === 19 ? 't1' : 't5', label: (g === 19 ? 'legionierių' : 'Imperatoriaus raitelių') + ' (HAMMER – perteklius niekur netelpa)', share: 1, max: 1e6, hmBig: true }); startChore('train', '/build.php?gid=' + g); return true; }
+    }
     if (ROLE === 'HAMMER' && hammerFullOf(String(DID)) && !preNightNow()) { setStatus(`HAMMER: Kareivinių / Arklidės eilės ${(hammerQH() || []).join(' / ')} val. (≥ ${capFor(DID).toFixed(1)}, 1000 gyv. = 1 val.) – nauji kariai neužsakomi, perteklius virš ${Math.round(HQF_KEEP * 100)} % – kitiems kaimams`); return false; }   // v22.56
     const tc = trainCfgFor(DID);
     const naManual = (jget('trainCfg', {})[DID] || {}).mode;                // v22.11: ranka nustatytas režimas šiam kaimui
