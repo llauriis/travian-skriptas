@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.59
+// @version      23.60
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -367,7 +367,7 @@
   const DODGE_OASIS_FRESH_MIN = 90;   // išvedimui nuo puolimo tinka tik tokia šviežia (iš žemėlapio) tuščios oazės žinia
   const FL_MAX_SLOTS = 60;           // kiek daugiausia oazių laikyti sąraše
   const FL_SIZE_MAX = 60;           // pilnu maišu grįžus – grupė į tą oazę auga ×1,5 (iki tiek); menkas grobis – mažėja
-  const FL_EVERY = [5, 9];           // kas kiek min. tikrinti: grįžę kariai (≥2) iškart vėl išsiunčiami, nelaukiant visų           // tik artimos – kitaip kiti aplenkia
+  const FL_EVERY = [20, 40];         // v23.60: oazių sąrašas – kas 20–40 min. (vartotojo sprendimas; buvo 5–9)           // tik artimos – kitaip kiti aplenkia
   const EO_EVERY = [6, 12];         // kas kiek min. tikrinti, ar kariai namie
   const EO_COOLDOWN = [80, 140];    // tos pačios oazės nepulti dažniau (min.)
   const EO_COOLDOWN_FULL = [50, 80];   // praeitą kartą pilnas maišas – grįžtam greičiau
