@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.54
+// @version      23.55
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1145,6 +1145,7 @@
             else if (wl && !enabled()) { await wl.release(); wl = null; } } catch (e) { wl = null; } busy = false; };
     try { document.addEventListener('visibilitychange', tick); setInterval(tick, 30000); setTimeout(tick, 1500); } catch (e) {}
     return tick; })();
+  try { setInterval(() => { try { duoTick(); } catch (e) {} }, 60000); setTimeout(() => { try { duoTick(); } catch (e) {} }, 4000); } catch (e) {}   // v23.55 dualas
   const wvAwake = (() => { let rel = null; const nm = 'tv-wave-' + Math.random().toString(36).slice(2);
     return on => { try { if (on && !rel && navigator.locks) { navigator.locks.request(nm, () => new Promise(r => { rel = r; })); } else if (!on && rel) { rel(); rel = null; } } catch (e) {} }; })();
   function waveWindow(p) {
@@ -2676,6 +2677,14 @@
     bCB.title = 'Įjungus – kai grūdų < 15 % klėties, skriptas perka grūdus turguje už medieną / molį / geležį. Išjungus – grūdų niekada neperka.';
     bCB.onclick = () => { GM_setValue('cropBuyOn', !cropBuyOn()); log('Grūdų pirkimas turguje:', cropBuyOn() ? 'ĮJUNGTA' : 'IŠJUNGTA'); paintCB(); };
     paintCB();
+    const bDU = document.createElement('button'), bDC = document.createElement('button');    // v23.55: dualas
+    const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠJUNGTA' : `Dualas: ${p} DALIS – šią savaitę ${duoIsDay() ? 'DIENA' : 'NAKTIS'}`; bDU.style.background = p ? '#46a' : '#777'; };
+    bDU.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px';
+    bDU.title = 'Du Edge profiliai, viena paskyra: viename „1 dalis“, kitame „2 dalis“. Viena dirba dieną, kita – per dieninės nakties pauzę; kas savaitę susikeičia.';
+    bDU.onclick = () => { GM_setValue('duoPart', (duoPart() + 1) % 3); GM_setValue('duoRole', ''); log('Dualas:', duoPart() ? duoPart() + ' dalis' : 'IŠJUNGTA'); paintDU(); try { duoTick(); } catch (e) {} };
+    paintDU();
+    bDC.textContent = 'Perkelti nustatymus iš kitos dalies'; bDC.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px;background:#46a';
+    bDC.onclick = async () => { if (!duoPart()) return abAlert('Pirma įjunk „Dualas“ (1 arba 2 dalis).'); const ok = await duoPullCfg('mygtukas'); abAlert(ok ? 'Nustatymai perimti iš kitos dalies.' : 'Kitos dalies nustatymų dar nėra arba jie tokie patys (kita dalis juos išsiunčia per ~10 min. po įjungimo / pakeitimo).'); };
     const bNW = document.createElement('button');                        // v23.51: dirbti naktį (kieta naktis 02:30–06:30 lieka)
     const paintNW = () => { const on = GM_getValue('nightWork', false) === true; bNW.textContent = on ? 'Dirbti naktį (poilsis tik 02:30–06:30): ĮJUNGTA' : 'Dirbti naktį: IŠJUNGTA – nakties pauzė ~00:30–07:30'; bNW.style.background = on ? '#46a' : '#777'; };
     bNW.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px';
@@ -2684,7 +2693,7 @@
     paintNW();
     const T = (btn, label, icon) => ({ k: 'tile', btn, label, icon }), S = (btn, label, opts) => ({ k: 'seg', btn, label, opts }), L = (btn, label) => ({ k: 'link', btn, label });
     const tabs = [
-      ['Statybos', [T(bB, 'Statybos', 'build'), T(bNW, 'Dirbti naktį', 'moon'), L(bOr), L(bVs)]],
+      ['Statybos', [T(bB, 'Statybos', 'build'), T(bNW, 'Dirbti naktį', 'moon'), S(bDU, 'Dualas', [['Išj', /IŠJUNGTA/], ['1 dalis', /1 DALIS/], ['2 dalis', /2 DALIS/]]), L(bDC, 'Dualas: perkelti nustatymus'), L(bOr), L(bVs)]],
       ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'),
         S(bSA, 'Kalvė', [['Išj', /auto IŠJUNGTA/i], ['Auto', /: AUTO/]]), L(b6, 'Kariai – nustatymai'), L(bWv), L(bOp)]],
       ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bGC, 'Aukso klubas', 'coin'),
@@ -2834,7 +2843,91 @@
     if (h < w.to) return 0;
     return 24 - h + 1.0;
   }
+  // ===== v23.55: DUALAS – du Edge profiliai, viena paskyra (savininkas + dualas). „1 dalis“ / „2 dalis“: viena dirba dieną (įprastas grafikas), kita – tik
+  //  per dieninės NAKTIES pauzę (+20–80 min. po užmigimo, iki 20–80 min. prieš pabudimą; kieta naktis jai netaikoma). Kas savaitę (pirmadienį 12:00) susikeičia.
+  //  Ryšys – per Firebase (/duo/<paskyra>): abu profiliai paskyrą atpažįsta patys (pasaulis + mažiausias kaimo ID) – nieko jungti nereikia.
+  //  Nustatymai (rolės, jungikliai, užsakymai, kariai, reidai) – iš kitos dalies: mygtuku ir automatiškai pamainos pradžioje. Bangos / operacijos – NEkopijuojamos.
+  const DUO_GAP_MIN = [20, 80], DUO_PUB_MIN = 5, DUO_STALE_MIN = 15;
+  const DUO_GM = ['buildOn', 'cagesOn', 'cropBuyOn', 'defRaid', 'emptyRaid', 'goldClub', 'helmSwap', 'heroAutoRes', 'nightArmy', 'nightWork', 'offRecv', 'preNightOn', 'richAny',
+    'smithAuto', 'trainOn', 'videoBoost', 'vlFull', 'raidOas', 'raidVil', 'heroResVil', 'heroPtsMode', 'oasisMode', 'mktMode', 'oasisLegMin'];
+  const DUO_JS = ['roleMap', 'trainCfg', 'orders', 'noAttackTags', 'noAttackPlayers', 'friendTags', 'friendAids', 'mktCfg', 'heroCfg', 'expCfg', 'wvTpl', 'opTpl'];
+  function duoPart() { return +GM_getValue('duoPart', 0) || 0; }
+  function duoWeek() { const t = Date.now() - 12 * 3600000, off = new Date(t).getTimezoneOffset(); const d = Math.floor((t - off * 60000) / 86400000); return Math.floor((d + 3) / 7); }   // savaitė nuo pirmadienio 12:00
+  function duoDayPart() { return duoWeek() % 2 === 0 ? 1 : 2; }
+  function duoIsDay() { return duoPart() === duoDayPart(); }
+  function duoId() {
+    const vs = allVillages().map(Number).filter(n => n > 0); if (!vs.length) return '';
+    const str = location.hostname + '|' + Math.min(...vs) + '|duo-llauriis'; let h = 5381; for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
+    return 'd' + h.toString(36) + Math.min(...vs).toString(36);
+  }
+  function duoReq(method, sub, body) {
+    return new Promise((res, rej) => { const id = duoId(); if (!id) return rej(new Error('nėra paskyros ID'));
+      const db = (rmCfg().db || RM_DB_DEF).replace(/\/+$/, '');
+      try { GM_xmlhttpRequest({ method, url: `${db}/duo/${id}/${sub}.json`, data: body === undefined ? undefined : JSON.stringify(fbKeys(body)), headers: { 'Content-Type': 'application/json' }, timeout: 15000,
+        onload: r => (r.status >= 200 && r.status < 300 ? res(r.responseText ? JSON.parse(r.responseText) : null) : rej(new Error('HTTP ' + r.status))), onerror: () => rej(new Error('ryšio klaida')), ontimeout: () => rej(new Error('timeout')) }); }
+      catch (e) { rej(e); } });
+  }
+  // dieninė dalis: miega (nakties pauzė) ar dirba – pranešama kas DUO_PUB_MIN min. ir iškart pasikeitus
+  let duoLastPub = 0, duoLastSleep = null;
+  async function duoPublish() {
+    if (!duoPart() || !duoIsDay()) return;
+    let sleep = false; try { sleep = enabled() && inPause(); } catch (e) {}
+    const now = Date.now(); if (sleep === duoLastSleep && now - duoLastPub < DUO_PUB_MIN * 60000) return;
+    let st = jget('duoMe', {}) || {};
+    if (sleep && !st.sleep) { const w = pauseWindow(), h = nowHour(); let dh = w.to - h; if (dh < 0) dh += 24; st = { sleep: true, at: now, wake: now + dh * 3600000 }; }
+    if (!sleep) st = { sleep: false, at: 0, wake: 0 };
+    st.ts = now; st.part = duoPart(); jset('duoMe', st);
+    try { await duoReq('PUT', 'state', st); duoLastPub = now; duoLastSleep = sleep; } catch (e) {}
+  }
+  // nustatymus skelbia TIK profilis su savo istorija (žurnalas senesnis nei para) arba jau kartą perėmęs – švarus naujas profilis numatytųjų neužrašo ant tikrųjų
+  const duoHash = o => { const str = JSON.stringify(o); let h = 5381; for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0; return h.toString(36); };
+  function duoCanPub() {                                         // profilis „senas“ (turi savo istoriją > para) arba jau kartą perėmė nustatymus
+    if (GM_getValue('duoCfgGot', 0)) return true;
+    let old = Date.now(); try { for (const f of Object.values(jget('farms', {}) || {})) { const t = f && f.hist && f.hist[0] && f.hist[0][0]; if (t > 0 && t < old) old = t; } } catch (e) {}
+    try { for (const e of (jget('trainLog', []) || [])) if (e && e.t > 0 && e.t < old) old = e.t; } catch (e) {}
+    return Date.now() - old > 24 * 3600000;
+  }
+  async function duoCfgPublish() {
+    if (!duoPart() || !duoCanPub() || Date.now() - (GM_getValue('duoCfgTry', 0) || 0) < 10 * 60000) return;
+    GM_setValue('duoCfgTry', Date.now());
+    const sn = duoCfgSnap(), h = duoHash([sn.gm, sn.js]); if (h === GM_getValue('duoCfgHash', '')) return;     // nepasikeitė – nesiunčiam
+    sn.h = h; try { await duoReq('PUT', 'cfg', sn); GM_setValue('duoCfgHash', h); GM_setValue('duoCfgPub', sn.ts); } catch (e) {}
+  }
+  function duoCfgSnap() { const gm = [], js = []; for (const k of DUO_GM) { const v = GM_getValue(k, undefined); if (v !== undefined) gm.push([k, v]); } for (const k of DUO_JS) { const v = GM_getValue(k, undefined); if (v !== undefined && v !== '') js.push([k, String(v)]); } return { ts: Date.now(), part: duoPart(), gm, js }; }
+  async function duoPullCfg(why) {
+    let c = null; try { c = await duoReq('GET', 'cfg'); } catch (e) { log('Dualas: nustatymų gauti nepavyko –', e.message); return false; }
+    if (!c || !c.ts || c.part === duoPart()) { log('Dualas: kitos dalies nustatymų dar nėra'); return false; }
+    if (why !== 'mygtukas' && c.ts <= (GM_getValue('duoCfgPub', 0) || 0)) return false;   // automatiškai – tik jei kita pusė keitė vėliau nei mes
+    if (c.h && c.h === GM_getValue('duoCfgHash', '')) return false;                       // jau tokie patys
+    let n = 0; for (const [k, v] of (c.gm || [])) if (DUO_GM.includes(k)) { GM_setValue(k, v); n++; } for (const [k, v] of (c.js || [])) if (DUO_JS.includes(k)) { GM_setValue(k, v); n++; }
+    GM_setValue('duoCfgGot', c.ts); if (c.h) GM_setValue('duoCfgHash', c.h); log(`Dualas: perimti kitos dalies nustatymai (${n}) – ${why}`); actLog(`dualas: nustatymai iš ${c.part} dalies (${why})`, 'b'); return true;
+  }
+  // nakties dalis: ar dabar jos langas (dieninė tikrai miega, praėjo 20–80 min., iki pabudimo dar 20–80 min.)
+  async function duoPoll() { if (!duoPart() || duoIsDay()) return; try { const st = await duoReq('GET', 'state'); if (st) jset('duoRemote', { ...st, got: Date.now() }); } catch (e) {} }
+  function duoNightOpen() {
+    const st = jget('duoRemote', null), now = Date.now();
+    if (!st || !st.sleep || now - (st.ts || 0) > DUO_STALE_MIN * 60000 || st.part === duoPart()) return false;
+    let g = jget('duoGap', null); if (!g || g.at !== st.at) { g = { at: st.at, a: rand(...DUO_GAP_MIN), b: rand(...DUO_GAP_MIN) }; jset('duoGap', g); }
+    return now >= st.at + g.a * 60000 && now <= st.wake - g.b * 60000;
+  }
+  function duoGate() {                                                    // null – įprasta logika (dieninė / išj.); true – pauzė; false – dirbti
+    if (!duoPart() || duoIsDay()) return null;
+    return !duoNightOpen();
+  }
+  function duoTick() {                                                    // kas 60 s: publikavimas / būsenos skaitymas / pamainos pradžia
+    if (!duoPart()) return;
+    const role = duoIsDay() ? 'day' : (duoNightOpen() ? 'night-on' : 'night-off'), prev = GM_getValue('duoRole', '');
+    if (role !== prev) {
+      GM_setValue('duoRole', role);
+      if (role === 'day' || role === 'night-on') duoPullCfg(role === 'day' ? 'dienos pamainos pradžia' : 'nakties pamainos pradžia').then(() => {
+        log(`Dualas: ${duoPart()} dalis – ${role === 'day' ? 'DIENOS' : 'NAKTIES'} pamaina`); if (role === 'night-on') { GM_setValue('sessEnd', 0); GM_setValue('breakEnd', 0); } });
+      else if (prev === 'night-on') log('Dualas: nakties pamaina baigta – dieninė dalis netrukus pabus');
+    }
+    if (duoIsDay()) duoPublish(); else duoPoll();
+    duoCfgPublish();
+  }
   function inPause() {
+    { const dg = duoGate(); if (dg !== null) return dg; }           // v23.55: dualo nakties dalis – tik savo lange
     if (!NIGHT_PAUSE) return false;
     if (Date.now() < (GM_getValue('defUntil', 0) || 0) || nightDefWindow().inside) return false;     // pastebėtas puolimas: trumpam „atsibundam“ perskaityti laiką, o prieš pat atvykimą – ginti
     const hNow = nowHour(), hard = hNow >= HARD_NIGHT[0] && hNow < HARD_NIGHT[1];
@@ -8327,7 +8420,7 @@
   function pauseNap() {
     const wake = pauseWakeSec(), g = rand(...PAUSE_GLANCE) * 60, dw = nightDefWindow();
     if (dw.next < wake) return { sec: dw.next + rand(5, 60), url: '/dorf1.php' };              // miegam tik iki sargybos lango pradžios (puolimas po 25 min.)
-    if (!NIGHT_GLANCE || g >= wake - 120) return { sec: wake, url: '/dorf1.php' };
+    if (!NIGHT_GLANCE || duoPart() || g >= wake - 120) return { sec: wake, url: '/dorf1.php' };   // v23.55: dualas – naktį dirba kita dalis, žvilgčioti nereikia
     const vs = allVillages(), i = vs.indexOf(String(DID));
     return { sec: g, url: vs.length > 1 ? '/dorf1.php?newdid=' + vs[(i + 1) % vs.length] : '/dorf1.php' };
   }
@@ -11016,6 +11109,7 @@
     if (dumpCheck()) return;
     if (await dodgeCheck()) return;
     if (preNightStep()) return;                                           // v22.78: prieš nakties pauzę – kariai iš visų resursų visuose kaimuose
+    if (duoPart() && !duoIsDay() && inPause()) { setStatus(`dualas (${duoPart()} dalis): šią savaitę NAKTIES pamaina – laukiu, kol dieninė užmigs`); const chk = () => { if (duoNightOpen() && enabled()) navTo('/dorf1.php'); else setTimeout(chk, rand(120, 240) * 1000); }; return setTimeout(chk, rand(60, 120) * 1000); }   // v23.55: neveikianti pusė – jokių puslapių
     if (inPause()) { const nap = pauseNap(); setStatus(NIGHT_GLANCE ? `nakties pauzė (kas ~${PAUSE_GLANCE[0]}–${PAUSE_GLANCE[1]} min. žvilgteliu į kaimus)` : 'nakties pauzė – miegu'); return later(nap.sec, () => { GM_setValue('navTs', Date.now()); navTo(nap.url); }); }
     if (breakCheck()) return;
     // v23.05: fono skaitymai LAUKIAMI (await) – su žmogišku tempu (2,5–6 s tarp puslapių) jie trunka 20–60 s; anksčiau paleisti „šalia“ nutrūkdavo, kai skriptas pereidavo į kitą puslapį
