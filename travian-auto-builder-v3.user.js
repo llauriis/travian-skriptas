@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.62
+// @version      23.63
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -353,8 +353,12 @@
   const FL_LEG = { t1: 15 };          // į kiekvieną oazę – bent 15 legionierių (kaip tiesioginiame režime)
   const FL_EI = { t5: 4 };           // kai namie yra Imperatoriaus raitelių – po 2 EI (neša 200)
   const FL_MAX_MIN = 60;             // legionieriai į oazes – ne toliau nei 1 val. kelio į vieną pusę (x5: 12 lauk.); toliau per kelionę atsiranda gyvūnų (v21.06 buvo 120 min. – tai didino nuostolius)             // legionieriai: oazės iki ~36 langelių (x5: 12 lauk./val. → 180 min., kaip tiesioginiame režime EO_MAX_DIST)
-  const FL_PROT_MIN = 120;          // v23.56: naujoko apsaugos metu (pulti galima tik oazes, gyvūnai neatsiranda) legionieriai – iki 2 val. kelio
-  const legMaxMin = () => (typeof oaSmall === 'function' && oaSmall() ? Math.max(FL_MAX_MIN, FL_PROT_MIN) : FL_MAX_MIN);
+  const FL_PROT_MIN = 15 * 60;      // v23.63: mažų būrių režime legionieriai eina kiek reikia (iki 15 val. / OA_FAR_MAX lauk.), kad visi kariai būtų darbe
+  const OA_FAR_MAX = 100;           // lauk. – toliausia oazė (žemėlapis skenuojamas palaipsniui, tik kai arti nebėra kur siųsti)
+           // v23.56: naujoko apsaugos metu (pulti galima tik oazes, gyvūnai neatsiranda) legionieriai – iki 2 val. kelio
+  const eiHere = () => { try { return !!resDone().imperatoris && ((vget('blv', {}) || {})[20] || 0) >= 1; } catch (e) { return false; } };   // v23.63: šiame kaime jau yra EI
+  // legionieriai: kol EI nėra – kiek reikia (iki OA_FAR_MAX); atsiradus EI – legionieriai arti (iki 2 val.), toliau eina EI (jų žiedas prasideda ten, kur baigiasi legionieriai)
+  const legMaxMin = () => (typeof oaSmall === 'function' && oaSmall() ? (eiHere() ? Math.max(FL_MAX_MIN, 120) : Math.min(Math.max(FL_MAX_MIN, FL_PROT_MIN), OA_FAR_MAX / FL_SPEED_LEG * 60)) : FL_MAX_MIN);
   const FL_MAX_MIN_EI = 40;          // Imperatoriaus raiteliai: ≤40 min.
   // karių greičio daugiklis pagal serverį: x3 – išmatuota (legionierius 5 lauk. = 25 min → ×2); x5 – išmatuota (34,83 lauk. = 2:49:44 → ~12,3 lauk./val. → ×2); kitiems – spėjimas, patikrinti pirmu reidu
   const TROOP_SPEED = ({ 1: 1, 2: 2, 3: 2, 5: 2, 10: 4 })[+((location.hostname.match(/\.x(\d+)\./) || [])[1] || 1)] || 1;
@@ -365,7 +369,8 @@
   const EI_RAID_MAX_DIST = Math.max(RAID_MAX_DIST, Math.min(EI_REACH_CAP, Math.round(INF_MAX_DIST * FL_SPEED_EI / FL_SPEED_LEG)));
   const FL_PARTIAL_COOLDOWN_H = 3;   // paskutinis reidas ne pilnu maišu → tos oazės nepulti tiek valandų
   const DODGE_OASIS_FRESH_MIN = 90;   // išvedimui nuo puolimo tinka tik tokia šviežia (iš žemėlapio) tuščios oazės žinia
-  const FL_MAX_SLOTS = 60;           // kiek daugiausia oazių laikyti sąraše
+  const FL_MAX_SLOTS = 100;          // v23.63: žaidimo riba – 100 taikinių sąraše (buvo 60)
+            // kiek daugiausia oazių laikyti sąraše
   const FL_SIZE_MAX = 60;           // pilnu maišu grįžus – grupė į tą oazę auga ×1,5 (iki tiek); menkas grobis – mažėja
   const FL_EVERY = [20, 40];         // v23.60: oazių sąrašas – kas 20–40 min. (vartotojo sprendimas; buvo 5–9)           // tik artimos – kitaip kiti aplenkia
   const EO_EVERY = [6, 12];         // kas kiek min. tikrinti, ar kariai namie
@@ -5649,7 +5654,8 @@
   const OASIS_LEG_MIN_HOSTS = { 'ts50.x5.international.travian.com': 50 };
   const legFloor = () => { const v = GM_getValue('oasisLegMin', null); if (v != null && v !== '') return Math.max(0, +v || 0); return OASIS_LEG_MIN_HOSTS[location.hostname] || 0; };
   const legSmall = () => Math.max(LEG_MIN_SMALL, legFloor());
-  const LEG_MIN_SMALL = 2, EI_MIN_SMALL = 2;   // v23.54: nuo 2 legionierių (buvo 4)     // mažiausias būrys, kai oazė ištuštėjusi (4 legionieriai neša 200, 2 EI – 200)
+  const LEG_MIN_SMALL = 1, EI_MIN_SMALL = 2;   // v23.63: po 1 legionierių į tuščią oazę (vartotojo sprendimas; buvo 2)
+    // v23.54: nuo 2 legionierių (buvo 4)     // mažiausias būrys, kai oazė ištuštėjusi (4 legionieriai neša 200, 2 EI – 200)
   const GROUP_MARGIN = 1.5, GROUP_STALE_H = 8;
   // ex – TIKĖTINAS grobis iš išmokto atsistatymo greičio (null, jei dar nežinom): tada būrys pagal jį, ne pagal paskutinį grobį
   function groupNeed(lk, useEI, ex) {
@@ -5678,7 +5684,7 @@
     // laisvi EI eina vis toliau: iki EI_FAR_MAX_MIN kelio (artimesnės vis tiek pirmiau – rikiuojama pagal atstumą ir grobį)
     // SPINDULIO PLĖTIMAS: skenuojam/siunčiam tik iki rNow; kai kariai laisvi, o arti nebėra ką plėšti/valyti – spindulys +EO_R_STEP (iki EO_MAX_DIST).
     // Po 4 val. nuo paskutinio plėtimo vėl pradedam nuo artimiausių (artimos oazės jau atsigavusios po 3 val. pertraukos)
-    const rMax = (useEI || tr.legArmy) ? EO_MAX_DIST : Math.min(EO_MAX_DIST, legMaxMin() / 60 * FL_SPEED_LEG);   // legionieriai – ne toliau nei FL_MAX_MIN kelio
+    const rMax = (useEI || tr.legArmy) ? EO_MAX_DIST : Math.min(oaSmall() ? OA_FAR_MAX : EO_MAX_DIST, legMaxMin() / 60 * FL_SPEED_LEG);   // v23.63: mažų būrių režime – iki OA_FAR_MAX   // legionieriai – ne toliau nei FL_MAX_MIN kelio
     let rNow = Math.min(rMax, vget('eoR', EO_R0) || EO_R0);
     if (rNow > EO_R0 && Date.now() - (vget('eoRts', 0) || 0) > 4 * 3600000) { rNow = EO_R0; vset('eoR', rNow); }
     const widen = () => {
@@ -5921,7 +5927,7 @@
   // Kokias oazes patikrinti žemėlapyje prieš ūkių sąrašo paleidimą (sąrašo oazės žinomos iš ankstesnio apsilankymo Susibūrimo vietoje)
   function flMapPlan(mode, avail) {
     const v = vget('xy', null); if (!v) return null;
-    const per = mode === 'ei' ? FL_EI : FL_LEG, base = Object.values(per)[0] || 1;
+    const per = mode === 'ei' ? FL_EI : FL_LEG, base = mode !== 'ei' && oaSmall() ? legSmall() : (Object.values(per)[0] || 1);
     const speed = mode === 'ei' ? FL_SPEED_EI : FL_SPEED_LEG;
     const maxDist = mode === 'ei' ? FL_MAX_MIN_EI / 60 * FL_SPEED_EI : legMaxMin() / 60 * FL_SPEED_LEG;
     const known = vget('flKnown', []) || [], now = Date.now(), sent = jget('flSent', {}), bad = jget('flBad', {});
@@ -5929,10 +5935,10 @@
     const coords = known.map(o => ({ k: o.x + '|' + o.y, x: o.x, y: o.y, d: Math.hypot(o.x - v.x, o.y - v.y) }))
       .filter(o => o.d <= maxDist && !(sent[o.k] && now < sent[o.k].t + rt(o.d)) && !((bad[o.k] || 0) > now))
       .sort((a, b) => (((sent[a.k] || {}).t || 0) - ((sent[b.k] || {}).t || 0)) || (a.d - b.d))
-      .slice(0, Math.min(20, Math.floor(avail / base) + 4)).map(o => [o.x, o.y]);
+      .slice(0, Math.min(oaSmall() ? 60 : 20, Math.floor(avail / base) + 4)).map(o => [o.x, o.y]);   // v23.63: po 1 – tikrinam iki 60 oazių
     let scan = null;
     if (known.length < FL_MAX_SLOTS && now >= (GM_getValue('flScanNext', 0) || 0)) {
-      scan = { x: v.x, y: v.y, maxDist };
+      scan = { x: v.x, y: v.y, maxDist: mode !== 'ei' && oaSmall() ? Math.min(maxDist, GM_getValue('flScanR', 24) || 24) : maxDist };   // v23.63: paieškos spindulys auga palaipsniui
     }
     return { coords, scan };
   }
@@ -6755,7 +6761,7 @@
         }
         if (need > budget) continue;                                   // šiai oazei reikia didesnio būrio nei liko namie – žiūrim kitas
         if (loot[sl.k] && loot[sl.k].lost && now - (loot[sl.k].ts || 0) < LEG_LOSS_SKIP_H * 3600000) continue;   // oazė su nuostoliais – praleidžiam
-        let n = need; if (budget - n > 0 && budget - n < EO_MIN_TROOPS) n = budget;   // nepalikti vieno
+        let n = need; if (!oaSmall() && budget - n > 0 && budget - n < EO_MIN_TROOPS) n = budget;   // nepalikti vieno (mažų būrių režime – nejungiam)
         await sleep(rand(400, 1100));
         const info = tileCached(sl.x, sl.y, FL_TILE_FRESH_MIN);        // patikra prieš siunčiant: laisva ir be gyvūnų (iš ką tik žemėlapyje perskaityto)
         if (!info) continue;                                           // žemėlapyje dar neperskaityta – šį kartą nesiunčiam
@@ -10874,7 +10880,8 @@
       a.list = a.list || [];
       for (const t of (pp.tiles || [])) if (/\{k\.fo\}/.test(t.title || '') && !/\{k\.animals\}/.test(String(t.text || ''))) a.list.push({ x: t.position.x, y: t.position.y });
     });
-    if (sw.done) { jset('flNewTiles', { ts: Date.now(), did: String(DID), list: sw.acc.list || [] }); GM_setValue('flScanNext', Date.now() + rand(45, 75) * 60000); }
+    if (sw.done) { jset('flNewTiles', { ts: Date.now(), did: String(DID), list: sw.acc.list || [] }); GM_setValue('flScanNext', Date.now() + rand(45, 75) * 60000);
+      if (oaSmall() && (sw.acc.list || []).length < FL_MAX_SLOTS) { const r0 = GM_getValue('flScanR', 24) || 24, r1 = Math.min(OA_FAR_MAX, r0 + 12); if (r1 > r0) { GM_setValue('flScanR', r1); GM_setValue('flScanNext', Date.now() + rand(3, 8) * 60000); log(`Oazių paieška: iki ${r0} lauk. rasta ${(sw.acc.list || []).length} tuščių oazių (< ${FL_MAX_SLOTS}) – plečiu iki ${r1} lauk.`); } } }
     else GM_setValue('flScanNext', Date.now() + rand(...SWEEP_GAP) * 60000);
   }
   // Savų kaimų gyventojai (juos rodo žemėlapio langelis) – atnaujinami žemėlapyje ne dažniau kaip kas valandą
