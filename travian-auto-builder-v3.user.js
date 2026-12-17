@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.66
+// @version      23.67
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -5801,7 +5801,7 @@
     const keyOk = c => { const k = c.x + '|' + c.y; if (seen.has(k)) return false; seen.add(k); if (!oaSmall() && (freshPicked(k) || notDueYet(k))) return false; return !((done[k] || 0) > now) || fullAgain(k); };   // v23.57: apsaugoje – tik „kol keliauja“ (done)
     const toC = t => ({ x: t.position.x, y: t.position.y, dist: Math.hypot(t.position.x - v.x, t.position.y - v.y) });
     // eilė: artimesnės pirmiau; pilnas praeitas maišas – lyg 30 % arčiau, menkas (<30 %) – lyg dvigubai toliau
-    const rank = c => { const l = loot[c.x + '|' + c.y]; return c.dist * (l ? (l.got >= l.cap ? 0.7 : l.got < 0.3 * l.cap ? 2 : 1) : 1); };
+    const rank = c => { if (oaSmall()) return c.dist; const l = loot[c.x + '|' + c.y]; return c.dist * (l ? (l.got >= l.cap ? 0.7 : l.got < 0.3 * l.cap ? 2 : 1) : 1); };
     const cands = tiles.filter(t => /\{k\.fo\}/.test(t.title || '') && !/\{k\.animals\}/.test(String(t.text || '')))
       .map(toC).filter(c => c.dist > minD && c.dist <= maxD && keyOk(c))
       .sort((a, b) => rank(a) - rank(b));
@@ -6008,7 +6008,7 @@
     const rt = d => (2 * d / speed) * 3600000 + 5 * 60000;
     const coords = known.map(o => ({ k: o.x + '|' + o.y, x: o.x, y: o.y, d: Math.hypot(o.x - v.x, o.y - v.y) }))
       .filter(o => o.d <= maxDist && !(sent[o.k] && now < sent[o.k].t + rt(o.d)) && !((bad[o.k] || 0) > now))
-      .sort((a, b) => (((sent[a.k] || {}).t || 0) - ((sent[b.k] || {}).t || 0)) || (a.d - b.d))
+      .sort((a, b) => oaSmall() ? (a.d - b.d) : ((((sent[a.k] || {}).t || 0) - ((sent[b.k] || {}).t || 0)) || (a.d - b.d)))   // v23.67: nuo artimiausių
       .slice(0, Math.min(oaSmall() ? 60 : 20, Math.floor(avail / base) + 4)).map(o => [o.x, o.y]);   // v23.63: po 1 – tikrinam iki 60 oazių
     let scan = null;
     if (known.length < Math.max(FL_MAX_SLOTS, vget('flWant', 0) || 0) && now >= (GM_getValue('flScanNext', 0) || 0)) {   // v23.65: kol taikinių < poreikio
@@ -6872,7 +6872,7 @@
       const elig = slots.map(sl => ({ ...sl, k: sl.x + '|' + sl.y, d: Math.hypot(sl.x - v.x, sl.y - v.y) }))
         .filter(sl => sl.d <= maxDist && !(sent[sl.k] && now < sent[sl.k].t + rt(sl.d)) && !((bad[sl.k] || 0) > now))
         .filter(sl => oaSmall() || (!(sl.partial && now - lastOf(sl) < FL_PARTIAL_COOLDOWN_H * 3600000) && !notDueYet(sl)))   // v23.57: apsaugoje – kai tik kariai grįžo
-        .sort((a, b) => (b.full - a.full) || (((sent[a.k] || {}).t || 0) - ((sent[b.k] || {}).t || 0)) || (a.d - b.d));
+        .sort((a, b) => oaSmall() ? (a.d - b.d) : ((b.full - a.full) || (((sent[a.k] || {}).t || 0) - ((sent[b.k] || {}).t || 0)) || (a.d - b.d)));   // v23.67: VISADA nuo artimiausių (kariai dar keliauja – praleidžiama)
       const chosen = []; let evSkipN = 0;
       let scLeft = OASIS_SCOUT ? Math.max(0, (GM_getValue('flSc', 0) || 0) - OASIS_SCOUT_KEEP) : 0;   // +1 žvalgas kiekvienai eilutei, kol jų užtenka
       for (const sl of elig) {
