@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.58
+// @version      23.59
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -6610,6 +6610,7 @@
     const mode = GM_getValue('flMode', 'leg');
     const per = mode === 'ei' ? FL_EI : FL_LEG;
     const units = { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0, t8: 0, t9: 0, t10: 0, ...per };
+    if (mode !== 'ei' && oaSmall()) units.t1 = legSmall();              // v23.59: ir neaktyviuose / naujai pridėtuose taikiniuose – po 2 (ne 15)
     const speed = mode === 'ei' ? FL_SPEED_EI : FL_SPEED_LEG;
     const maxDist = mode === 'ei' ? FL_MAX_MIN_EI / 60 * FL_SPEED_EI : legMaxMin() / 60 * FL_SPEED_LEG;
     const modeChanged = GM_getValue('flLastMode', '') !== mode;
