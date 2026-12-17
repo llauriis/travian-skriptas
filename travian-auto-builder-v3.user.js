@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.60
+// @version      23.61
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -10498,7 +10498,7 @@
     const kindOf = b => /lumber_small/.test(b.innerHTML) ? 1 : /clay_small/.test(b.innerHTML) ? 2 : /iron_small/.test(b.innerHTML) ? 3 : /crop_small/.test(b.innerHTML) ? 4 : 0;
     const cur = btns.find(b => b.classList.contains('active'));
     const curKind = cur ? kindOf(cur) : null;
-    const okKind = curKind >= 1 && curKind <= 3;
+    const okKind = curKind != null && curKind >= 0 && curKind <= 3;        // v23.61: ir „visi“ (0) – tinkamas režimas
     if (okKind && Date.now() < (GM_getValue('prodNext', 0) || 0)) return;
     // v22.52: herojaus resursai keliauja į jo NAMŲ kaimą – jį imame iš žaidimo API (ne iš to, kur herojus dabar stovi), atsargos – to kaimo (≤ 90 min. senumo).
     // Jei namų kaimo atsargos senos – nekeičiam (anksčiau imdavo atidaryto kaimo atsargas – todėl rinkdavosi ne tą resursą)
@@ -10520,9 +10520,14 @@
         if (t && t.have && Date.now() - t.ts < 60 * 60000) { for (const k of [0, 1, 2]) tot[k] += t.have[k] || 0; n++; } }
       if (n >= Math.ceil(0.75 * all.length)) { base = tot; scope = `visi kaimai (${n})`; } } } catch (e) {}
     const low = [0, 1, 2].sort((a, b) => base[a] - base[b] || a - b)[0] + 1;   // 1 mediena, 2 molis, 3 geležis
-    if (curKind === low) return;
-    if (okKind && base[curKind - 1] - base[low - 1] < HERO_RES_HYST * cw * (base === h ? 1 : 3)) return;   // skirtumas per mažas – laikom esamą
-    const target = btns.find(b => kindOf(b) === low);
+    // v23.61: resursai lygūs (mažiausias atsilieka < 1 val. vieno resurso gamybos) – „visi“ (4×; grūdai nevertinami). Grįžtam į vieną, kai skirtumas ≥ 1,5 val.
+    const valOf = b => num((b.closest('.resource') || b.parentElement || b).querySelector('.value'));   // skaičius – šalia mygtuko (div.resource > span.value)
+    const prodS = Math.max(0, ...btns.filter(b => kindOf(b) >= 1 && kindOf(b) <= 3).map(valOf)), f = base === h ? 1 : 3;
+    const gap = Math.max(base[0], base[1], base[2]) - base[low - 1];
+    const want = prodS > 0 && gap < prodS * f * (curKind === 0 ? 1.5 : 1) ? 0 : low;
+    if (curKind === want) return;
+    if (want !== 0 && okKind && curKind !== 0 && base[curKind - 1] - base[low - 1] < HERO_RES_HYST * cw * f) return;   // skirtumas per mažas – laikom esamą
+    const target = btns.find(b => kindOf(b) === want);
     if (!target || target.classList.contains('active')) return;
     hClick(target);
     await sleep(rand(1500, 2500));
@@ -10530,8 +10535,8 @@
     if (dlg) { hClick(dlg); await sleep(rand(1200, 2000)); }
     GM_setValue('prodNext', Date.now() + HERO_RES_SWITCH_H * 3600 * 1000);
     const names = ['visi', 'mediena', 'molis', 'geležis', 'grūdai'];
-    log(`Hero gamyba: ${names[curKind || 0]} → ${names[low]} (${scope}: mediena ${Math.round(base[0])}, molis ${Math.round(base[1])}, geležis ${Math.round(base[2])})`);
-    setStatus(`hero gamyba: ${names[low]}`);
+    log(`Hero gamyba: ${names[curKind || 0]} → ${names[want]} (${scope}, 1 val. gamybos ${prodS}: mediena ${Math.round(base[0])}, molis ${Math.round(base[1])}, geležis ${Math.round(base[2])})`);
+    setStatus(`hero gamyba: ${names[want]}`);
   }
 
   // Po oazės puolimo: grįžus herojui palyginti sveikatą prieš ir po (žaidimas nuostolio neparodo) – užrašoma mygtuke „Oazės“
