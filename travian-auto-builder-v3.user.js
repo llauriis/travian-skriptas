@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.55
+// @version      23.56
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -353,6 +353,8 @@
   const FL_LEG = { t1: 15 };          // į kiekvieną oazę – bent 15 legionierių (kaip tiesioginiame režime)
   const FL_EI = { t5: 4 };           // kai namie yra Imperatoriaus raitelių – po 2 EI (neša 200)
   const FL_MAX_MIN = 60;             // legionieriai į oazes – ne toliau nei 1 val. kelio į vieną pusę (x5: 12 lauk.); toliau per kelionę atsiranda gyvūnų (v21.06 buvo 120 min. – tai didino nuostolius)             // legionieriai: oazės iki ~36 langelių (x5: 12 lauk./val. → 180 min., kaip tiesioginiame režime EO_MAX_DIST)
+  const FL_PROT_MIN = 120;          // v23.56: naujoko apsaugos metu (pulti galima tik oazes, gyvūnai neatsiranda) legionieriai – iki 2 val. kelio
+  const legMaxMin = () => (typeof protNow === 'function' && protNow() ? Math.max(FL_MAX_MIN, FL_PROT_MIN) : FL_MAX_MIN);
   const FL_MAX_MIN_EI = 40;          // Imperatoriaus raiteliai: ≤40 min.
   // karių greičio daugiklis pagal serverį: x3 – išmatuota (legionierius 5 lauk. = 25 min → ×2); x5 – išmatuota (34,83 lauk. = 2:49:44 → ~12,3 lauk./val. → ×2); kitiems – spėjimas, patikrinti pirmu reidu
   const TROOP_SPEED = ({ 1: 1, 2: 2, 3: 2, 5: 2, 10: 4 })[+((location.hostname.match(/\.x(\d+)\./) || [])[1] || 1)] || 1;
@@ -2487,8 +2489,8 @@
     const bRV = mkRaidBtn('raidVil', 'Kariai → kitų žaidėjų kaimai (fermos): ĮJUNGTA', 'Kariai → kitų žaidėjų kaimai (fermos): IŠJUNGTA', '#846');
     bRV.title = 'Reidai į kitų žaidėjų kaimus (fermas, „Fermos“ mygtukas) ir žaidimo fermų sąrašus. Oazių tai neliečia.';
     const bVF = document.createElement('button');
-    const paintVF = () => { const on = VL_FULL(); bVF.textContent = on ? 'Fermų sąrašas (kitų kaimai): PILNAS kas val. – visi taikiniai' : 'Fermų sąrašas (kitų kaimai): skripto atranka – tik saugūs'; bVF.style.background = on ? '#a60' : '#777';
-      bVF.title = 'Kaip siunčiamas žaidimo fermų sąrašas (kitų žaidėjų kaimai):\nPILNAS – kas valandą siunčiami visi aktyvūs taikiniai, nuostolingi išjungiami automatiškai;\nATRANKA – skriptas siunčia tik tuos, kurie pastaruoju metu buvo saugūs ir pelningi.'; };
+    const paintVF = () => { const on = VL_FULL(); bVF.textContent = on ? 'Fermų sąrašas (kitų kaimai): PILNAS kas 20–40 min. – visi taikiniai' : 'Fermų sąrašas (kitų kaimai): skripto atranka – tik saugūs'; bVF.style.background = on ? '#a60' : '#777';
+      bVF.title = 'Kaip siunčiamas žaidimo fermų sąrašas (kitų žaidėjų kaimai):\nPILNAS – kas 20–40 min. spaudžiamas „Pradžia“: išeina visi taikiniai, kuriems užtenka karių; nuostolingi išjungiami automatiškai;\nATRANKA – skriptas siunčia tik tuos, kurie pastaruoju metu buvo saugūs ir pelningi.'; };
     bVF.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px';
     bVF.onclick = () => { GM_setValue('vlFull', !VL_FULL()); vset('vlNext', 0); log('Kaimų sąrašas:', VL_FULL() ? 'PILNAS kas val.' : 'skripto atranka'); paintVF(); };
     paintVF();
@@ -2697,7 +2699,7 @@
       ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'),
         S(bSA, 'Kalvė', [['Išj', /auto IŠJUNGTA/i], ['Auto', /: AUTO/]]), L(b6, 'Kariai – nustatymai'), L(bWv), L(bOp)]],
       ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bGC, 'Aukso klubas', 'coin'),
-        S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas kas val.', /PILNAS/]]),
+        S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas 20–40 min.', /PILNAS/]]),
         L(b8), L(b9), L(bExp), L(bNo), L(bRs)]],
       ['Karžygys', [T(bHS, 'Šalmai treniruojant', 'shield'), S(bHP, 'Karžygio taškai', [['Atack', /ATACK/], ['Deff', /DEFF/]]), S(b2, 'Hero resursų gamyba', [['Rankinis', /RANKINIS/], ['Auto', /AUTO/]]), L(bH), L(bK)]],
       ['Ekonomika', [T(b3, 'Reklamos pagreitis', 'play'), T(bCB, 'Grūdų pirkimas turguje', 'cart'), S(bMM, 'Turgavietė', [['Išj', /: IŠJUNGTA/], ['Tik siuntimai', /TIK SIUNTIMAI/], ['Įj', /: ĮJUNGTA/]]), L(bMk), L(bHm), L(bN), L(b5)]],
@@ -5557,7 +5559,7 @@
     return best && best.net >= Math.min(EV_MIN_NET, 40 * best.n) && best.gain >= EV_GAIN_RATIO * best.lost ? best : null;   // v23.54: maži būriai – mažesnė pelno riba
   }
   const LEG_FAR_MIN = 60, LEG_FAR_GROUP = 50, LEG_FAR_LOSS_SKIP_H = 0, LEG_LOSS_SKIP_H = 0;   /* v21.71: oazė po nuostolių NEpraleidžiama (0): vis tiek ją teks išvalyti */   // LEG_FAR_*: dabar legionieriai toliau nei 1 val. neina (FL_MAX_MIN=60), taisyklė tik apsauginė
-  const legFarN = (dist, isLeg) => isLeg && dist / FL_SPEED_LEG * 60 > LEG_FAR_MIN ? LEG_FAR_GROUP : 0;
+  const legFarN = (dist, isLeg) => isLeg && !protNow() && dist / FL_SPEED_LEG * 60 > LEG_FAR_MIN ? LEG_FAR_GROUP : 0;
   const LEG_GROUP_MAX = 60;           // legionierių į vieną oazę daugiausia (neša po 50)
   const EI_MIN_SEND = 5;              // EI (neša po 100) į oazę – bent tiek
   const LEG_MIN_SEND = 15;            // MAŽIAU legionierių į oazę nesiunčiam (x5 oazės pilnos – maži būriai veltui „vaikšto“)
@@ -5601,11 +5603,11 @@
     const v = villageXY() || vget('xy', null); if (!v) return finishChore();
     const done = jget('eoDone', {}), now = Date.now();
     // „far“ (laisvi EI): žiedas už legionierių zonos iki EI 40 min. ribos; kitaip – artimos
-    const minD = tr.far ? FL_MAX_MIN / 60 * FL_SPEED_LEG : 0;
+    const minD = tr.far ? legMaxMin() / 60 * FL_SPEED_LEG : 0;
     // laisvi EI eina vis toliau: iki EI_FAR_MAX_MIN kelio (artimesnės vis tiek pirmiau – rikiuojama pagal atstumą ir grobį)
     // SPINDULIO PLĖTIMAS: skenuojam/siunčiam tik iki rNow; kai kariai laisvi, o arti nebėra ką plėšti/valyti – spindulys +EO_R_STEP (iki EO_MAX_DIST).
     // Po 4 val. nuo paskutinio plėtimo vėl pradedam nuo artimiausių (artimos oazės jau atsigavusios po 3 val. pertraukos)
-    const rMax = (useEI || tr.legArmy) ? EO_MAX_DIST : Math.min(EO_MAX_DIST, FL_MAX_MIN / 60 * FL_SPEED_LEG);   // legionieriai – ne toliau nei FL_MAX_MIN kelio
+    const rMax = (useEI || tr.legArmy) ? EO_MAX_DIST : Math.min(EO_MAX_DIST, legMaxMin() / 60 * FL_SPEED_LEG);   // legionieriai – ne toliau nei FL_MAX_MIN kelio
     let rNow = Math.min(rMax, vget('eoR', EO_R0) || EO_R0);
     if (rNow > EO_R0 && Date.now() - (vget('eoRts', 0) || 0) > 4 * 3600000) { rNow = EO_R0; vset('eoR', rNow); }
     const widen = () => {
@@ -5850,7 +5852,7 @@
     const v = vget('xy', null); if (!v) return null;
     const per = mode === 'ei' ? FL_EI : FL_LEG, base = Object.values(per)[0] || 1;
     const speed = mode === 'ei' ? FL_SPEED_EI : FL_SPEED_LEG;
-    const maxDist = mode === 'ei' ? FL_MAX_MIN_EI / 60 * FL_SPEED_EI : FL_MAX_MIN / 60 * FL_SPEED_LEG;
+    const maxDist = mode === 'ei' ? FL_MAX_MIN_EI / 60 * FL_SPEED_EI : legMaxMin() / 60 * FL_SPEED_LEG;
     const known = vget('flKnown', []) || [], now = Date.now(), sent = jget('flSent', {}), bad = jget('flBad', {});
     const rt = d => (2 * d / speed) * 3600000 + 5 * 60000;
     const coords = known.map(o => ({ k: o.x + '|' + o.y, x: o.x, y: o.y, d: Math.hypot(o.x - v.x, o.y - v.y) }))
@@ -5897,7 +5899,7 @@
   //          NEperrašo sąrašo (skirtingai nei įprastas režimas). Siunčia TIK jei namie užtenka karių VISAM reidui; kitaip laukia. Nuostolingus taikinius (raudonas/kelis kartus geltonas) išjungia.
   const VL_FULL = () => GM_getValue('vlFull', false) === true;
   const VL_FULL_DEACT = () => GM_getValue('vlFullDeact', true) !== false;   // nuostolingų taikinių auto-išjungimas (galima išjungti)
-  const VL_FULL_EVERY = [58, 64], VL_FULL_RETRY = [12, 20], VL_FULL_HOME_FRAC = 0.95;
+  const VL_FULL_EVERY = [20, 40], VL_FULL_RETRY = [12, 20], VL_FULL_HOME_FRAC = 0.95;
   // v23.01: su tolimais taikiniais dalis karių visada kelyje – laukti, kol VISI grįš, nebeverta: siunčiam, kai namie ≥ VL_FULL_MIN_FRAC reikiamų
   //  (dar kelyje esantys taikiniai neskaičiuojami); trūkstamiems taikiniams žaidimas tiesiog nesiunčia, kiti išeina
   const VL_FULL_MIN_FRAC = 0.5;
@@ -6147,6 +6149,7 @@
     await sleep(rand(2500, 4000)); finishChore();
   }
   function vlChore() {
+    if (protNow()) return false;                                           // v23.56: naujoko apsauga – žaidėjų pulti negalima (tik oazes)
     if (VL_FULL()) {
       if (!VL_ON || !raidVilOn() || !MILITARY_ROLES.includes(ROLE) || Date.now() < (vget('vlNext', 0) || 0)) return false;
       if ((GM_getValue('vlMissing2@' + DID, 0) || 0) > Date.now()) return false;
@@ -6408,13 +6411,17 @@
     const need = {};
     const pausedIds = await vlAdapt(rows, deactIds, listId, now);           // v22.93: kiekvienam taikiniui savas dydis / dažnis
     for (const sl of rows) { if ((sl.disabled && !sl.reactivated) || deactIds.has(sl.id) || pausedIds.has(sl.id) || !sl.cnt || sl.busy) continue; for (const [u, n] of Object.entries(sl.units || { [sl.unit]: sl.cnt })) need[u] = (need[u] || 0) + n; }
+    // v23.56: siunčiam tiek, kiek yra – žaidimas pats praleidžia taikinius, kuriems neužtenka karių. Laukiam tik tada, kai NEI VIENAS taikinys negali išeiti
     let short = null;
-    for (const [u, n] of Object.entries(need)) { if (!VL_FULL_HOME[u]) continue; const home = VL_FULL_HOME[u](); if (home < n * VL_FULL_MIN_FRAC) { short = { u, n, home }; break; } }
+    { const homeOf = u => (VL_FULL_HOME[u] ? VL_FULL_HOME[u]() : Infinity);
+      const cand = rows.filter(sl => !((sl.disabled && !sl.reactivated) || deactIds.has(sl.id) || pausedIds.has(sl.id) || !sl.cnt || sl.busy));
+      const canAny = cand.some(sl => Object.entries(sl.units || { [sl.unit]: sl.cnt }).every(([u, n]) => homeOf(u) >= n));
+      if (cand.length && !canAny) { const [u, n] = Object.entries(need).find(([u2]) => VL_FULL_HOME[u2]) || ['t1', 0]; const mins = cand.map(sl => (sl.units || {})[u] || 0).filter(x => x > 0); short = { u, n: mins.length ? Math.min(...mins) : n, home: homeOf(u) }; } }
     if (short) {
       vset('vlNext', Date.now() + rand(...VL_FULL_RETRY) * 60000);
       const nm = { t1: 'legionierių', t5: 'EI' }[short.u] || short.u;
-      setStatus(`Kaimų sąrašas: nepakanka karių pilnam reidui (reikia ${short.n} ${nm}, namie ${short.home}) – laukiu`);
-      if (now - (vget('vlFullWhyTs', 0) || 0) > 25 * 60000) { vset('vlFullWhyTs', now); log(`Kaimų sąrašas (pilnas): nepakanka karių (reikia ${short.n} ${nm}, namie ${short.home}) – praleidžiu, bandysiu vėliau`); }
+      setStatus(`Kaimų sąrašas: nė vienam taikiniui neužtenka karių (mažiausiai ${short.n} ${nm}, namie ${short.home}) – laukiu`);
+      if (now - (vget('vlFullWhyTs', 0) || 0) > 25 * 60000) { vset('vlFullWhyTs', now); log(`Kaimų sąrašas (pilnas): nė vienam taikiniui neužtenka karių (mažiausiai ${short.n} ${nm}, namie ${short.home}) – bandysiu vėliau`); }
       return finishChore();
     }
     const live = rows.filter(s => (!s.disabled || s.reactivated) && !deactIds.has(s.id) && !pausedIds.has(s.id));
@@ -6598,7 +6605,7 @@
     const per = mode === 'ei' ? FL_EI : FL_LEG;
     const units = { t1: 0, t2: 0, t3: 0, t4: 0, t5: 0, t6: 0, t7: 0, t8: 0, t9: 0, t10: 0, ...per };
     const speed = mode === 'ei' ? FL_SPEED_EI : FL_SPEED_LEG;
-    const maxDist = mode === 'ei' ? FL_MAX_MIN_EI / 60 * FL_SPEED_EI : FL_MAX_MIN / 60 * FL_SPEED_LEG;
+    const maxDist = mode === 'ei' ? FL_MAX_MIN_EI / 60 * FL_SPEED_EI : legMaxMin() / 60 * FL_SPEED_LEG;
     const modeChanged = GM_getValue('flLastMode', '') !== mode;
     const v = villageXY() || vget('xy', null);
     const now = Date.now();
