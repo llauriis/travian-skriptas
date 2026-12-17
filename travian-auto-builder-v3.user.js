@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.65
+// @version      23.66
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -5727,7 +5727,7 @@
   const OASIS_LEG_MIN_HOSTS = { 'ts50.x5.international.travian.com': 50 };
   const legFloor = () => { const v = GM_getValue('oasisLegMin', null); if (v != null && v !== '') return Math.max(0, +v || 0); return OASIS_LEG_MIN_HOSTS[location.hostname] || 0; };
   const legSmall = () => Math.max(LEG_MIN_SMALL, legFloor());
-  const LEG_MIN_SMALL = 1, EI_MIN_SMALL = 2;   // v23.63: po 1 legionierių į tuščią oazę (vartotojo sprendimas; buvo 2)
+  const LEG_MIN_SMALL = 2, EI_MIN_SMALL = 2;   // v23.66: VISADA po 2 legionierius (po 1 – žūva: tuščios oazės bazinė gynyba 10 prieš 40 ataką → ~11 % tikimybė žūti; ataskaita 28|44)
     // v23.54: nuo 2 legionierių (buvo 4)     // mažiausias būrys, kai oazė ištuštėjusi (4 legionieriai neša 200, 2 EI – 200)
   const GROUP_MARGIN = 1.5, GROUP_STALE_H = 8;
   // ex – TIKĖTINAS grobis iš išmokto atsistatymo greičio (null, jei dar nežinom): tada būrys pagal jį, ne pagal paskutinį grobį
@@ -5841,7 +5841,8 @@
         await sleep(rand(2500, 5500));
         const info = await tileAnimals(c.x, c.y);               // dar kartą patikrinti: laisva ir tikrai be gyvūnų
         if (!info.free || info.total > 0) { done[c.x + '|' + c.y] = now + 60 * 60000; continue; }
-        const n = !useEI && oaSmall() ? Math.min(avail, legSmall()) : groupSize(loot[c.x + '|' + c.y], useEI, avail, expectedOf(c.x + '|' + c.y, c.dist), farN(c));   // v23.58: visada po 2
+        if (!useEI && oaSmall() && avail < legSmall()) continue;       // v23.66: mažiau nei 2 – nesiunčiam (likęs vienas lieka namie)
+        const n = !useEI && oaSmall() ? legSmall() : groupSize(loot[c.x + '|' + c.y], useEI, avail, expectedOf(c.x + '|' + c.y, c.dist), farN(c));   // v23.58: visada po 2
         send(c, n, what);
         return true;
       }
