@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.51
+// @version      23.53
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -377,7 +377,8 @@
   const EI_CLEAR_WEAK = true;       // EI išvalo silpnas oazes (keli žvėreliai), jei prognozė – 0 žuvusių
   const EI_CLEAR_WEAK_MAX = 15;     // daugiausia EI tokiam valymui
   const MARKET_CROP_RATIO = 1.0;    // bendri 1:1 mainai (perteklius → trūkumas)
-  const CROP_BUY_BELOW = 0.15;      // grūdų < 15 % klėties – pirkti grūdus turguje
+  const CROP_BUY_BELOW = 0.15;      // grūdų < 15 % klėties – pirkti grūdus turguje (TIK jei įjungta „Grūdų pirkimas“ – v23.52: numatyta IŠJ.)
+  function cropBuyOn() { return GM_getValue('cropBuyOn', false) === true; }   // v23.52: grūdų pirkimas turguje – tik įjungus Ekonomikoje (gyvai: pirko grūdus už molį, kai grūdų gausu)
   const CROP_BUY_TO = 0.50;         // pirkti, kol grūdų bus ~50 % klėties
   const CROP_RATIO_FREE = 2.0;      // po naujoko apsaugos: už 1000 žaliavos – 2000 grūdų (ir perkant, ir siūlant); apsaugoje tik 1:1
   const CROP_BUY_AMT = 1000;        // savas pasiūlymas: 1000 žaliavos už 1000 grūdų
@@ -1713,7 +1714,7 @@
     const d0 = new Date(Date.now() + 60 * 60000), dflt = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}T${pad(d0.getHours())}:${pad(d0.getMinutes())}:00`;
     const inp = 'padding:2px 4px;border:1px solid #999;border-radius:3px', opt = vs.map(v => `<option value="${v.did}">${esc(v.name)}</option>`).join('');
     const unitIn = (attr, vals = {}) => Object.entries(WAVE_U).filter(([u]) => u !== 't10').map(([u, n]) => `<label style="white-space:nowrap">${n} <input ${attr}="${u}" size="4" value="${vals[u] || ''}" placeholder="0" style="${inp}"></label>`).join(' ');
-    const cats = '<option value="99">Atsitiktinai</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="15">Gyv. pastatas</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="16">Susib. vieta</option>';
+    const cats = '<option value="99">Atsitiktinai</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="44">Valdymo centras (hunai)</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="15">Gyv. pastatas</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="16">Susib. vieta</option>';
     const cfg = jget('opForm', {}) || {};
     const box = document.createElement('div'); box.id = 'abOp';
     box.style.cssText = 'position:fixed;top:40px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #a33;border-radius:8px;padding:10px;max-height:88vh;overflow:auto;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4);width:min(820px,96vw)';
@@ -1867,7 +1868,7 @@
         · laukti kariams ne ilgiau kaip <input id="abWvW" size="3" value="12" style="padding:2px 4px;border:1px solid #999;border-radius:3px"> val.</div>
       <div style="margin-bottom:6px;padding:3px;background:#f3eee2;border-radius:4px">Šablonas: <select id="abWvTs" style="${inp}"></select> <button id="abWvTl">Įkelti</button> <button id="abWvTv">💾 Išsaugoti kaip šabloną</button> <button id="abWvTd">Ištrinti</button> <span style="color:#666">(bangos + kariai, be taikinio; telefone – „Bangos“ → Šablonai)</span></div>
       <div style="margin-bottom:6px">Taikinys X <input id="abWvX1" size="4" style="${inp}"> Y <input id="abWvY1" size="4" style="${inp}"> Rūšis <select id="abWvT" style="${inp}"><option value="3">Puolimas</option><option value="4">Reidas</option><option value="5">Pastiprinimas</option></select>
-        &nbsp; Katapultų taikinys 1 <select id="abWvC1" style="${inp}"><option value="99">Atsitiktinai</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="21">Dirbtuvės</option><option value="13">Kalvė</option><option value="22">Akademija</option><option value="16">Susibūrimo vieta</option><option value="24">Rotušė</option><option value="18">Ambasada</option><option value="17">Turgavietė</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="38">Didysis sandėlis</option><option value="39">Didžioji klėtis</option><option value="15">Gyvenamasis pastatas</option><option value="27">Iždinė</option><option value="28">Prekybos rūmai</option><option value="14">Arena</option><option value="1">Medžių kirtavietė</option><option value="2">Molio karjeras</option><option value="3">Geležies kasykla</option><option value="4">Grūdų ferma</option></select> 2 <select id="abWvC2" style="${inp}"><option value="99">Atsitiktinai</option><option value="0">– nėra antro taikinio –</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="21">Dirbtuvės</option><option value="13">Kalvė</option><option value="22">Akademija</option><option value="16">Susibūrimo vieta</option><option value="24">Rotušė</option><option value="18">Ambasada</option><option value="17">Turgavietė</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="38">Didysis sandėlis</option><option value="39">Didžioji klėtis</option><option value="15">Gyvenamasis pastatas</option><option value="27">Iždinė</option><option value="28">Prekybos rūmai</option><option value="14">Arena</option><option value="1">Medžių kirtavietė</option><option value="2">Molio karjeras</option><option value="3">Geležies kasykla</option><option value="4">Grūdų ferma</option></select>
+        &nbsp; Katapultų taikinys 1 <select id="abWvC1" style="${inp}"><option value="99">Atsitiktinai</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="44">Valdymo centras (hunai)</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="21">Dirbtuvės</option><option value="13">Kalvė</option><option value="22">Akademija</option><option value="16">Susibūrimo vieta</option><option value="24">Rotušė</option><option value="18">Ambasada</option><option value="17">Turgavietė</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="38">Didysis sandėlis</option><option value="39">Didžioji klėtis</option><option value="15">Gyvenamasis pastatas</option><option value="27">Iždinė</option><option value="28">Prekybos rūmai</option><option value="14">Arena</option><option value="1">Medžių kirtavietė</option><option value="2">Molio karjeras</option><option value="3">Geležies kasykla</option><option value="4">Grūdų ferma</option></select> 2 <select id="abWvC2" style="${inp}"><option value="99">Atsitiktinai</option><option value="0">– nėra antro taikinio –</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="44">Valdymo centras (hunai)</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="21">Dirbtuvės</option><option value="13">Kalvė</option><option value="22">Akademija</option><option value="16">Susibūrimo vieta</option><option value="24">Rotušė</option><option value="18">Ambasada</option><option value="17">Turgavietė</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="38">Didysis sandėlis</option><option value="39">Didžioji klėtis</option><option value="15">Gyvenamasis pastatas</option><option value="27">Iždinė</option><option value="28">Prekybos rūmai</option><option value="14">Arena</option><option value="1">Medžių kirtavietė</option><option value="2">Molio karjeras</option><option value="3">Geležies kasykla</option><option value="4">Grūdų ferma</option></select>
         &nbsp; Nusileidimas <input id="abWvAt" type="datetime-local" step="1" value="${dflt}" style="${inp}"> sekundės dalis (ms) <input id="abWvMs" size="4" value="${WAVE_MID}" style="${inp}">
         <br>Karių rezervas: reidai iš šių kaimų stabdomi likus <input id="abWvH" size="3" value="${WAVE_HOLD_H}" style="${inp}"> val. iki siuntimo (kad kariai spėtų grįžti)</div>
       <div style="margin:4px 0;padding:4px;background:#fee;border-radius:4px"><label><input type="checkbox" id="abWvLp"> <b>KAMPANIJA (kaimo užėmimas):</b> kai kariai grįžta, skriptas pats iš naujo suplanuoja tas pačias bangas</label>
@@ -2669,6 +2670,12 @@
     const LSset = (k, v) => { try { localStorage.setItem('ab_' + k, JSON.stringify(v)); } catch (e) {} };
     // v22.95: NAUJAS MENIU (1 variantas): skirtukai → plytelės (įj./išj.) → pasirinkimai (kelių būsenų) → langai. Mygtukų logika ta pati – naujas vaizdas
     // spaudžia senus mygtukus (jų onclick) ir būseną skaito iš jų teksto, todėl niekas nepasikeitė, kas ką daro.
+    const bCB = document.createElement('button');                        // v23.52: grūdų pirkimas turguje (numatyta IŠJ.)
+    const paintCB = () => { const on = cropBuyOn(); bCB.textContent = on ? 'Grūdų pirkimas turguje: ĮJUNGTA' : 'Grūdų pirkimas turguje: IŠJUNGTA'; bCB.style.background = on ? '#a52' : '#777'; };
+    bCB.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px';
+    bCB.title = 'Įjungus – kai grūdų < 15 % klėties, skriptas perka grūdus turguje už medieną / molį / geležį. Išjungus – grūdų niekada neperka.';
+    bCB.onclick = () => { GM_setValue('cropBuyOn', !cropBuyOn()); log('Grūdų pirkimas turguje:', cropBuyOn() ? 'ĮJUNGTA' : 'IŠJUNGTA'); paintCB(); };
+    paintCB();
     const bNW = document.createElement('button');                        // v23.51: dirbti naktį (kieta naktis 02:30–06:30 lieka)
     const paintNW = () => { const on = GM_getValue('nightWork', false) === true; bNW.textContent = on ? 'Dirbti naktį (poilsis tik 02:30–06:30): ĮJUNGTA' : 'Dirbti naktį: IŠJUNGTA – nakties pauzė ~00:30–07:30'; bNW.style.background = on ? '#46a' : '#777'; };
     bNW.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px';
@@ -2684,7 +2691,7 @@
         S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas kas val.', /PILNAS/]]),
         L(b8), L(b9), L(bExp), L(bNo), L(bRs)]],
       ['Karžygys', [T(bHS, 'Šalmai treniruojant', 'shield'), S(bHP, 'Karžygio taškai', [['Atack', /ATACK/], ['Deff', /DEFF/]]), S(b2, 'Hero resursų gamyba', [['Rankinis', /RANKINIS/], ['Auto', /AUTO/]]), L(bH), L(bK)]],
-      ['Ekonomika', [T(b3, 'Reklamos pagreitis', 'play'), S(bMM, 'Turgavietė', [['Išj', /: IŠJUNGTA/], ['Tik siuntimai', /TIK SIUNTIMAI/], ['Įj', /: ĮJUNGTA/]]), L(bMk), L(bHm), L(bN), L(b5)]],
+      ['Ekonomika', [T(b3, 'Reklamos pagreitis', 'play'), T(bCB, 'Grūdų pirkimas turguje', 'cart'), S(bMM, 'Turgavietė', [['Išj', /: IŠJUNGTA/], ['Tik siuntimai', /TIK SIUNTIMAI/], ['Įj', /: ĮJUNGTA/]]), L(bMk), L(bHm), L(bN), L(b5)]],
       ['Žurnalai', [L(bSt), L(bE), L(bLog), L(bTm), L(bTr), L(bRm)]],
     ];
     const ICON = { build: '▣', moon: '☾', cart: '⇄', shield: '⛨', cage: '▦', tree: '♣', home: '⌂', coin: '¤', play: '▶' };
@@ -6931,7 +6938,7 @@
   }
   // ---- TAVO STATYBŲ UŽSAKYMAI (langas „Statybų užsakymai“): pirmiau už planą, vykdomi ir karo režime ----
   // { did: [ { id, type: 'up'|'new'|'demo', slot, gid, to } ] }
-  const BNAME = { 1: 'Medžio kirtavietė', 2: 'Molio karjeras', 3: 'Geležies kasykla', 4: 'Grūdų laukas', 5: 'Lentpjūvė', 6: 'Plytinė', 7: 'Liejykla', 8: 'Malūnas', 9: 'Kepykla', 10: 'Sandėlis', 11: 'Klėtis', 13: 'Kalvė', 14: 'Arena', 15: 'Gyvenamasis pastatas', 16: 'Susibūrimo vieta', 17: 'Turgavietė', 18: 'Ambasada', 19: 'Kareivinės', 20: 'Arklidės', 21: 'Dirbtuvės', 22: 'Akademija', 23: 'Slėptuvė', 24: 'Rotušė', 25: 'Rezidencija', 26: 'Valdovų rūmai', 27: 'Iždinė', 28: 'Prekybos rūmai', 31: 'Mūrinė siena', 34: 'Akmentašys', 29: 'Didžiosios kareivinės', 30: 'Didžioji arklidė', 37: 'Karžygio namai', 38: 'Didysis sandėlis', 39: 'Didžioji klėtis', 41: 'Arklių girdykla', 46: 'Ligoninė' };
+  const BNAME = { 1: 'Medžio kirtavietė', 2: 'Molio karjeras', 3: 'Geležies kasykla', 4: 'Grūdų laukas', 5: 'Lentpjūvė', 6: 'Plytinė', 7: 'Liejykla', 8: 'Malūnas', 9: 'Kepykla', 10: 'Sandėlis', 11: 'Klėtis', 13: 'Kalvė', 14: 'Arena', 15: 'Gyvenamasis pastatas', 16: 'Susibūrimo vieta', 17: 'Turgavietė', 18: 'Ambasada', 19: 'Kareivinės', 20: 'Arklidės', 21: 'Dirbtuvės', 22: 'Akademija', 23: 'Slėptuvė', 24: 'Rotušė', 25: 'Rezidencija', 26: 'Valdovų rūmai', 27: 'Iždinė', 28: 'Prekybos rūmai', 31: 'Mūrinė siena', 34: 'Akmentašys', 29: 'Didžiosios kareivinės', 30: 'Didžioji arklidė', 37: 'Karžygio namai', 38: 'Didysis sandėlis', 39: 'Didžioji klėtis', 41: 'Arklių girdykla', 44: 'Valdymo centras', 46: 'Ligoninė' };
   const BCAT = { 5: 3, 6: 3, 7: 3, 8: 3, 9: 3, 10: 1, 11: 1, 13: 2, 14: 2, 15: 1, 16: 2, 17: 1, 18: 1, 19: 2, 20: 2, 21: 2, 22: 2, 23: 1, 24: 1, 25: 1, 26: 1, 27: 1, 28: 1, 29: 2, 30: 2, 31: 2, 34: 1, 37: 2, 38: 1, 39: 1, 41: 1, 46: 2 };   // kategorijos – kaip žaidimo „Statyti naują pastatą“ skirtukuose (patikrinta)
   const MULTI_GIDS = [10, 11, 23, 38, 39];   // gali būti keli tame pačiame kaime
   // Ką ŠIAME kaime dar galima statyti – žaidimo „Statyti naują pastatą“ sąrašas (galima dabar + „greitai galėsite“), be naršymo, kas ~6 val.
@@ -8338,7 +8345,7 @@
     // Pirma bandoma NUPIRKTI (priimti kitų pasiūlymą „grūdai už mano žaliavą“ 1:1) – greičiau, nes grūdų rinkoje perteklius;
     // jei tinkamo nėra – įdedamas savas pasiūlymas
     const inc = jget('cropIncoming', { amt: 0, until: 0 }), incAmt = inc.until > Date.now() ? inc.amt : 0;
-    if (MARKET_TRADE && !underAttack() && rk + incAmt / st.cg < CROP_BUY_BELOW && Date.now() >= (GM_getValue('cropBuyNext', 0) || 0)
+    if (MARKET_TRADE && cropBuyOn() && !underAttack() && rk + incAmt / st.cg < CROP_BUY_BELOW && Date.now() >= (GM_getValue('cropBuyNext', 0) || 0)
         && Math.max(st.have[0], st.have[1], st.have[2]) >= CROP_BUY_MIN_GIVE + 200) {
       GM_setValue('cropBuyNext', Date.now() + rand(...CROP_BUY_EVERY) * 60000);
       startChore('cropBuy', '/build.php?gid=17&t=1');
@@ -8561,7 +8568,7 @@
     const pick = () => [...document.querySelectorAll('table.offers tr')].filter(r => r.querySelector('td.accept button')).map(r => ({
       get: icon(r.querySelector('td.offered')), gAmt: n(r.querySelector('td.offered')), give: icon(r.querySelector('td.wanted')), wAmt: n(r.querySelector('td.wanted')),
       merch: n(r.querySelector('td.merchants')), dur: mins((r.querySelector('td.duration') || {}).textContent), btn: r.querySelector('td.accept button') }))
-      .filter(c => c.get >= 0 && c.give >= 0 && c.get !== c.give && short[c.get] > 0 && c.gAmt >= c.wAmt && c.wAmt <= surplus[c.give] && c.gAmt <= short[c.get] * 1.3 + 200
+      .filter(c => c.get >= 0 && c.give >= 0 && c.get !== c.give && short[c.get] > 0 && (c.get !== 3 || cropBuyOn()) && c.gAmt >= c.wAmt && c.wAmt <= surplus[c.give] && c.gAmt <= short[c.get] * 1.3 + 200
         && c.merch <= freeNow && c.dur <= PF_MKT_MAX_MIN && !c.btn.disabled && !/disabled/.test(c.btn.className))
       .sort((a, b) => (b.gAmt / Math.max(1, b.wAmt) - a.gAmt / Math.max(1, a.wAmt)) || (b.gAmt - a.gAmt) || (a.dur - b.dur));
     for (let k = 0; k < 3; k++) {
@@ -8580,6 +8587,7 @@
     return finishChore();
   }
   async function onCropBuy() {
+    if (!cropBuyOn()) { GM_setValue('chore', ''); setStatus('grūdų pirkimas išjungtas (Ekonomika)'); return finishChore(); }   // v23.52
     GM_setValue('chore', '');
     await sleep(rand(2500, 4500));
     const st = stockInfo();
@@ -9715,9 +9723,9 @@
     // B) TURGUS – pasiūlymai 1:1 ar geriau; atiduodam tik tai, ko nereikia artimiausioms statyboms
     const lv = vget('blv', {}) || {};
     const surplus = pfCum(list, kN).map((c, i) => Math.max(0, st.have[i] - c - 100));
-    if ((lv[17] || 0) >= 1 && !mktNoTrade() && Date.now() >= (vget('pfMktNext', 0) || 0) && needK.some(x => x > 0) && surplus.some(x => x > 0)) {
+    if ((lv[17] || 0) >= 1 && !mktNoTrade() && Date.now() >= (vget('pfMktNext', 0) || 0) && needK.some((x, i) => x > 0 && (i < 3 || cropBuyOn())) && surplus.some(x => x > 0)) {
       vset('pfMktNext', Date.now() + PF_MKT_EVERY * 60000);
-      jset('pfBuy', { short: needK, surplus, ts: Date.now() });
+      jset('pfBuy', { short: needK.map((x, i) => (i === 3 && !cropBuyOn() ? 0 : x)), surplus, ts: Date.now() });   // v23.52: grūdų neperkam (nebent įjungta)
       log(`Planuotojas: ${why} – ieškau turguje (trūksta ${needK.join('/')}, galiu atiduoti ${surplus.join('/')})`); startChore('pfBuy', '/build.php?gid=17&t=1'); return true;
     }
     // C) NPC – tik kai turgus jau bandytas ir po mainų užtenka ≥ PF_K_MIN statybų
