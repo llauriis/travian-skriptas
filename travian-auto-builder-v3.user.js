@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.53
+// @version      23.54
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -3271,6 +3271,15 @@
     if (e && e.hasHammer && e.sum < CROP_EMPIRE_MARGIN) return `visų kaimų grūdų balansas ${e.sum}/val.`;
     return null;
   }
+  // v23.54: kareivinės, arklidė, dirbtuvės, turgus, kalvė – į CENTRĄ (jei ten laisva); kiti nauji pastatai pirmiausia ne centre (centras lieka jiems); vietos nėra – bet kur, kaip anksčiau.
+  //  Centrinės vietos – pagal atstumą nuo kaimo vidurio (išmatuota gyvai ts31 2026-12-17).
+  const CENTER_SLOTS = [31, 32, 35, 29, 30, 21, 37, 38], CENTER_GIDS = [13, 17, 19, 20, 21];
+  function freeSlotFor(builds, gid) {
+    const free = builds.filter(x => x.slot <= 38 && x.gid === 0).map(x => +x.slot);
+    if (!free.length) return null;
+    if (CENTER_GIDS.includes(+gid)) return CENTER_SLOTS.find(sl => free.includes(sl)) || free[0];
+    return free.find(sl => !CENTER_SLOTS.includes(sl)) || free[0];
+  }
   function decide(fields, builds, have, caps, free, blockedB, sim) {   // v23.49: sim – be šalutinių efektų (planuotojo simuliacija)
     { const ds = demoActiveSlot(); if (ds) builds = builds.map(x => String(x.slot) === String(ds) ? { ...x, good: false, demo: true } : x); }   // v22.35: griaunamas – nekeliamas atgal
     const FOCUS = settleFocus() || eiRush();
@@ -3328,7 +3337,7 @@
         const info = bInfo(builds, gid), key = 'EMP_' + nm;
         if (info.eff >= 5 || info.uc || isSkipped(key)) continue;
         if (info.slot) { res.building = { lane: 'building', kind: 'upgrade', slot: info.slot, gid, key, desc: `${nm} → ${info.eff + 1} (grūdų minusas)` }; done.building = true; break; }
-        const slot = (builds.filter(x => x.slot <= 38 && x.gid === 0)[0] || {}).slot;
+        const slot = freeSlotFor(builds, gid);
         if (slot && gameReqOk(gid, fields, builds)) { res.building = { lane: 'building', kind: 'new', slot, gid, cat: 3, key, desc: `nauja: ${nm} (grūdų minusas)` }; done.building = true; break; }
       }
     }
@@ -3451,7 +3460,7 @@
           res.building = { lane: 'building', kind: 'upgrade', slot: info.slot, gid: def.gid, key, desc: `${step.b} → ${info.eff + 1}` };
         } else {
           const slot = def.slot ? ((builds.find(x => x.slot === def.slot) || {}).gid === 0 ? def.slot : null)
-                                : (builds.filter(x => x.slot <= 38 && x.gid === 0)[0] || {}).slot;
+                                : freeSlotFor(builds, def.gid);
           if (!slot) { if (step.b === 'EMBASSY' && ROLE !== 'RESOURCE') { done.building = false; continue; }   // v21.68: ne DEF kaime Ambasados dėlei vietos neatlaisvinam; v22.35: done.building atstatomas – anksčiau užblokuodavo VISUS tolesnius plano pastatus
             if (!sim) { log('Nėra laisvos vietos:', step.b); vset('needSlot', Date.now()); } done.building = false; continue; }
           res.building = { lane: 'building', kind: 'new', slot, gid: def.gid, cat: def.cat, key, desc: `nauja: ${step.b} (vieta ${slot})` };
@@ -3497,7 +3506,7 @@
       const low = crs.filter(x => x.lvl < 10).sort((a, b) => a.lvl - b.lvl)[0];
       let cc = null;
       if (low) { const c = bCost(23, low.lvl + 1); if (c && c.every((v, i) => have[i] >= v)) cc = { lane: 'building', kind: 'upgrade', slot: low.slot, gid: 23, key: 'cran' + low.slot, desc: `slėptuvė #${low.slot} → ${low.lvl + 1}` }; }
-      else if (crs.length < crN && !crannyOff()) { const fs = builds.filter(x => x.slot <= 38 && x.gid === 0).length > reservedSlots(builds) ? builds.find(x => x.slot <= 38 && x.gid === 0) : null; if (fs) { const c = bCost(23, 1); if (c && c.every((v, i) => have[i] >= v)) cc = { lane: 'building', kind: 'new', slot: fs.slot, gid: 23, cat: 1, key: 'cranNew', desc: `nauja slėptuvė (vieta ${fs.slot})` }; } }
+      else if (crs.length < crN && !crannyOff()) { const fs = builds.filter(x => x.slot <= 38 && x.gid === 0).length > reservedSlots(builds) ? { slot: freeSlotFor(builds, 23) } : null; if (fs && fs.slot) { const c = bCost(23, 1); if (c && c.every((v, i) => have[i] >= v)) cc = { lane: 'building', kind: 'new', slot: fs.slot, gid: 23, cat: 1, key: 'cranNew', desc: `nauja slėptuvė (vieta ${fs.slot})` }; } }
       if (cc) { res.building = cc; res.complete = false; }
     }
     // 3) Užpildas: plano pastatui (atnaujinimui) dabar nepakanka resursų – kelti pigiausią įmanomą esamą pastatą
@@ -3529,7 +3538,7 @@
         const pick = (gid, why) => {
           const cur = builds.filter(x => x.gid === gid).sort((a, b) => b.lvl - a.lvl)[0];
           if (cur) { if (cur.uc || !cur.good || cur.lvl >= Math.min(MAX_STORAGE_LEVEL, roleCap(gid === 10 ? 'WAREHOUSE' : 'GRANARY'))) return null; const c = bCost(gid, cur.lvl + 1); if (c[3] > caps.g || Math.max(c[0], c[1], c[2]) > caps.w) return null; return { lane: 'building', kind: 'upgrade', slot: cur.slot, gid, key: 'cap' + gid, desc: `${gid === 10 ? 'WAREHOUSE' : 'GRANARY'} → ${cur.lvl + 1} (${why})` }; }
-          const fs = builds.find(x => x.slot <= 38 && x.gid === 0); return fs ? { lane: 'building', kind: 'new', slot: fs.slot, gid, cat: 1, key: 'cap' + gid, desc: `nauja: ${gid === 10 ? 'WAREHOUSE' : 'GRANARY'} (${why})` } : null;
+          const fsl = freeSlotFor(builds, gid), fs = fsl ? { slot: fsl } : null; return fs ? { lane: 'building', kind: 'new', slot: fs.slot, gid, cat: 1, key: 'cap' + gid, desc: `nauja: ${gid === 10 ? 'WAREHOUSE' : 'GRANARY'} (${why})` } : null;
         };
         const fix = (needG && pick(11, 'kitam statiniui netelpa grūdai')) || (needW && pick(10, 'kitam statiniui netelpa žaliavos'));
         if (fix && free.building && !(res.building && res.building.gid === fix.gid)) { res.building = fix; res.complete = false; }
@@ -5429,7 +5438,7 @@
   // v21.76: GYVŪNŲ ATSIKŪRIMO MODELIS (vienas visoms oazių šakoms). Kol kariai keliauja, tuščioje oazėje atsiranda gyvūnų: gynyba ≈ REGROW_r × valandų (iki REGROW_DMAX).
   // REGROW_r mokosi iš ataskaitų: su nuostoliais – faktinė gynyba iš žuvusiųjų dalies (D = puolimas·x^(2/3)); be nuostolių – gynyba < ~100. Prieš siunčiant: parenkamas būrys su didžiausiu
   // pelnu (grobis − žuvusieji); jei pelnas ≤ 0 ar grobis < EV_GAIN_RATIO × nuostolis – oazės nepuolam.
-  const REGROW_DEFAULT = 500, REGROW_DMAX = 2500, EV_MIN_NET = 300, EV_GAIN_RATIO = 1.3, EV_TILE_AGE_H = 0.25;
+  const REGROW_DEFAULT = 60, REGROW_DMAX = 2500, EV_MIN_NET = 300,   /* v23.54: pradinė prielaida 60 (buvo 500 iš x5) – toliau mokomasi iš ataskaitų */ EV_GAIN_RATIO = 1.3, EV_TILE_AGE_H = 0.25;
   const regrowRate = () => { const g = jget('oaRegrow', null); return g && g.n ? g.r : REGROW_DEFAULT; };
   function regrowAdd(D, dtH) {
     if (!(dtH >= 0.2 && dtH <= 4.5)) return;
@@ -5444,7 +5453,7 @@
   }
   // būrio pasirinkimas legionieriams: hours = kelionė + žemėlapio kopijos amžius; stock = tikėtinas oazės sandėlis; minN..maxN
   function oasisEV(stock, hours, minN, maxN) {
-    const D = Math.min(REGROW_DMAX, regrowRate() * hours) + 10;
+    const D = (protNow() ? 0 : Math.min(REGROW_DMAX, regrowRate() * hours)) + 10;   // v23.54: apsaugos metu gyvūnai neatsiranda
     const cap = Math.max(minN, Math.ceil(stock * 1.15 / (LEG_CARRY * 0.9) / 5) * 5), top = Math.max(1, Math.min(maxN, cap));   // daugiau karių nei reikia grobiui nunešti – nesiunčiam
     let best = null;
     for (let n = Math.max(1, minN); n <= top; n += n < 60 ? 5 : 10) {
@@ -5452,7 +5461,7 @@
       const gain = Math.min((n - dead) * LEG_CARRY, stock), net = gain - lost;
       if (!best || net > best.net + 1e-9) best = { n, dead: Math.round(dead), lost: Math.round(lost), gain: Math.round(gain), net: Math.round(net), D: Math.round(D) };
     }
-    return best && best.net >= EV_MIN_NET && best.gain >= EV_GAIN_RATIO * best.lost ? best : null;
+    return best && best.net >= Math.min(EV_MIN_NET, 40 * best.n) && best.gain >= EV_GAIN_RATIO * best.lost ? best : null;   // v23.54: maži būriai – mažesnė pelno riba
   }
   const LEG_FAR_MIN = 60, LEG_FAR_GROUP = 50, LEG_FAR_LOSS_SKIP_H = 0, LEG_LOSS_SKIP_H = 0;   /* v21.71: oazė po nuostolių NEpraleidžiama (0): vis tiek ją teks išvalyti */   // LEG_FAR_*: dabar legionieriai toliau nei 1 val. neina (FL_MAX_MIN=60), taisyklė tik apsauginė
   const legFarN = (dist, isLeg) => isLeg && dist / FL_SPEED_LEG * 60 > LEG_FAR_MIN ? LEG_FAR_GROUP : 0;
@@ -5474,12 +5483,12 @@
   const OASIS_LEG_MIN_HOSTS = { 'ts50.x5.international.travian.com': 50 };
   const legFloor = () => { const v = GM_getValue('oasisLegMin', null); if (v != null && v !== '') return Math.max(0, +v || 0); return OASIS_LEG_MIN_HOSTS[location.hostname] || 0; };
   const legSmall = () => Math.max(LEG_MIN_SMALL, legFloor());
-  const LEG_MIN_SMALL = 4, EI_MIN_SMALL = 2;     // mažiausias būrys, kai oazė ištuštėjusi (4 legionieriai neša 200, 2 EI – 200)
+  const LEG_MIN_SMALL = 2, EI_MIN_SMALL = 2;   // v23.54: nuo 2 legionierių (buvo 4)     // mažiausias būrys, kai oazė ištuštėjusi (4 legionieriai neša 200, 2 EI – 200)
   const GROUP_MARGIN = 1.5, GROUP_STALE_H = 8;
   // ex – TIKĖTINAS grobis iš išmokto atsistatymo greičio (null, jei dar nežinom): tada būrys pagal jį, ne pagal paskutinį grobį
   function groupNeed(lk, useEI, ex) {
     const carry = useEI ? 100 : 50, max = useEI ? EO_GROUP_MAX : Math.max(LEG_GROUP_MAX, legFloor() + 10);
-    const std = useEI ? EI_MIN_SEND : Math.max(LEG_MIN_SEND, legFloor()), small = useEI ? EI_MIN_SMALL : legSmall();
+    const std = useEI ? EI_MIN_SEND : legSmall(), small = useEI ? EI_MIN_SMALL : legSmall();   // v23.54: nauja oazė – nuo 2 (buvo 15); pilnas maišas – kitą kartą ×1.5
     if (lk && lk.cap && lk.got >= lk.cap) { const prevN = Math.max(1, Math.round(lk.cap / carry)); return Math.min(max, Math.max(std, prevN + 1, Math.ceil(prevN * 1.5))); }   // pilnas maišas – auga
     if (ex != null && ex >= 0) return Math.max(small, Math.min(max, Math.ceil(ex * 1.3 / carry)));
     if (!lk || !lk.cap || (lk.ts && Date.now() - lk.ts > GROUP_STALE_H * 3600000)) return std;
