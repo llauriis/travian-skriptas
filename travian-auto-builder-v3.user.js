@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.56
+// @version      23.57
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -5556,8 +5556,10 @@
       const gain = Math.min((n - dead) * LEG_CARRY, stock), net = gain - lost;
       if (!best || net > best.net + 1e-9) best = { n, dead: Math.round(dead), lost: Math.round(lost), gain: Math.round(gain), net: Math.round(net), D: Math.round(D) };
     }
+    if (protNow()) return best && best.gain >= PROT_MIN_HAUL ? best : null;   // v23.57: apsaugoje gyvūnų nėra – kariai vis tiek laisvi, tinka bet koks grobis
     return best && best.net >= Math.min(EV_MIN_NET, 40 * best.n) && best.gain >= EV_GAIN_RATIO * best.lost ? best : null;   // v23.54: maži būriai – mažesnė pelno riba
   }
+  const PROT_MIN_HAUL = 10;            // v23.57: apsaugos metu oazė tinka, jei tikimasi bent tiek grobio
   const LEG_FAR_MIN = 60, LEG_FAR_GROUP = 50, LEG_FAR_LOSS_SKIP_H = 0, LEG_LOSS_SKIP_H = 0;   /* v21.71: oazė po nuostolių NEpraleidžiama (0): vis tiek ją teks išvalyti */   // LEG_FAR_*: dabar legionieriai toliau nei 1 val. neina (FL_MAX_MIN=60), taisyklė tik apsauginė
   const legFarN = (dist, isLeg) => isLeg && !protNow() && dist / FL_SPEED_LEG * 60 > LEG_FAR_MIN ? LEG_FAR_GROUP : 0;
   const LEG_GROUP_MAX = 60;           // legionierių į vieną oazę daugiausia (neša po 50)
@@ -5648,7 +5650,7 @@
     const fullAgain = k => { const l = loot[k]; return !!(l && l.got >= l.cap && l.ts && l.ts > (sent[k] || 0)); };
     // ATASKAITOS: oazė neseniai plėšta (ir tavo paties ranka) ir maišas NEpilnas – jos dar nelietinam ~3 val. (skriptas žiūri į kitas / toliau); pilnas maišas – tinka iškart
     const freshPicked = k => { const l = loot[k]; return !!(l && l.ts && l.got < l.cap && now - l.ts < EO_RETURN_MIN[0] * 60000); };
-    const keyOk = c => { const k = c.x + '|' + c.y; if (seen.has(k)) return false; seen.add(k); if (freshPicked(k) || notDueYet(k)) return false; return !((done[k] || 0) > now) || fullAgain(k); };
+    const keyOk = c => { const k = c.x + '|' + c.y; if (seen.has(k)) return false; seen.add(k); if (!protNow() && (freshPicked(k) || notDueYet(k))) return false; return !((done[k] || 0) > now) || fullAgain(k); };   // v23.57: apsaugoje – tik „kol keliauja“ (done)
     const toC = t => ({ x: t.position.x, y: t.position.y, dist: Math.hypot(t.position.x - v.x, t.position.y - v.y) });
     // eilė: artimesnės pirmiau; pilnas praeitas maišas – lyg 30 % arčiau, menkas (<30 %) – lyg dvigubai toliau
     const rank = c => { const l = loot[c.x + '|' + c.y]; return c.dist * (l ? (l.got >= l.cap ? 0.7 : l.got < 0.3 * l.cap ? 2 : 1) : 1); };
@@ -5665,7 +5667,7 @@
         vset('raidBurst', Date.now() + 4 * 60000);
       } else vset('raidBurst', 0);
       const l = loot[c.x + '|' + c.y];
-      done[c.x + '|' + c.y] = now + rand(...EO_RETURN_MIN) * 60000;   // ~3 val.; bet jei ataskaita parodys PILNĄ maišą – oazė tinka iškart (fullAgain), kai kariai grįžta
+      done[c.x + '|' + c.y] = now + (protNow() ? Math.round(2 * c.dist / spdH * 60) + rand(5, 15) : rand(...EO_RETURN_MIN)) * 60000;   // v23.57: apsaugoje – kai kariai grįš; kitaip ~3 val.; bet jei ataskaita parodys PILNĄ maišą – oazė tinka iškart (fullAgain), kai kariai grįžta
       jset('eoDone', done);
       sent[c.x + '|' + c.y] = now;
       for (const kk of Object.keys(sent)) if (now - sent[kk] > 24 * 3600000) delete sent[kk];
@@ -6619,7 +6621,7 @@
         return finishChore();
       }
     }
-    const uKey = Object.keys(per)[0], base = mode === 'ei' ? per[uKey] : Math.max(per[uKey], legFloor());
+    const uKey = Object.keys(per)[0], base = mode === 'ei' ? per[uKey] : legSmall();   // v23.57: legionieriai – nuo 2 (buvo 15: „grupių 1“ su 25 kariais)
     let budget = GM_getValue('flAvail', 0) || 0;                       // kiek karių namie – grupės skirtingo dydžio
     const groups = Math.floor(budget / base);
     const sizes = jget('flSize', {});
@@ -6667,7 +6669,7 @@
       const needOf = sl => { const lk = loot[sl.k], ex = expectedOf(sl); return lk || ex != null ? groupNeed(lk, mode === 'ei', ex) : sizeOf(sl); };
       const elig = slots.map(sl => ({ ...sl, k: sl.x + '|' + sl.y, d: Math.hypot(sl.x - v.x, sl.y - v.y) }))
         .filter(sl => sl.d <= maxDist && !(sent[sl.k] && now < sent[sl.k].t + rt(sl.d)) && !((bad[sl.k] || 0) > now))
-        .filter(sl => !(sl.partial && now - lastOf(sl) < FL_PARTIAL_COOLDOWN_H * 3600000) && !notDueYet(sl))
+        .filter(sl => protNow() || (!(sl.partial && now - lastOf(sl) < FL_PARTIAL_COOLDOWN_H * 3600000) && !notDueYet(sl)))   // v23.57: apsaugoje – kai tik kariai grįžo
         .sort((a, b) => (b.full - a.full) || (((sent[a.k] || {}).t || 0) - ((sent[b.k] || {}).t || 0)) || (a.d - b.d));
       const chosen = []; let evSkipN = 0;
       let scLeft = OASIS_SCOUT ? Math.max(0, (GM_getValue('flSc', 0) || 0) - OASIS_SCOUT_KEEP) : 0;   // +1 žvalgas kiekvienai eilutei, kol jų užtenka
@@ -6677,9 +6679,9 @@
         let need = Math.max(needOf(sl), farM, mode === 'ei' ? 0 : legFloor());
         if (mode !== 'ei') {                                           // v21.76: pelno modelis – gyvūnai atsikuria kelionės metu
           const ex = expectedOf(sl), lk = loot[sl.k], stock0 = ex != null ? Math.min(OASIS_STOCK_MAX, Math.max(0, ex)) : (lk && lk.got ? Math.max(lk.got, 1200) : 1200), stock = lk && lk.cap && lk.got >= lk.cap ? Math.min(OASIS_STOCK_MAX, Math.max(stock0, Math.round(lk.cap * GROUP_MARGIN))) : stock0;   // pilnas maišas = sandėlis ≥ nunešta → būrys auga (kaip anksčiau ×1,5)
-          const ev = oasisEV(stock, sl.d / speed + EV_TILE_AGE_H, legFloor(), Math.min(budget, 300));
+          const ev = oasisEV(stock, sl.d / speed + EV_TILE_AGE_H, legSmall(), Math.min(budget, 300));
           if (!ev) { evSkipN++; continue; }
-          need = ev.n;
+          need = protNow() ? Math.max(needOf(sl), small) : ev.n;          // v23.57: apsaugoje – mažais būriais (nuo 2) į kuo daugiau oazių; pilnas maišas – būrys auga
         }
         if (need > budget) continue;                                   // šiai oazei reikia didesnio būrio nei liko namie – žiūrim kitas
         if (loot[sl.k] && loot[sl.k].lost && now - (loot[sl.k].ts || 0) < LEG_LOSS_SKIP_H * 3600000) continue;   // oazė su nuostoliais – praleidžiam
