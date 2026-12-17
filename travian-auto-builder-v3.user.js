@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.63
+// @version      23.64
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -879,10 +879,10 @@
   const PROT_BURST_H = 2;
   const protBurst = () => Date.now() < (GM_getValue('protBurstUntil', 0) || 0);
   function protWatch(on, now) {
-    if (on) { GM_setValue('protOn', now); if (!GM_getValue('protEnd', 0)) GM_setValue('selfRallyNext', now + rand(8, 12) * 60000); return; }
+    if (on) { GM_setValue('protOn', now); if (!GM_getValue('protOver', 0)) GM_setValue('selfRallyNext', now + rand(8, 12) * 60000); return; }
     const seen = GM_getValue('protOn', 0) || 0;
-    if (!seen || GM_getValue('protEnd', 0) || now - seen > 4 * 24 * 3600000) return;
-    GM_setValue('protEnd', now);
+    if (!seen || GM_getValue('protOver', 0) || now - seen > 4 * 24 * 3600000) return;   // v23.64: buvo „protEnd“ – tą patį raktą (numatomą pabaigą) rašydavo infobox skaitymas, todėl pabaiga niekada nesuveikdavo
+    GM_setValue('protOver', now);
     if (now - (GM_getValue('natSeen', 0) || 0) < PROT_BURST_H * 3600000) { actLog('APSAUGA BAIGĖSI – gyvūnų langas jau vyksta (aptiktas žemėlapyje)', 'w'); return; }
     burstStart('naujoko apsauga baigėsi');
   }
@@ -932,7 +932,7 @@
   }
   async function selfCheckRally() {
     const now = Date.now(); if (now < (GM_getValue('selfRallyNext', 0) || 0) || waveBusy()) return;
-    const protPend = (GM_getValue('protOn', 0) || 0) && !GM_getValue('protEnd', 0) && now - (GM_getValue('protOn', 0) || 0) < 4 * 24 * 3600000;
+    const protPend = (GM_getValue('protOn', 0) || 0) && !GM_getValue('protOver', 0) && now - (GM_getValue('protOn', 0) || 0) < 4 * 24 * 3600000;
     GM_setValue('selfRallyNext', now + (protPend ? rand(8, 12) : rand(55, 70)) * 60000);
     try {
       const r = await fetch('/build.php?gid=16&tt=2', { credentials: 'include' }), d = new DOMParser().parseFromString(await r.text(), 'text/html');
@@ -2905,9 +2905,9 @@
   function duoDayPart() { return duoWeek() % 2 === 0 ? 1 : 2; }
   function duoIsDay() { return duoPart() === duoDayPart(); }
   function duoId() {
-    const vs = allVillages().map(Number).filter(n => n > 0); if (!vs.length) return '';
+    const vs = allVillages().map(Number).filter(n => n > 0); if (!vs.length) return GM_getValue('duoIdC', '');   // v23.64: lobby puslapyje kaimų sąrašo nėra – paskutinis žinomas ID
     const str = location.hostname + '|' + Math.min(...vs) + '|duo-llauriis'; let h = 5381; for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
-    return 'd' + h.toString(36) + Math.min(...vs).toString(36);
+    const id = 'd' + h.toString(36) + Math.min(...vs).toString(36); if (GM_getValue('duoIdC', '') !== id) GM_setValue('duoIdC', id); return id;
   }
   function duoReq(method, sub, body) {
     return new Promise((res, rej) => { const id = duoId(); if (!id) return rej(new Error('nėra paskyros ID'));
@@ -2962,6 +2962,21 @@
   function duoGate() {                                                    // null – įprasta logika (dieninė / išj.); true – pauzė; false – dirbti
     if (!duoPart() || duoIsDay()) return null;
     return !duoNightOpen();
+  }
+  // v23.64: DUALAS – ne savo pamainoje dalis ATSIJUNGIA (po 1–5 min.), lobby laukia ir, prasidėjus pamainai, spaudžia „Žaisti dabar“
+  function duoLogoutPlan(why) {
+    if (!duoPart()) return false;
+    try { if (wavesActive()) return false; } catch (e) {}                   // bangų planas – liekam žaidime
+    if (Date.now() - (GM_getValue('reloginTs', 0) || 0) < 10 * 60000) return false;   // ką tik prisijungta – neblaškom (pasenusi būsena)
+    let at = GM_getValue('duoOutAt', 0) || 0;
+    if (!at || Date.now() - at > 30 * 60000) { at = Date.now() + rand(60, 300) * 1000; GM_setValue('duoOutAt', at); log(`Dualas: ${why} – atsijungsiu po ~${Math.round((at - Date.now()) / 60000)} min.`); }
+    setStatus(`dualas (${duoPart()} dalis): ${why} – atsijungiu ${hms(at)}`);
+    later(Math.max(1, (at - Date.now()) / 1000), () => {
+      if (!duoPart() || !inPause() || !enabled()) { GM_setValue('duoOutAt', 0); return navTo('/dorf1.php'); }
+      GM_setValue('duoOutAt', 0); actLog(`Dualas: atsijungiu (${why})`);
+      const a = document.querySelector('a[href*="logout"]'); if (a) hClick(a); else location.href = '/logout';
+    });
+    return true;
   }
   function duoTick() {                                                    // kas 60 s: publikavimas / būsenos skaitymas / pamainos pradžia
     if (!duoPart()) return;
@@ -5648,7 +5663,7 @@
   // Todėl gynyba ir premija skaičiuojamos × animalGrow(): iš ataskaitų išmoktas faktinės / prognozuotos gynybos santykis (kol nėra duomenų – ANIMAL_GROW_DEFAULT)
   const ANIMAL_GROW_DEFAULT = 2.0;
   const animalGrow = () => { if (protNow()) return 1; const g = jget('oaGrow', null); return Math.min(3, Math.max(1, g && g.n ? g.r : ANIMAL_GROW_DEFAULT)); };   // v23.41: naujoko apsaugos metu nauji gyvūnai neatsiranda (Travian pagalba) – ×1
-  const protNow = () => { const on = GM_getValue('protOn', 0) || 0; return !!on && !GM_getValue('protEnd', 0) && Date.now() - on < 3 * 3600000; };
+  const protNow = () => { const on = GM_getValue('protOn', 0) || 0; return !!on && !GM_getValue('protOver', 0) && Date.now() - on < 3 * 3600000; };
   // OAZIŲ MINIMUMAS: šiame serveryje (ts50.x5) gyvūnai atsiranda ištuštintose oazėse – 15 legionierių žūdavo. Todėl į oazę – bent 50.
   // Tik šiam serveriui (pagal domeną); naujame serveryje lieka 15. Galima keisti GM reikšme 'oasisLegMin' (0 = išjungta).
   const OASIS_LEG_MIN_HOSTS = { 'ts50.x5.international.travian.com': 50 };
@@ -11202,6 +11217,7 @@
     if (dumpCheck()) return;
     if (await dodgeCheck()) return;
     if (preNightStep()) return;                                           // v22.78: prieš nakties pauzę – kariai iš visų resursų visuose kaimuose
+    if (duoPart() && inPause() && duoLogoutPlan(duoIsDay() ? 'dienos pamaina baigta (nakties pauzė)' : 'ne mano pamaina')) return;   // v23.64
     if (duoPart() && !duoIsDay() && inPause()) { setStatus(`dualas (${duoPart()} dalis): šią savaitę NAKTIES pamaina – laukiu, kol dieninė užmigs`); const chk = () => { if (duoNightOpen() && enabled()) navTo('/dorf1.php'); else setTimeout(chk, rand(120, 240) * 1000); }; return setTimeout(chk, rand(60, 120) * 1000); }   // v23.55: neveikianti pusė – jokių puslapių
     if (inPause()) { const nap = pauseNap(); setStatus(NIGHT_GLANCE ? `nakties pauzė (kas ~${PAUSE_GLANCE[0]}–${PAUSE_GLANCE[1]} min. žvilgteliu į kaimus)` : 'nakties pauzė – miegu'); return later(nap.sec, () => { GM_setValue('navTs', Date.now()); navTo(nap.url); }); }
     if (breakCheck()) return;
@@ -11521,9 +11537,10 @@
     if (document.querySelector('input[type=password]')) { log('Lobby prašo prisijungti – to nedarau'); return; }
     const brk = (GM_getValue('breakEnd', 0) || 0) - Date.now();
     const wv = (() => { try { return wavesActive(); } catch (e) { return false; } })();
+    const duoNight = (() => { try { return duoPart() && !duoIsDay(); } catch (e) { return false; } })();   // v23.64: dualo nakties dalis – laukia savo lango (Firebase)
     const wait = wv ? rand(25, 150) : inPause() ? pauseWakeSec() : Math.max(rand(25, 150), onBreakNow() ? brk / 1000 + rand(20, 240) : 0);          // naktį – tik ryte, per pertrauką – po jos, kaip žmogus; v22.01: aktyvus bangų planas / kampanija – grįžtam iškart, net naktį
     if (wv) actLog('Lobby: išmesta iš žaidimo, o bangų planas / kampanija aktyvi – grįžtu į žaidimą po ' + Math.round(wait) + ' s');
-    later(wait, () => {
+    const relogin = () => {
       if (Date.now() - (GM_getValue('reloginTs', 0) || 0) < 10 * 60000) { log('Ką tik bandyta grįžti – laukiu'); return later(rand(600, 900), () => location.reload()); }
       const btns = [...document.querySelectorAll('button.playNow, button, a')].filter(b => b.offsetParent && /žaisti dabar|play now|jetzt spielen/i.test(b.textContent));
       // Kortelė = artimiausias tėvas, kuriame yra tik vienas „Žaisti dabar“; jos tekste turi būti pasaulio pavadinimas (tikslus žodis, kad „30“ nesutaptų su „3“)
@@ -11542,7 +11559,13 @@
       if (!onBreakNow() && Date.now() >= (GM_getValue('sessEnd', 0) || 0)) GM_setValue('sessEnd', 0);   // pertrauka / dar neišsekusi sesija neprarandama
       log('Lobby: grįžtu į žaidimą'); actLog('Lobby: grįžtu į žaidimą');
       hClick(btn);
-    });
+    };
+    if (duoNight && !wv) {                                                  // v23.64: nakties dalis – kas 2–4 min. tikrina, ar dieninė jau miega; tada „Žaisti dabar“
+      const loop = async () => { try { await duoPoll(); } catch (e) {} if (enabled() && duoNightOpen()) { actLog(`Dualas (${duoPart()} dalis): mano pamaina – prisijungiu`); return later(rand(20, 90), relogin); } later(rand(120, 240), loop); };
+      later(rand(5, 20), loop);
+      return;
+    }
+    later(wait, relogin);
     return;
   }
 
