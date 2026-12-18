@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.74
+// @version      23.75
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -6218,7 +6218,17 @@
   const plStatsGet = now => { if (!plMemo || Math.abs(now - plMemo.t) > 60000) plMemo = { t: now, s: jget('plStats', null) }; return plMemo.s; };
   const plBigPop = (f, now = Date.now()) => { const s = plStatsGet(now); if (!s || !f || isNatar(f)) return 0; return (f.uid && s.big && s.big[f.uid]) || (s.names && s.names[plKey(f.player)]) || 0; };
   const plAllyFarmed = (f, now) => !!(f && f.allyFarm && now - f.allyFarm < PL_ALLY_H * 3600000);
-  const plBlocked = (f, now = Date.now()) => !!plBigPop(f, now) && !plAllyFarmed(f, now);
+  // v23.75 (tavo taisyklė 2026-12-18: „jei kiti fermina – didelis ar ne didelis, jis yra ferma“): didesnis žaidėjas puolamas (ir per fermų sąrašus), jei per PL_ALLY_H val.
+  //  KITI jį plėšė be nuostolių (kaimo kortelė / aljanso ataskaitos) – be jokio jungiklio; jungiklis „Turtingi kaimai – pulti visada“ – dar ir kai MŪSŲ žvalgyba rado daug resursų
+  let plRaidsC = null, plRaidsT = 0;
+  const plRaids = () => { const t = Date.now(); if (!plRaidsC || t - plRaidsT > 3000) { plRaidsC = jget('raids', {}) || {}; plRaidsT = t; } return plRaidsC; };
+  const plRichOk = (f, now) => {
+    if (!f) return false;
+    const r = plRaids()[f.x + '|' + f.y]; if (!r) return false;
+    if ((r.ally && r.ally.units === 0 && (r.ally.loot || 0) > 0 && now - (r.ally.ts || 0) < PL_ALLY_H * 3600000) || (r.allyClean && now - r.allyClean < PL_ALLY_H * 3600000)) return true;   // kiti plėšia be nuostolių – ferma
+    return richAnyOf(r, now);                                             // jungiklis ĮJ. + mūsų žvalgyba: daug resursų
+  };
+  const plBlocked = (f, now = Date.now()) => !!plBigPop(f, now) && !plAllyFarmed(f, now) && !plRichOk(f, now);
   const vlPassive = (f, now) => !plBlocked(f, now) && (f.st === 'NEAKTYVUS' || f.st === 'galbūt neaktyvus' || !!(f.allyFarm && now - f.allyFarm < 48 * 3600000) || !!(f.surrFarm && now - f.surrFarm < SURR_KEEP_H * 3600000) || !!(RAID_NATARS && isNatar(f)));
   function vlSafe(f, r, now) {
     if (!r || (r.block || 0) > now || scoutBarred(r, f, now)) return false;
@@ -6338,7 +6348,8 @@
       let info;
       try { await sleep(rand(1800, 4200)); info = await tileFetch(t.x, t.y); } catch (e) { log('Kaimo kortelė ' + k + ': klaida ' + (e && e.message)); break; }
       n++;
-      const now = Date.now(), raids = jget('raids', {}), st = raids[k] || { good: 0, bad: 0 }, farms = jget('farms', {}), f = farms[k];
+      const now = Date.now(), raids = jget('raids', {}), st = raids[k] || { good: 0, bad: 0 }, farms = jget('farms', {});
+      const fId = Object.keys(farms).find(id => farms[id] && farms[id].x === t.x && farms[id].y === t.y), f = fId ? farms[fId] : null;   // v23.75: „farms“ raktai – kaimo id, ne koordinatės (anksčiau žyma „aljansas plėšia“ niekada neužsiskaitydavo)
       const dist = v ? Math.hypot(t.x - v.x, t.y - v.y) : 10, oneWay = dist / FL_SPEED_EI * 3600000;
       // mūsų pačių ataskaitos (jau perskaitytos ar dar ne) – praleidžiam: radimas šalia mūsų siuntimo laiko
       const ours = r => (st.lastRaidTs && Math.abs(r.ts - st.lastRaidTs) < 120000) || (st.last && r.ts >= st.last - 60000 && r.ts - st.last <= oneWay + 25 * 60000);
@@ -6354,7 +6365,7 @@
         const loot = Math.max(...full.filter(r => now - r.ts < 3 * 3600000).map(r => r.got), nw.got);
         st.ally = { def: null, defInf: null, units: 0, loot, lost: 0, ts: nw.ts, src: 'kortelė' };
         if (st.scoutRes === undefined) { st.scoutRes = 1; st.def = 0; st.defInf = 0; st.defUnits = 0; st.defTs = nw.ts; st.scouted = st.scouted || nw.ts; }   // kiti neša grobį be nuostolių – laikom be gynėjų
-        if (f && !isMyAlly(f)) { f.allyFarm = now; farms[k] = f; jset('farms', farms); }
+        if (f && !isMyAlly(f)) { f.allyFarm = now; farms[fId] = f; jset('farms', farms); }
         if (full.length >= 2 && full.reduce((a, r) => a + r.got, 0) / full.length >= 2500) st.rich = { ts: now, n: full.length, avg: Math.round(full.reduce((a, r) => a + r.got, 0) / full.length) };
         raids[k] = st; jset('raids', raids);
         if (loot >= HOT_MIN_LOOT) hot++;
