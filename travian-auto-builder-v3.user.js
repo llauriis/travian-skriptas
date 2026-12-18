@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.69
+// @version      23.70
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -7788,7 +7788,7 @@
     return { net, deficit, target, est, way, gap: Math.max(0, Math.floor(target - est - way)) };
   }
   function cropFeedChore() {
-    if (!SUPPLY || ROLE === 'HAMMER' || mktNoSend() || Date.now() < (vget('cropFeedNext', 0) || 0)) return false;
+    if (!SUPPLY || ROLE === 'HAMMER' || mktNoSend() || Date.now() < (vget('cropFeedNext', 0) || 0) || defGuard(DID)) return false;   // v23.70: ginamas kaimas grūdų neveža
     const vs = ownVillageList();
     const hv = hammerList().filter(h => h.x !== null && String(h.did) !== String(DID) && (() => { const g0 = cropGap(h.did, CROP_HAMMER_H, CROP_DATA_MAX_MIN); return g0 && g0.gap >= CROP_FEED_MIN; })()).sort((a, b) => hammerScore(a, DID) - hammerScore(b, DID))[0] || hammerList()[0];   // v22.75: artimiausias HAMMER, kuriam trūksta grūdų   // v22.74: HAMMER, kuriam trūksta grūdų
     if (!hv || hv.x === null || String(hv.did) === String(DID)) return false;
@@ -7809,6 +7809,92 @@
     jset('supplyPlan', { did: String(hv.did), x: hv.x, y: hv.y, send: [0, 0, 0], crop: send, route: true });
     startChore('supply', '/build.php?gid=17&t=5');
     return true;
+  }
+  // ---- v23.70: GINAMO KAIMO GRŪDAI (tavo taisyklė 2026-12-18; gyvai x5: 60 000 gynėjų A kaime, grūdų liko ~10 min., nes kaimas juos buvo išsiuntęs) ----
+  //  • GINAMAS kaimas = puolamas IR į jį siunčiami gynėjai (skripto – „helpSent“; tavo paties – kai puolamo kaimo grūdų balansas neigiamas).
+  //    Iš jo grūdai NEIŠVEŽAMI: visi siuntimai eina per onSupply – ten grūdai nuimami; turgaus mainuose grūdai neatiduodami. NPC – neliečiamas (tavo žodžiai).
+  //  • Skriptas apskaičiuoja, kiek gynėjai suvalgys iki puolimo + DEF_FEED_AFTER_MIN (kol grįš – grąžinimas returnHelpCheck), atima tai, kas yra ir kas pakeliui,
+  //    ir trūkstamą dalį atveža ARTIMIAUSI kaimai (ir HAMMER), tiek, kiek telpa į klėtį. Rėmėjas pasilieka ≥ 35 % klėties ir 8 val. savo valgymui.
+  const DEF_FEED_AFTER_MIN = 30, DEF_GUARD_MAX_H = 6, DEF_FEED_KEEP = 0.35, DEF_FEED_MIN = 300, DEF_FEED_LOOK_MIN = 30;
+  const HERO_UPK = 6;
+  function defHelpOf(did, now = Date.now()) { return (jget('helpSent', []) || []).filter(e => e && e.a === String(did) && !e.back && !e.dodge && now - e.aT < DEF_GUARD_MAX_H * 3600000); }
+  function defAttT(did, now = Date.now()) { const t = ((jget('incoming', {}) || {})[String(did)]) || 0; return t > now - DEF_FEED_AFTER_MIN * 60000 && t - now < 3 * 3600000 ? t : 0; }
+  function defGuard(did) {
+    did = String(did); const now = Date.now();
+    if (defHelpOf(did, now).length) return true;                            // skriptas siuntė gynėjus, jie dar negrąžinti
+    if (!defAttT(did, now)) return false;
+    const s = (jget('villStock', {}) || {})[did];
+    if (String(did) === String(DID)) { const n = cropNet(); if (n !== null) return n < 0; }
+    return !!(s && s.prod && (s.prod[3] || 0) < 0 && now - s.ts < 3 * 3600000);   // puolamas ir valgo daugiau, nei gamina (gynėjus atsiuntei pats)
+  }
+  // kiek grūdų ginamam kaimui D dar trūksta iki gynėjų grąžinimo
+  function defFeedGap(D, now = Date.now()) {
+    D = String(D);
+    const t = (jget('villStock', {}) || {})[D]; if (!t || !t.cg || !t.have || !t.prod || t.prod.length < 4) return null;
+    const hs = defHelpOf(D, now), endT = Math.max(defAttT(D, now), ...hs.map(e => e.aT)) + DEF_FEED_AFTER_MIN * 60000;
+    if (endT <= now) return null;
+    const H = 3600000, p0 = t.prod[3] || 0;
+    const late = hs.filter(e => (e.upk || 0) > 0 && (e.arr || 0) > t.ts);     // gynėjai, atvykę po sandėlio matymo (ar dar atvyksiantys) – balanse dar neįskaičiuoti
+    let est = t.have[3] + p0 * (now - t.ts) / H;
+    for (const e of late) est -= e.upk * Math.max(0, now - e.arr) / H;
+    const vs = ownVillageList(), b = vs.find(v => v.did === D); let way = 0;
+    for (const e of (jget('sentLog', []) || [])) {                         // grūdai, išsiųsti PO sandėlio matymo: jau atvežti – į atsargą, dar keliauja – „pakeliui“
+      if (!e || e.to !== D || !((e.amt || [])[3] > 0) || e.ts <= t.ts) continue;
+      const f = vs.find(v => v.did === e.from), dist = f && b && f.x !== null && b.x !== null ? Math.hypot(f.x - b.x, f.y - b.y) : 30;
+      if (e.ts + dist / MERCH_SPEED * H <= now) est += e.amt[3]; else way += e.amt[3];
+    }
+    est = Math.max(0, Math.min(t.cg, est));
+    let use = -p0 * (endT - now) / H;
+    for (const e of late) use += e.upk * (endT - Math.max(now, e.arr)) / H;
+    const netNow = p0 - late.filter(e => e.arr <= now).reduce((a, e) => a + e.upk, 0);
+    return { gap: Math.max(0, Math.ceil(use - est - way)), use: Math.round(use), est: Math.round(est), way, netNow, endT, cg: t.cg, age: (now - t.ts) / 60000, b };
+  }
+  const defFeedKeepOf = (cg, prod3, tres = 0) => Math.max(Math.ceil(DEF_FEED_KEEP * cg), Math.ceil(CROP_HAMMER_H * Math.max(0, -(prod3 || 0))), tres || 0);
+  function defFeedCheck() {
+    if (!SUPPLY || mktNoSend()) return false;
+    const now = Date.now();
+    try { noteStock(); } catch (e) {}
+    if (now - (GM_getValue('defFeedTs', 0) || 0) < 60000) return false;
+    const inc = jget('incoming', {}) || {}, hsAll = jget('helpSent', []) || [];
+    const Ds = [...new Set([...Object.keys(inc), ...hsAll.map(e => e && e.a).filter(Boolean)])].filter(d => defGuard(d));
+    if (!Ds.length) return false;
+    const vs = ownVillageList(), stock = jget('villStock', {}) || {}, busy = jget('defFeedBusy', {}) || {}, mc = ((jget('mktCfg', {}) || {}).v) || {};
+    for (const D of Ds) {
+      const A = vs.find(v => v.did === D); if (!A || A.x === null) continue;
+      const g = defFeedGap(D, now);
+      const lookKey = 'defFeedLook@' + D;
+      const noData = !stock[D] || !stock[D].cg || !stock[D].prod;
+      if ((noData || (g && g.age > DEF_FEED_LOOK_MIN)) && String(D) !== String(DID) && now - (GM_getValue(lookKey, 0) || 0) > 20 * 60000) {   // ginamo kaimo duomenys seni – nueinam pažiūrėti (kiek grūdų, koks balansas)
+        GM_setValue(lookKey, now); log(`GYNĖJŲ GRŪDAI: „${A.name}“ sandėlio duomenys ${g ? Math.round(g.age) + ' min. senumo' : 'nežinomi'} – einu pažiūrėti`);
+        GM_setValue('navTs', now); navTo('/dorf1.php?newdid=' + D); return true;
+      }
+      if (!g || g.gap < DEF_FEED_MIN) continue;
+      const leftH = (g.endT - now) / 3600000;
+      const cand = vs.filter(v => v.did !== D && v.x !== null && !defGuard(v.did) && !newvActive(v.did) && !(busy[v.did] > now)
+        && (mc[v.did] || {}).mode !== 'off' && (mc[v.did] || {}).crop !== false && (((GM_getValue('blv@' + v.did, {}) || {})[17]) || 0) >= 1).map(v => {
+        const s = stock[v.did], d = Math.hypot(v.x - A.x, v.y - A.y), eta = d / MERCH_SPEED;
+        if (!s || !s.cg || !s.have || now - s.ts > 3 * 3600000) return null;
+        const have = Math.max(0, Math.min(s.cg, s.have[3] + ((s.prod || [])[3] || 0) * (now - s.ts) / 3600000));
+        const free = Math.floor(have - defFeedKeepOf(s.cg, (s.prod || [])[3]));
+        return free >= DEF_FEED_MIN && eta < leftH ? { ...v, d, eta, free } : null;
+      }).filter(Boolean).sort((a, b) => a.d - b.d);
+      const c = cand[0];
+      if (!c) {
+        if (now - (GM_getValue('defFeedNoLog@' + D, 0) || 0) > 15 * 60000) { GM_setValue('defFeedNoLog@' + D, now); log(`GYNĖJŲ GRŪDAI: „${A.name}“ trūksta ~${g.gap} (suvalgys ~${g.use} iki ${hhmm(g.endT)}, yra ~${g.est} + pakeliui ${g.way}) – nėra kaimo, kuris spėtų atvežti`); actLog(`GYNĖJŲ GRŪDAI: „${A.name}“ trūksta ~${g.gap} – nėra iš ko atvežti`, 'w'); }
+        continue;
+      }
+      const room = Math.floor(0.95 * g.cg - Math.max(0, g.est + Math.min(0, g.netNow) * c.eta) - g.way);
+      const send = Math.min(g.gap, Math.max(0, room), c.free);
+      if (send < DEF_FEED_MIN) continue;
+      log(`GYNĖJŲ GRŪDAI: „${A.name}“ gynėjai suvalgys ~${g.use} iki ${hhmm(g.endT)}, yra ~${g.est} + pakeliui ${g.way} → „${c.name}“ (${c.d.toFixed(1)} lauk.) veža ${send}`);
+      actLog(`GYNĖJŲ GRŪDAI: ${c.name} → ${A.name}: ${send}`);
+      setStatus(`gynėjų grūdai: „${c.name}“ → „${A.name}“ ${send}`);
+      GM_setValue('defFeedTs', now);
+      jset('supplyPlan', { did: D, x: A.x, y: A.y, send: [0, 0, 0], crop: send, defFeed: true });
+      startChoreFast('supply', String(c.did) === String(DID) ? '/build.php?gid=17&t=5' : `/build.php?newdid=${c.did}&gid=17&t=5`);
+      return true;
+    }
+    return false;
   }
   // v22.06: STATYBŲ RĖMIMAS (jungiklis lange „Turgus“): kai kaimui trūksta resursų kitam plano pastatui, jų atsiunčia kaimas, kuris tos žaliavos turi DAUGIAUSIA
   // (atskaičius jo paties rezervą). Siunčiama tik trūkstama dalis, atsižvelgiant į pakeliui esančius siuntinius ir gavėjo sandėlio talpą.
@@ -7916,8 +8002,19 @@
     const room = (fm ? +fm[1] : 0) * capM;
     const ix = c.querySelector('input[name=x]'), iy = c.querySelector('input[name=y]');
     const ins = ['lumber', 'clay', 'iron', 'crop'].map(n => c.querySelector(`input[name=${n}]`));
-    if (!p || !ix || !iy || ins.slice(0, 3).some(i => !i) || !room) { setStatus('resursų siuntimas: forma kitokia / nėra prekeivių'); return finishChore(); }
+    if (!p || !ix || !iy || ins.slice(0, 3).some(i => !i) || !room) { if (p && p.defFeed) { const bz = jget('defFeedBusy', {}) || {}; bz[String(DID)] = Date.now() + 10 * 60000; jset('defFeedBusy', bz); } setStatus('resursų siuntimas: forma kitokia / nėra prekeivių'); return finishChore(); }
     let send = [...p.send.slice(0, 3), p.crop || 0], tot = send.reduce((a, b) => a + b, 0);
+    if (p.defFeed) {                                                       // v23.70: gynėjų grūdai – kiekis pagal TIKRĄ šio kaimo sandėlį (rėmėjas pasilieka savo dalį)
+      const st = stockInfo(); let tres = 0; try { tres = trainReserve()[3] || 0; } catch (e) {}
+      send = [0, 0, 0, Math.max(0, Math.min(p.crop || 0, Math.floor(st.have[3] - defFeedKeepOf(st.cg, cropNet(), tres))))];
+      { const bz = jget('defFeedBusy', {}) || {}; bz[String(DID)] = Date.now() + 3 * 60000; jset('defFeedBusy', bz); }   // nepavykus – kitas bandymas iš kito kaimo
+      if (String(p.did) === String(DID) || send[3] < DEF_FEED_MIN) { const bz = jget('defFeedBusy', {}) || {}; bz[String(DID)] = Date.now() + 10 * 60000; jset('defFeedBusy', bz); log(`Gynėjų grūdai: šiame kaime atliekamų grūdų nėra (${send[3]}) – renkuosi kitą`); return finishChore(); }
+    }
+    if (send[3] > 0 && defGuard(DID)) {                                    // v23.70: GINAMAS kaimas – grūdai lieka gynėjams
+      log(`Ginamas kaimas: grūdai (${send[3]}) neišvežami – lieka gynėjams${p.dump ? ' (gelbėjimas)' : ''}`); send[3] = 0;
+      if (send[0] + send[1] + send[2] < 1) { setStatus('ginamas kaimas – grūdų neišvežu'); return finishChore(); }
+    }
+    tot = send.reduce((a, b) => a + b, 0);
     if (tot > room) send = send.map(v => Math.floor(v * room / tot));            // tilpti į laisvus prekeivius
     // v22.34: žaidimas paskirties kaimą ieško tik koordinačių laukeliui PRARADUS FOKUSĄ (blur / focusout) – be to „Žaidėjas: -“ ir mygtukas lieka pilkas
     const blurIt = el => { el.dispatchEvent(new FocusEvent('focusout', { bubbles: true })); el.dispatchEvent(new FocusEvent('blur')); };
@@ -8615,13 +8712,18 @@
         if (!units.length) { if (DEF_UNITS.some(u => (cnt[u] || 0) > 0) && !bAtt) log(`Gynėjai iš „${B.name}“ nespės į „${A.name}“ (${d.toFixed(1)} lauk., liko ${Math.round(left / 60)} min.)`); continue; }
         jset('raidTarget', { x: A.x, y: A.y, troops: Object.fromEntries(units.map(u => [u, 'max'])), name: 'gynėjų pastiprinimas', player: A.name, reinf: true });
         log(`PUOLIMAS į „${A.name}“ po ${Math.round((aT - now) / 60000)} min.: siunčiu ${units.join(', ')} iš „${B.name}“`);
-        { const hs = jget('helpSent', []).filter(e => now - e.aT < 24 * 3600000); hs.push({ a: aDid, aT, b: B.did }); jset('helpSent', hs); }
+        { const hs = jget('helpSent', []).filter(e => now - e.aT < 24 * 3600000);
+          const hasH = units.includes('t11'), du = units.filter(u => u !== 't11'), slow = Math.min(...du.map(u => DEF_SPEED[u] || 5), hasH ? heroBaseSpeed() : 99);   // v23.70: kiek valgys ir kada atvyks (ginamo kaimo grūdams)
+          const upk = du.reduce((a, u) => a + (cnt[u] || 0) * (UPK[u] || 1), 0) + (hasH ? HERO_UPK : 0), arr = now + Math.round(travelSec(d, slow, hasH ? { hero: 1, own: 1 } : {}) * 1000);
+          hs.push({ a: aDid, aT, b: B.did, upk, arr }); jset('helpSent', hs); }
         setStatus(`gynėjai iš „${B.name}“ → „${A.name}“`);
         GM_setValue('chore', 'raidSend'); GM_setValue('choreTs', Date.now()); GM_setValue('navTs', Date.now());
         navTo(`/build.php?gid=16&tt=2&x=${A.x}&y=${A.y}&newdid=${B.did}`);
         return true;
       }
     }
+    // 2b) v23.70: ginamo kaimo grūdai – kiti kaimai atveža tai, ką gynėjai suvalgys iki grąžinimo
+    try { if (defFeedCheck()) return true; } catch (e) {}
     // 3) Artimiausias puolimas ≤ 25 min. kitame kaime (ten dar neišvesta) – pereinam ten (išvedimas, resursų gelbėjimas)
     const soon = all.find(([d, t]) => t - now < 25 * 60000 && (Math.abs((GM_getValue('dodgeAt@' + d, 0) || 0) - t) > 2 * 60000 || dumpDue(d, t)));   // v22.27: ir neatliktas gelbėjimo ėjimas
     if (!soon || soon[0] === String(DID)) return false;
@@ -8886,6 +8988,7 @@
   // Ar šį pasiūlymą galima ir verta priimti dabar (resursų likutis, vieta sandėlyje, prekeiviai)
   function tradeOk(c, have, st, freeM) {
     if (c.get < 0 || c.give < 0 || c.get === c.give || !c.wAmt || !c.enabled) return false;
+    if (c.give === 3 && defGuard(DID)) return false;                                           // v23.70: ginamas kaimas grūdų neatiduoda
     if (c.get === 3) return false;                                                               // grūdų čia NEimam – grūdus tvarko atskiras pirkimas (iki ~50 % klėties)
     if (c.gAmt < c.wAmt * TRADE_MIN_RATIO) return false;                                         // ne mano naudai
     const keep = c.give === 3 ? Math.max(TRADE_KEEP, Math.round(TRADE_KEEP_CROP * st.cg)) : TRADE_KEEP;
@@ -11461,6 +11564,7 @@
     // Naktis: 1 fazė (laiko perskaitymas, gynėjų pastiprinimas) baigta – „vėl einu miegoti“; 2 fazei pažadins sargybos langas (atvykimas − NIGHT_DEF_BEFORE_MIN)
     if ((GM_getValue('defUntil', 0) || 0) > Date.now() && (() => { const ex = jget('incomingExact', {}) || {}, inc = jget('incoming', {}) || {}; return Object.keys(ex).some(d => ex[d] && (inc[d] || 0) > Date.now()); })()) { GM_setValue('defUntil', 0); log('Naktis: puolimo laikas žinomas, gynyba suplanuota – grįžtu miegoti iki sargybos lango'); }
     try { if (await returnHelpCheck()) return; } catch (e) {}
+    try { if (defFeedCheck()) return; } catch (e) {}                       // v23.70: ir po puolimo, kol gynėjai negrąžinti
     if (dumpCheck()) return;
     if (await dodgeCheck()) return;
     if (preNightStep()) return;                                           // v22.78: prieš nakties pauzę – kariai iš visų resursų visuose kaimuose
