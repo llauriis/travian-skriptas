@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.73
+// @version      23.74
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -3445,7 +3445,19 @@
       log('Antro kaimo fokusas įjungtas (laukai vidutiniškai', avg.toFixed(1) + ')');
     }
     const lv = vget('blv', {}) || {};
-    return (lv[25] || 0) < 10 || (stGet().have || 0) < 3;
+    if ((lv[25] || 0) < 10) return true;
+    if ((stGet().have || 0) >= 3) return false;
+    return !settleGap();                                                  // v23.74: iki kultūros taškų dar toli – netaupom tuščiai
+  }
+  // v23.74 (gyvai x3 18.12: Rezidencija 10, taškų trūko ~16 val., o auto įkūrimas įsikūrėjus ruošia tik likus 8 val. – kaimas stovėjo, sandėlis pilnėjo):
+  // kol iki kultūros taškų > EXP_PREP_H val. – auginam kaimą (tavo taisyklė): resursų laukai + pigūs žemo lygio pastatai (iki EARLY_BLD_MAX); kariai – ne.
+  // Likus ≤ EXP_PREP_H val. (ar auto įkūrimas jau ruošia įsikūrėjus) – vėl taupom įsikūrėjams.
+  function settleGap() {
+    if (!SETTLE_FOCUS || allVillages().length > 1 || !vget('focusOn', false)) return false;
+    const lv = vget('blv', {}) || {};
+    if ((lv[25] || 0) < 10 || (stGet().have || 0) >= 3) return false;
+    if (expProdHold()) return false;
+    return cpEtaH() > EXP_PREP_H;
   }
   // Įkūrus 2 kaimą: 1 kaime EI_RUSH_H val. nieko nestatom – visi resursai Imperatoriaus raiteliams (ir žvalgams)
   const EI_RUSH_ON = false;           // 12 val. statybų užšaldymas 1 kaime po 2 kaimo įkūrimo – IŠJUNGTAS (tinka ne visoms situacijoms; gyvai 1 kaimas be naudos stovėjo ~12 val.)
@@ -3600,7 +3612,7 @@
     const nonCrop = fields.filter(f => f.gid !== 4);
     const avgNC = nonCrop.length ? nonCrop.reduce((a, f) => a + effLvl(f), 0) / nonCrop.length : 0;
     // v21.60: fermose (RESOURCE) pastatai NEBELAUKIA laukų – kaimas turi pasistatyti kuo greičiau, statoma nuolat pagal planą
-    const EARLY = ROLE !== 'RESOURCE_START' && ROLE !== 'RESOURCE' && avgNC < EARLY_FIELDS_UNTIL;
+    const EARLY = (ROLE !== 'RESOURCE_START' && ROLE !== 'RESOURCE' && avgNC < EARLY_FIELDS_UNTIL) || settleGap();   // v23.74: laukiant kultūros taškų – tik pigūs žemi pastatai
     if (FOCUS) free = { ...free, field: false };
     const res = {};
     const done = { field: !free.field, building: !free.building || blockedB };
@@ -9921,7 +9933,7 @@
     if (ROLE === 'RESOURCE' && tc.mode === 'off' && naManual !== 'off' && !nightArmyNow() && !emergOn() && defArmyTrain()) return true;   // v22.33: numatytasis „off“ – pastatytas DEF kaimas vis tiek gamina gynėjus iki tikslo
     if (tc.mode === 'off' && !((nightArmyNow() || emergOn()) && naManual !== 'off')) return false;   // v22.26: ir avarinis režimas   // naktį (nakties kariai) numatytasis „off“ OFF kaime apeinamas; ranka išjungtas – ne
     if (tc.mode === 'custom') return trainCustom(tc);
-    if (settleFocus()) return false;                                     // taupom Rezidencijai ir įsikūrėjams
+    if (settleFocus() || settleGap()) return false;                      // taupom Rezidencijai ir įsikūrėjams; v23.74: laukiant taškų – resursai laukams ir pastatams
     if (ROLE === 'RESOURCE') return defArmyTrain();                      // v22.33: pastatytas DEF kaimas – gynėjai iki DEF_ARMY_GOAL; kitaip fermose kariai automatiškai negaminami
     if (!MILITARY_ROLES.includes(ROLE)) return false;
     const naNow = nightArmyNow() || emergOn() || preNightNow();         // v22.78: ir prieš naktį                             // v22.26: avarinis – kaip nakties kariai (visi resursai); v22.11: nakties kariai – iš visų resursų, nelaukiant trainNext
