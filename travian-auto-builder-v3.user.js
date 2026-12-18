@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.71
+// @version      23.72
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1932,7 +1932,7 @@
           ${t.mode === 'grv' && t !== targets.find(q => q.mode === 'grv') ? `<span style="color:#a33"> · griovimo serija – kaip prie pirmo „Griauti“ kaimo</span>` : ''}
           ${t.mode === 'real' || (t.mode === 'grv' && t === targets.find(q => q.mode === 'grv')) ? `<div style="margin:3px 0 0 16px;background:#fee;padding:3px;border-radius:4px">${t.mode === 'grv' ? '<b>GRIOVIMO SERIJA</b> – kiekvieną ciklą eina į atsitiktinį „Griauti“ kaimą (ne tą patį kaip praeitą kartą), fake – į visus kitus pažymėtus.<br>' : ''}Katapultų taikinys <select data-c1 style="${inp}">${cats}</select> 2-as <select data-c2 style="${inp}"><option value="0">—</option>${cats}</select>
             ${(t.legs || []).map((l, j) => `<div data-j="${j}" style="margin:3px 0">${j + 1}. iš <select data-did style="${inp}">${opt}</select> ${unitIn('data-ru', l.u)} <button data-del>✕</button></div>`).join('')}
-            <button data-add>+ banga</button> <span style="color:#666">(eilės tvarka – nusileidimo tvarka; ALL = visi namie; 90% = 90 % visų kaimo tos rūšies karių)</span></div>` : ''}</div>`).join('') : '<i>Įrašyk žaidėją ir spausk „Rasti kaimus“ arba įrašyk koordinates.</i>';
+            <button data-add>+ banga</button> <button data-copy>+ kopijuoti</button> <span style="color:#666">(eilės tvarka – nusileidimo tvarka; ALL = visi namie; 90% = 90 % visų kaimo tos rūšies karių)</span></div>` : ''}</div>`).join('') : '<i>Įrašyk žaidėją ir spausk „Rasti kaimus“ arba įrašyk koordinates.</i>';
       [...$('abOpT').children].forEach(row => {
         const t = targets[+row.dataset.i]; if (!t) return;
         row.querySelector('[data-mode]').onchange = e => { t.mode = e.target.value; if ((t.mode === 'real' || (t.mode === 'grv' && t === targets.find(q => q.mode === 'grv'))) && !(t.legs || []).length) t.legs = [{ did: String(GM_getValue('heroHomeDid', '') || (vs[0] || {}).did), u: {} }]; draft = null; $('abOpS').disabled = true; paintT(); save(); };
@@ -1945,6 +1945,7 @@
           sd.onchange = () => { l.did = sd.value; save(); }; lr.querySelectorAll('[data-ru]').forEach(i => { i.oninput = () => { l.u = readU('[data-ru]', lr); save(); }; });
           lr.querySelector('[data-del]').onclick = () => { t.legs.splice(+lr.dataset.j, 1); paintT(); save(); }; });
         const ad = row.querySelector('[data-add]'); if (ad) ad.onclick = () => { t.legs.push({ did: (t.legs[t.legs.length - 1] || {}).did || (vs[0] || {}).did, u: {} }); paintT(); save(); };
+        const cp = row.querySelector('[data-copy]'); if (cp) cp.onclick = () => { const l = t.legs[t.legs.length - 1]; if (!l) return; t.legs.push({ did: l.did, u: { ...(l.u || {}) } }); paintT(); save(); };   // v23.72: nauja banga su paskutinės bangos kaimu ir kariais
       });
     };
     const paintCy = () => {
