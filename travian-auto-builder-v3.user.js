@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.75
+// @version      23.76
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -6284,15 +6284,20 @@
     const d = raidDeaths(n, EI_ATTACK, (r || {}).def || 0, vdefOf(r));
     return loot - d * EI_COST >= VL_MIN_NET;
   }
+  // v23.76 (tavo taisyklė 2026-12-18): DIDELIS ŽINOMAS GROBIS – šviežia mūsų žvalgyba be gynėjų arba „karštas“ (mūsų / kitų pilni maišai be nuostolių) – grupė tokia,
+  //  kad paimtų VISKĄ iš karto: jokios fiksuotos ribos (anksčiau 100 EI / 150–400 leg. / 300 EI karštam), tik tiek, kiek yra namie (kitaip sąrašas taikinio nesiųstų)
+  const vlBigKnown = (f, r, now, st) => !!st && (st.s || 0) > 0 && (!!st.hot || (stockFreshFor(r, f, now) && vlScoutClear(r, now)));
+  const vlBigCap = (u, base) => Math.max(base, (VL_FULL_HOME[u] ? VL_FULL_HOME[u]() : 0) || 0);
   const vlUnits = (f, kind) => {
-    const now = Date.now(), rr = jget('raids', {})[f.x + '|' + f.y] || {}, st = vlStock(f, rr, now);
+    const now = Date.now(), rr = jget('raids', {})[f.x + '|' + f.y] || {}, st = vlStock(f, rr, now), big = vlBigKnown(f, rr, now, st);
     if (kind === 'leg') {                                           // pagal grobį (neša 50), bet ne mažiau nei geriausias pagal žūtis būrys
-      const cap = st.hot ? VL_LEG_HOT_MAX : VL_LEG_CLEAR_MAX;
+      const cap0 = st.hot ? VL_LEG_HOT_MAX : VL_LEG_CLEAR_MAX, cap = big ? vlBigCap('t1', cap0) : cap0;
       if (!st.s) return Math.min(VL_LEG_RAID_MAX, Math.max(vlLegMin(), Math.ceil((f.pop || 0) / 10)));
       const need = Math.max(vlLegMin(), Math.ceil(st.s * st.m / LEG_CARRY)), pl = legRaidPlan({ ...rr, stock: st.s * st.m }, Math.min(cap, Math.ceil(need * 1.5)));   // iki +50 % virš grobio poreikio, jei taip žūva mažiau (kad neužimtume visų legionierių vienam taikiniui)
       return Math.min(cap, Math.max(need, pl ? pl.n : 0));
     }
-    return Math.min(st.hot ? HOT_MAX_EI : eiCap({ stock: st.s }), Math.max(vlEiMin(), st.s ? Math.ceil(st.s * st.m / EI_CARRY) : Math.min(RAID_MAX_EI, Math.ceil((f.pop || 0) / 25))));
+    const capE0 = st.hot ? HOT_MAX_EI : eiCap({ stock: st.s }), capE = big ? vlBigCap('t5', capE0) : capE0;
+    return Math.min(capE, Math.max(vlEiMin(), st.s ? Math.ceil(st.s * st.m / EI_CARRY) : Math.min(RAID_MAX_EI, Math.ceil((f.pop || 0) / 25))));
   };   // kai grobis žinomas/įvertintas – kariai TIK pagal jį (mažėja kartu su grobiu); gyventojų grindys – tik be jokios informacijos
   function vlTargets(v, now) {                                          // saugūs taikiniai šiam kaimui (be atstumo/skrydžio filtrų)
     const farms = jget('farms', {}), raids = jget('raids', {});
@@ -6517,8 +6522,8 @@
   const VL_ADAPT_MAX = { t1: 400, t5: 100 }, VL_CARRY = { t1: 50, t2: 20, t3: 50, t4: 0, t5: 100, t6: 70, t7: 0, t8: 0, t9: 0, t10: 3000 };
   const unitsFull = u => { const o = {}; for (let i = 1; i <= 10; i++) o['t' + i] = (u && u['t' + i]) || 0; return o; };
   const unitsCarry = u => Object.entries(u || {}).reduce((a, [k, n]) => a + (VL_CARRY[k] || 0) * n, 0);
-  function vlScaleUnits(u, f) {
-    const o = {}; for (const [k, n] of Object.entries(u || {})) if (n > 0) o[k] = Math.max(1, Math.min(VL_ADAPT_MAX[k] || 9999, Math.round(n * f)));
+  function vlScaleUnits(u, f, big) {
+    const o = {}; for (const [k, n] of Object.entries(u || {})) if (n > 0) o[k] = Math.max(1, Math.min(big ? vlBigCap(k, VL_ADAPT_MAX[k] || 9999) : (VL_ADAPT_MAX[k] || 9999), Math.round(n * f)));
     return o;
   }
   // v23.08: BANDOMASIS (aklas, be žvalgybos) taikinys – TIK su įrodymu iš ataskaitų: aljansas jį sėkmingai plėšia (≤72 val.), mūsų reidas be gynėjų (≤7 d.),
@@ -6548,6 +6553,22 @@
         reg[sl.id] = { until: now + 30 * 86400000, why: 'scout', k }; paused.add(sl.id); upd.push({ id: sl.id, listId: sl.listId || listId, x: sl.x, y: sl.y, active: false });
         notes.push(`${k} – be žvalgybos, laukia`); continue;
       }
+      // v23.76: DIDELIS ŽINOMAS GROBIS – grupė iškart tokia, kad paimtų viską (be VL_ADAPT_MAX; tiek, kiek namie)
+      let raisedBig = false, bigK = false;
+      if (!sl.busy && fByK[k]) {
+        const st = vlStock(fByK[k], r, now);
+        bigK = vlBigKnown(fByK[k], r, now, st);
+        const u = (sl.units.t5 || 0) > 0 ? 't5' : (sl.units.t1 || 0) > 0 ? 't1' : null;
+        if (bigK && u) {
+          const need = Math.ceil(st.s * st.m / VL_CARRY[u]), tgt = Math.min(need, vlBigCap(u, VL_ADAPT_MAX[u]));
+          if (tgt > (sl.units[u] || 0)) {
+            const nu = { ...Object.fromEntries(Object.entries(sl.units).filter(([, n]) => n > 0)), [u]: tgt };
+            upd.push({ id: sl.id, listId: sl.listId || listId, x: sl.x, y: sl.y, units: unitsFull(nu), active: true });
+            notes.push(`${k} didelis grobis ~${Math.round(st.s)}${st.hot ? ' (karštas)' : ' (žvalgyba)'} → ${tgt}${u}`);
+            sl.units = nu; sl.cnt = Object.values(nu).reduce((a, b) => a + b, 0); raisedBig = true;
+          }
+        }
+      }
       if (sl.bounty == null || sl.loot == null || !sl.raidTxt || r.adaptFor === sl.raidTxt) continue;   // to paties reido dar kartą nevertinam
       r.adaptFor = sl.raidTxt;
       const carry = unitsCarry(sl.units); if (!carry) { raids[k] = r; continue; }
@@ -6557,7 +6578,7 @@
       else {
         r.junk = 0;
         r.fullRun = sl.bounty === 'full' && !sl.losses ? (r.fullRun || 0) + 1 : 0;   // v22.96: pilnų maišų serija (greitajam sąrašui)
-        if (sl.bounty === 'full' && !sl.losses) nu = vlScaleUnits(sl.units, VL_ADAPT_GROW);
+        if (sl.bounty === 'full' && !sl.losses && !raisedBig) nu = vlScaleUnits(sl.units, VL_ADAPT_GROW, bigK);   // v23.76: jau padidinta pagal grobį – antrą kartą nedauginam
         else if (sl.bounty === 'half') { const want = Math.max(VL_ADAPT_MIN_CARRY, sl.loot * VL_ADAPT_SLACK); if (want < carry * 0.8) nu = vlScaleUnits(sl.units, want / carry); }
       }
       raids[k] = r;
