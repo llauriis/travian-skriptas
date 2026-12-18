@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.68
+// @version      23.69
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -8013,7 +8013,8 @@
     for (const [u, n0] of Object.entries(t.troops)) {
       const inp = document.querySelector(`input[name="troop[${u}]"]`);
       const avail = inp && !inp.disabled ? parseInt(clean((inp.closest('td') || inp.parentElement).textContent).replace(/[^\d]/g, ''), 10) || 0 : 0;   // „/ N“ – kiek tikrai yra namie
-      let n = n0 === 'max' ? avail : Math.min(+n0 || 0, avail);           // niekada daugiau nei yra (kitaip žaidimas atmeta visą siuntimą)
+      const av2 = u === 't11' && inp && !inp.disabled && !avail ? 1 : avail;   // v23.69: karžygio laukelyje skaičius ne visada rodomas – įjungtas = namie
+      let n = n0 === 'max' ? av2 : Math.min(+n0 || 0, av2);           // niekada daugiau nei yra (kitaip žaidimas atmeta visą siuntimą)
       if (!n) { if (n0 === 'max' || u === 't11' || (u === 't4' && Object.keys(t.troops).length > 1) || /išvedimas/.test(t.name || '')) continue; setStatus('plėšimas: karių nėra namie'); return finishChore(); }
       if (t.attack && n0 !== 'max' && n < +n0) { log(`Puolimas atšauktas: reikia ${n0} ${u}, namie tik ${n} – mažesnis būrys pralaimėtų`); setStatus('puolimas atšauktas: per mažai karių namie'); return finishChore(); }
       setInput(inp, String(n)); put++; await sleep(rand(400, 900));
@@ -8599,6 +8600,10 @@
         let units = DEF_UNITS.filter(u => (cnt[u] || 0) > 0 && travelSec(d, DEF_SPEED[u]) < left);
         const bAtt = (inc[B.did] || 0) > now - 5 * 60000, keepOwn = bAtt && defPrio(B.did, pops) >= defPrio(aDid, pops);
         if (keepOwn) units = [];   // pats puolamas ir ne mažiau svarbus – savų neatiduoda (mažiau svarbūs atiduoda svarbiausiam)
+        // v23.69: karžygys eina ginti – pirmiau uždedam geriausią kuprinės vėliavėlę (pagreitina ir kartu einančius gynėjus); po to šis kaimas skaičiuojamas iš naujo
+        if (hc().defHelp && !keepOwn && GM_getValue('heroHomeDid', '') === B.did && bannerNeed()) {
+          GM_setValue('bannerTryTs', now); log(`PUOLIMAS į „${A.name}“: prieš siunčiant karžygį – uždedu vėliavėlę iš kuprinės`); startChore('bannerEquip', '/hero/inventory'); return true;
+        }
         // v22.36: herojus su vėliavėle (+% tarp savo kaimų) pagreitina IR kartu einančius gynėjus – tie, kurie vieni nespėtų, su herojumi gali spėti
         if (hc().defHelp && !keepOwn && GM_getValue('heroHomeDid', '') === B.did && travelSec(d, heroBaseSpeed(), { hero: 1, own: 1 }) < left) {
           const withH = DEF_UNITS.filter(u => (cnt[u] || 0) > 0 && travelSec(d, Math.min(DEF_SPEED[u], heroBaseSpeed()), { hero: 1, own: 1 }) < left);
@@ -10242,6 +10247,7 @@
     if (celebrationChore()) return true;
     if (researchChore()) return true;
     if (helmBackChore()) return true;                // v23.13: treniravimo šalmas liko uždėtas – grąžinam nuolatinį
+    if (bannerBackChore()) return true;              // v23.69: gynybos vėliavėlė – grąžinam buvusį daiktą
     if (!wHold && vlChore()) return true;           // Aukso klubo sąrašas „Kaimai“ – saugūs taikiniai vienu paspaudimu
     if (!wHold && vlFastChore()) return true;       // v22.96: „Kaimai greiti“ – turtingi taikiniai kas 30–40 min.
     // Ratu (round-robin): po kiekvieno atlikto darbo kitą kartą pirmenybė – KITAM. Anksčiau žvalgai (raidChore kas 1–3 min.)
@@ -10490,6 +10496,61 @@
   function helmBackChore() {
     if (!GM_getValue('helmBack', 0) || !heroAtHome() || Date.now() - (GM_getValue('helmBackTs', 0) || 0) < 5 * 60000) return false;
     GM_setValue('helmBackTs', Date.now()); startChore('helmBack', '/hero/inventory'); return true;
+  }
+  // v23.69: VĖLIAVĖLĖ GYNYBAI. Prieš siunčiant karžygį su gynėjais į kitą savo kaimą uždedama geriausia kuprinės vėliavėlė (greitis tarp savo
+  //  gyvenviečių: Didelė item66 +50 % > Vėliavėlė item65 +40 % > Maža item64 +30 %) – ji pagreitina ir kartu einančius gynėjus. Ankstesnis kairės rankos
+  //  daiktas (pvz. žemėlapis) prisimenamas ir grąžinamas, kai karžygys grįžta namo, o artimiausią valandą puolimų nėra. Daiktai keičiami tik karžygiui esant namie.
+  const BANNER_PCT = { 64: 30, 65: 40, 66: 50 };
+  const bannerInv = () => jget('bannerInv', null);                        // { eq: id|0, bag: [id...], ts }
+  function bannerReadInv() {
+    if (!document.querySelector('.heroItems .heroItem')) return bannerInv();
+    const id = el => +(((el && el.className) || '').match(/\bitem(\d+)\b/) || [])[1] || 0;
+    const ls = [...document.querySelectorAll('.equipmentSlots .heroItem')].find(e => /\bleft/.test(e.className));
+    const eq = id(ls && ls.querySelector('.item'));
+    const bag = [...document.querySelectorAll('.heroItems .heroItem')].map(h => id(h.querySelector('.item'))).filter(x => BANNER_PCT[x]);
+    const inv = { eq, bag, ts: Date.now() }; jset('bannerInv', inv); return inv;
+  }
+  const bannerBest = inv => (inv && inv.bag || []).filter(x => BANNER_PCT[x]).sort((a, b) => BANNER_PCT[b] - BANNER_PCT[a])[0] || 0;
+  function bannerNeed() {                                                // ar verta eiti uždėti vėliavėlę (karžygys namie, kuprinėje geresnė nei dabar)
+    if (!heroAtHome() || Date.now() - (GM_getValue('bannerTryTs', 0) || 0) < 10 * 60000) return false;
+    const inv = bannerInv(), cur = (heroGear().own || 0);
+    if (!inv || Date.now() - inv.ts > 6 * 3600000) return true;            // kuprinė nežinoma – pažiūrim
+    const b = bannerBest(inv); return !!b && BANNER_PCT[b] > cur;
+  }
+  async function onBannerEquip() {
+    GM_setValue('chore', ''); await sleep(rand(2000, 3500)); await waitInv();
+    const inv = bannerReadInv(), b = bannerBest(inv), cur = heroGear().own || 0;
+    if (b && BANNER_PCT[b] > cur && heroAtHome()) {
+      const prev = inv.eq && !BANNER_PCT[inv.eq] ? inv.eq : (GM_getValue('bannerKeep', 0) || 0);
+      const it = document.querySelector('.heroItems .heroItem .item.item' + b);
+      if (it) { await hClick(it); await sleep(rand(2000, 3500)); }
+      const now = bannerReadInv();
+      if (now && now.eq === b) {
+        if (prev) GM_setValue('bannerKeep', prev);
+        GM_setValue('bannerBack', prev ? 1 : 0);
+        const g = jget('heroGear', {}) || {}; jset('heroGear', { ...g, own: BANNER_PCT[b], ts: Date.now() });   // iškart – kad gynybos skaičiavimas matytų naują greitį
+        log(`Gynybai: uždėta vėliavėlė item${b} (+${BANNER_PCT[b]} % tarp savo kaimų)` + (prev ? ` – item${prev} grąžinsiu, kai karžygys grįš` : ''));
+        actLog(`gynybai uždėta vėliavėlė +${BANNER_PCT[b]} %`, 'b');
+      } else log('Vėliavėlės uždėti nepavyko (karžygys ne namie?) – gynėjai eina be jos');
+    }
+    finishChore();
+  }
+  function bannerBackChore() {
+    if (!GM_getValue('bannerBack', 0) || !heroAtHome() || Date.now() - (GM_getValue('bannerBackTs', 0) || 0) < 10 * 60000) return false;
+    const inc = jget('incoming', {}) || {}, now = Date.now();
+    if (Object.values(inc).some(t => +t > now && +t - now < 60 * 60000)) return false;   // dar puolimai – vėliavėlė gali vėl prireikti
+    GM_setValue('bannerBackTs', now); startChore('bannerBack', '/hero/inventory'); return true;
+  }
+  async function onBannerBack() {
+    GM_setValue('chore', ''); await sleep(rand(2000, 3500)); await waitInv();
+    const keep = GM_getValue('bannerKeep', 0) || 0, inv = bannerReadInv();
+    if (!keep || (inv && inv.eq === keep)) { GM_setValue('bannerBack', 0); return finishChore(); }
+    if (!heroAtHome()) return finishChore();
+    const it = document.querySelector('.heroItems .heroItem .item.item' + keep);
+    if (it) { await hClick(it); await sleep(rand(2000, 3500)); }
+    const now = bannerReadInv();
+    if ((now && now.eq === keep) || !it) { GM_setValue('bannerBack', 0); log(now && now.eq === keep ? `Gynyba baigta – grąžintas item${keep} (vietoj vėliavėlės)` : `item${keep} kuprinėje nebėra – paliekam vėliavėlę`); jset('heroGear', { ...(jget('heroGear', {}) || {}), ts: 0 }); }
+    finishChore();
   }
   async function onCageEquip() {
     const setV = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
@@ -11377,6 +11438,8 @@
     if (p.includes('inventory')) {
       if (chorePending('helmEquip')) return onHelmEquip();
       if (chorePending('helmBack')) return onHelmBack();
+      if (chorePending('bannerEquip')) return onBannerEquip();          // v23.69
+      if (chorePending('bannerBack')) return onBannerBack();
       if (chorePending('cageEquip')) return onCageEquip();
       if (chorePending('cageCheck')) return onCageCheck();
       if (chorePending('ointUse')) return onOintUse();
