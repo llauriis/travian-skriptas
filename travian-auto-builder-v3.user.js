@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.72
+// @version      23.73
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -358,7 +358,8 @@
            // v23.56: naujoko apsaugos metu (pulti galima tik oazes, gyvūnai neatsiranda) legionieriai – iki 2 val. kelio
   const eiHere = () => { try { return !!resDone().imperatoris && ((vget('blv', {}) || {})[20] || 0) >= 1; } catch (e) { return false; } };   // v23.63: šiame kaime jau yra EI
   // legionieriai: kol EI nėra – kiek reikia (iki OA_FAR_MAX); atsiradus EI – legionieriai arti (iki 2 val.), toliau eina EI (jų žiedas prasideda ten, kur baigiasi legionieriai)
-  const legMaxMin = () => (typeof oaSmall === 'function' && oaSmall() ? (eiHere() ? Math.max(FL_MAX_MIN, 120) : Math.min(Math.max(FL_MAX_MIN, FL_PROT_MIN), OA_FAR_MAX / FL_SPEED_LEG * 60)) : FL_MAX_MIN);
+  // v23.73 (tavo taisyklė): 2 val. riba atsiradus EI nuimta – kiek toli eina legionieriai, sprendžia kiekiai (artimiausios – legionieriams, tolimesnės – EI)
+  const legMaxMin = () => (typeof oaSmall === 'function' && oaSmall() ? Math.min(Math.max(FL_MAX_MIN, FL_PROT_MIN), OA_FAR_MAX / FL_SPEED_LEG * 60) : FL_MAX_MIN);
   const FL_MAX_MIN_EI = 40;          // Imperatoriaus raiteliai: ≤40 min.
   // karių greičio daugiklis pagal serverį: x3 – išmatuota (legionierius 5 lauk. = 25 min → ×2); x5 – išmatuota (34,83 lauk. = 2:49:44 → ~12,3 lauk./val. → ×2); kitiems – spėjimas, patikrinti pirmu reidu
   const TROOP_SPEED = ({ 1: 1, 2: 2, 3: 2, 5: 2, 10: 4 })[+((location.hostname.match(/\.x(\d+)\./) || [])[1] || 1)] || 1;
@@ -2744,6 +2745,10 @@
     b8.textContent = `Fermos (${Object.values(jget('farms', {})).filter(f => farmStatus(f).st !== 'aktyvus' && farmStatus(f).st !== 'naujas').length})` + (GM_getValue('raidNote', '') ? ' – ' + GM_getValue('raidNote', '') : '');
     b8.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px;background:#546';
     b8.onclick = showFarms;
+    const bQty = document.createElement('button');                        // v23.73
+    bQty.textContent = `Karių kiekiai reiduose (oazei ${legSmall()} leg. / ${oaEiN()} EI)`;
+    bQty.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px;background:#486';
+    bQty.onclick = showRaidQty;
     const b9 = document.createElement('button');
     b9.textContent = `Vietos (${(jget('sites', { list: [] }).list || []).length})`;
     b9.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px;background:#357';
@@ -2874,7 +2879,7 @@
         S(bSA, 'Kalvė', [['Išj', /auto IŠJUNGTA/i], ['Auto', /: AUTO/]]), L(b6, 'Kariai – nustatymai'), L(bWv), L(bOp)]],
       ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bGC, 'Aukso klubas', 'coin'),
         S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas 20–40 min.', /PILNAS/]]),
-        L(b8), L(b9), L(bExp), L(bNo), L(bRs)]],
+        L(bQty, 'Karių kiekiai reiduose'), L(b8), L(b9), L(bExp), L(bNo), L(bRs)]],
       ['Karžygys', [T(bHS, 'Šalmai treniruojant', 'shield'), S(bHP, 'Karžygio taškai', [['Atack', /ATACK/], ['Deff', /DEFF/]]), S(b2, 'Hero resursų gamyba', [['Rankinis', /RANKINIS/], ['Auto', /AUTO/]]), L(bH), L(bK)]],
       ['Ekonomika', [T(b3, 'Reklamos pagreitis', 'play'), T(bCB, 'Grūdų pirkimas turguje', 'cart'), S(bMM, 'Turgavietė', [['Išj', /: IŠJUNGTA/], ['Tik siuntimai', /TIK SIUNTIMAI/], ['Įj', /: ĮJUNGTA/]]), L(bMk), L(bHm), L(bN), L(b5)]],
       ['Žurnalai', [L(bSt), L(bE), L(bLog), L(bTm), L(bUt), L(bTr), L(bRm)]],
@@ -3025,7 +3030,7 @@
   //  Nustatymai (rolės, jungikliai, užsakymai, kariai, reidai) – iš kitos dalies: mygtuku ir automatiškai pamainos pradžioje. Bangos / operacijos – NEkopijuojamos.
   const DUO_GAP_MIN = [20, 80], DUO_PUB_MIN = 5, DUO_STALE_MIN = 15;
   const DUO_GM = ['buildOn', 'cagesOn', 'cropBuyOn', 'defRaid', 'emptyRaid', 'goldClub', 'helmSwap', 'heroAutoRes', 'nightArmy', 'nightWork', 'offRecv', 'preNightOn', 'richAny',
-    'smithAuto', 'trainOn', 'videoBoost', 'vlFull', 'raidOas', 'raidVil', 'heroResVil', 'heroPtsMode', 'oasisMode', 'mktMode', 'oasisLegMin'];
+    'smithAuto', 'trainOn', 'videoBoost', 'vlFull', 'raidOas', 'raidVil', 'heroResVil', 'heroPtsMode', 'oasisMode', 'mktMode', 'oasisLegMin', 'oaLegN', 'oaEiN', 'vlEiMin', 'vlLegMin'];
   const DUO_JS = ['roleMap', 'trainCfg', 'orders', 'noAttackTags', 'noAttackPlayers', 'friendTags', 'friendAids', 'mktCfg', 'heroCfg', 'expCfg', 'wvTpl', 'opTpl'];
   function duoPart() { return +GM_getValue('duoPart', 0) || 0; }
   function duoWeek() { const t = Date.now() - 12 * 3600000, off = new Date(t).getTimezoneOffset(); const d = Math.floor((t - off * 60000) / 86400000); return Math.floor((d + 3) / 7); }   // savaitė nuo pirmadienio 12:00
@@ -4482,6 +4487,23 @@
     setStatus(`rasta vietų naujam kaimui: ${sites.length} (mygtukas „Vietos“)`);
     finishChore();
   }
+  // v23.73: KARIŲ KIEKIAI REIDUOSE (tavo prašymas: „kad nereikėtų kiekvieną kartą prašyti pakeisti“) – langas atsidaro ir pulte
+  function showRaidQty() {
+    const old = document.getElementById('abQty'); if (old) { old.remove(); return; }
+    const box = document.createElement('div'); box.id = 'abQty';
+    box.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #486;border-radius:8px;padding:10px;width:320px;max-width:94vw;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4)';
+    const rows = [['oaLegN', 'Oazei – legionierių', legSmall(), 'tuščia oazė (be gyvūnų); po 1 – žūsta'], ['oaEiN', 'Oazei – EI', oaEiN(), 'tolimesnės oazės; EI ataka 120 prieš oazės 10'],
+      ['vlEiMin', '„Kaimai“ – EI (mažiausiai)', vlEiMin(), 'naujam taikiniui; toliau skriptas didina pagal grobį'], ['vlLegMin', '„Kaimai“ – legionierių (mažiausiai)', vlLegMin(), 'naujam taikiniui; toliau – pagal grobį']];
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Karių kiekiai reiduose</b><button id="abQtyX" style="border:0;background:#486;color:#fff;border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
+      ${rows.map(([k, n, v, h]) => `<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0"><span>${n}<br><span style="color:#777;font-size:11px">${h}</span></span><input data-qty="${k}" type="number" min="1" max="500" value="${v}" style="width:64px;padding:3px;font:13px sans-serif"></label>`).join('')}
+      <div style="color:#555;margin-top:6px">Oazių sąraše: artimiausios – legionieriams, tolimesnės – EI. Legionierių siunčiama tiek, kad dirbtų visi EI; jei EI užtenka visoms oazėms – eina tik EI.</div>
+      <div id="abQtyOk" style="color:#486;margin-top:4px;min-height:14px"></div>`;
+    document.body.appendChild(box);
+    document.getElementById('abQtyX').onclick = () => box.remove();
+    box.querySelectorAll('[data-qty]').forEach(i => { i.onchange = () => { const k = i.dataset.qty, n = Math.round(+i.value); if (!(n >= 1 && n <= 500)) { i.value = String(GM_getValue(k, '') || ''); return; }
+      GM_setValue(k, n); i.value = String(n); log(`Karių kiekiai reiduose: ${k} = ${n}`); actLog(`Nustatymas: ${rows.find(r => r[0] === k)[1]} = ${n}`); const ok = document.getElementById('abQtyOk'); if (ok) ok.textContent = 'Išsaugota: ' + rows.find(r => r[0] === k)[1] + ' = ' + n;
+      try { if (typeof duoCfgDirty === 'function') duoCfgDirty(); } catch (e) {} }; });
+  }
   function showSites() {
     const old = document.getElementById('abSites'); if (old) { old.remove(); return; }
     const d = jget('sites', { list: [] });
@@ -5596,6 +5618,7 @@
   // Kol žaidėjų fermų nėra (apsauga / nėra taikinių) – EI plėšia TOLIMESNES tuščias oazes (už legionierių zonos), po 2
   function eiIdleOasisChore() {
     if (!MILITARY_ROLES.includes(ROLE) || !raidOasOn() || !emptyOn() || !EI_IDLE_OASES || Date.now() < (vget('eiOaNext', 0) || 0)) return false;
+    if (flMixOn()) return false;                                          // v23.73: EI į oazes eina per oazių fermų sąrašą (kartu su legionieriais) – kad nesiųstų dvigubai
     if (attackInMin() < 30) return false;
     // žaidėjų fermos yra – EI joms; bet jei EI jau ≥ 12 min. nieko nesiunčiam į fermas (taikiniai tik žvalgomi / neapsimoka) – EI eina į oazes
     if (Date.now() - (GM_getValue('raidNoTargetTs', 0) || 0) > 30 * 60000 && Date.now() - (GM_getValue('raidEiTs', 0) || 0) < 12 * 60000) return false;
@@ -5795,7 +5818,18 @@
   // Tik šiam serveriui (pagal domeną); naujame serveryje lieka 15. Galima keisti GM reikšme 'oasisLegMin' (0 = išjungta).
   const OASIS_LEG_MIN_HOSTS = { 'ts50.x5.international.travian.com': 50 };
   const legFloor = () => { const v = GM_getValue('oasisLegMin', null); if (v != null && v !== '') return Math.max(0, +v || 0); return OASIS_LEG_MIN_HOSTS[location.hostname] || 0; };
-  const legSmall = () => Math.max(LEG_MIN_SMALL, legFloor());
+  // v23.73: KARIŲ KIEKIAI REIDUOSE – keičiami meniu (Reidai → „Karių kiekiai reiduose“, ir pulte), be kodo keitimo
+  const qtyGet = (k, d, lo = 1, hi = 500) => { const v = GM_getValue(k, null); if (v === null || v === undefined || v === '') return d; const n = Math.round(+v); return n >= lo ? Math.min(hi, n) : d; };
+  const legSmall = () => qtyGet('oaLegN', Math.max(LEG_MIN_SMALL, legFloor()));
+  const oaEiN = () => qtyGet('oaEiN', 1);                                // EI į oazę (EI ataka 120 prieš tuščios oazės 10)
+  const vlEiMin = () => qtyGet('vlEiMin', RAID_MIN_EI), vlLegMin = () => qtyGet('vlLegMin', VL_LEG_MIN);   // „Kaimai“: mažiausias būrys (toliau – pagal grobį)
+  // v23.73: MIŠRUS OAZIŲ SĄRAŠAS – kai EI ištirti, į oazių fermų sąrašą eina ir EI (atskiras EI kelias į oazes išjungiamas)
+  const flMixOn = () => { try { return !!resDone().imperatoris; } catch (e) { return false; } };
+  function vlEiReserve(ei) {                                             // „Kaimai“ pirmi: jų paskutinio paleidimo EI poreikis lieka jiems
+    if (protNow() || !VL_ON || !raidVilOn()) return 0;
+    const r = vget('vlNeedEI', null); if (!r || Date.now() - (r.ts || 0) > 2 * 3600000) return 0;
+    return Math.min(ei, r.n || 0);
+  }
   const LEG_MIN_SMALL = 2, EI_MIN_SMALL = 2;   // v23.66: VISADA po 2 legionierius (po 1 – žūva: tuščios oazės bazinė gynyba 10 prieš 40 ataką → ~11 % tikimybė žūti; ataskaita 28|44)
     // v23.54: nuo 2 legionierių (buvo 4)     // mažiausias būrys, kai oazė ištuštėjusi (4 legionieriai neša 200, 2 EI – 200)
   const GROUP_MARGIN = 1.5, GROUP_STALE_H = 8;
@@ -6068,17 +6102,18 @@
   //      su gyvūnais / užimtos – išjungiamos, vėl tuščios – įjungiamos, trūkstamos artimos – pridedamos; tada vienas „Pradžia“ ----
   const FL_TILE_FRESH_MIN = 30;       // oazės būvio kopija tinka siuntimui tik tiek minučių
   // Kokias oazes patikrinti žemėlapyje prieš ūkių sąrašo paleidimą (sąrašo oazės žinomos iš ankstesnio apsilankymo Susibūrimo vietoje)
-  function flMapPlan(mode, avail) {
+  function flMapPlan(mode, avail, availEI) {
     const v = vget('xy', null); if (!v) return null;
     const per = mode === 'ei' ? FL_EI : FL_LEG, base = mode !== 'ei' && oaSmall() ? legSmall() : (Object.values(per)[0] || 1);
     const speed = mode === 'ei' ? FL_SPEED_EI : FL_SPEED_LEG;
     const maxDist = mode === 'ei' ? FL_MAX_MIN_EI / 60 * FL_SPEED_EI : legMaxMin() / 60 * FL_SPEED_LEG;
     const known = vget('flKnown', []) || [], now = Date.now(), sent = jget('flSent', {}), bad = jget('flBad', {});
-    const rt = d => (2 * d / speed) * 3600000 + 5 * 60000;
+    const rt = (k, d) => (2 * d / ((sent[k] || {}).u === 't5' ? FL_SPEED_EI : speed)) * 3600000 + 5 * 60000;   // v23.73: EI grįžta greičiau
+    const groups = Math.floor(avail / base) + (mode === 'mix' ? Math.floor((availEI || 0) / oaEiN()) : 0);
     const coords = known.map(o => ({ k: o.x + '|' + o.y, x: o.x, y: o.y, d: Math.hypot(o.x - v.x, o.y - v.y) }))
-      .filter(o => o.d <= maxDist && !(sent[o.k] && now < sent[o.k].t + rt(o.d)) && !((bad[o.k] || 0) > now))
+      .filter(o => o.d <= maxDist && !(sent[o.k] && now < sent[o.k].t + rt(o.k, o.d)) && !((bad[o.k] || 0) > now))
       .sort((a, b) => oaSmall() ? (a.d - b.d) : ((((sent[a.k] || {}).t || 0) - ((sent[b.k] || {}).t || 0)) || (a.d - b.d)))   // v23.67: nuo artimiausių
-      .slice(0, Math.min(oaSmall() ? 60 : 20, Math.floor(avail / base) + 4)).map(o => [o.x, o.y]);   // v23.63: po 1 – tikrinam iki 60 oazių
+      .slice(0, Math.min(mode === 'mix' ? 100 : oaSmall() ? 60 : 20, groups + 4)).map(o => [o.x, o.y]);   // v23.63: po 1 – tikrinam iki 60 oazių (mišrus – iki 100)
     let scan = null;
     if (known.length < Math.max(FL_MAX_SLOTS, vget('flWant', 0) || 0) && now >= (GM_getValue('flScanNext', 0) || 0)) {   // v23.65: kol taikinių < poreikio
       scan = { x: v.x, y: v.y, maxDist: mode !== 'ei' && oaSmall() ? Math.min(maxDist, GM_getValue('flScanR', 24) || 24) : maxDist };   // v23.63: paieškos spindulys auga palaipsniui
@@ -6093,13 +6128,19 @@
     const leg = homeTroops(/Legionier|Legionnaire/), ei = homeTroops(RE_EI);
     // Tuščias oazes plėšia LEGIONIERIAI; EI – žaidėjų kaimams (raidChore). EI į oazes – tik jei FL_USE_EI.
     const useEI = FL_USE_EI && ei >= FL_EI.t5 && leg < LEG_MIN_SMALL;
-    if (leg < legSmall() && !useEI) return false;                   // būrio dydį kiekvienai oazei parenka onFlRun (mažiausias – LEG_MIN_SMALL)
+    // v23.73: MIŠRUS – artimiausios oazės legionieriams, tolimesnės EI; „Kaimai“ EI dalis lieka jiems
+    let eiFree = 0;
+    if (!useEI && flMixOn() && ei > 0) { const hold = eiHoldNow(); eiFree = hold && ei < hold.n + EO_MIN_TROOPS ? 0 : Math.max(0, ei - vlEiReserve(ei)); }
+    const mix = eiFree >= oaEiN();
+    if (leg < legSmall() && !useEI && !mix) return false;                   // būrio dydį kiekvienai oazei parenka onFlRun (mažiausias – LEG_MIN_SMALL)
+    const mode = mix ? 'mix' : useEI ? 'ei' : 'leg';
     GM_setValue('flSc', homeTroops(RE_LEG));
-    GM_setValue('flMode', useEI ? 'ei' : 'leg');
+    GM_setValue('flMode', mode);
     GM_setValue('flAvail', useEI ? ei : leg);
+    GM_setValue('flAvailEI', mix ? eiFree : 0);
     vset('flNext', Date.now() + rand(...FL_EVERY) * 60000);
     // Oazių būvis (gyvūnai / užimta) ir naujų oazių paieška – TIK žemėlapyje: pirma atskiras žemėlapio žingsnis, tada Susibūrimo vieta
-    const plan = flMapPlan(useEI ? 'ei' : 'leg', useEI ? ei : leg);
+    const plan = flMapPlan(mode, useEI ? ei : leg, eiFree);
     if (plan && needMap(plan.coords, { name: 'flRun', url: '/build.php?gid=16&tt=99' }, FL_TILE_FRESH_MIN, plan.scan ? { scan: plan.scan } : null)) return true;
     startChore('flRun', '/build.php?gid=16&tt=99');
     return true;
@@ -6225,11 +6266,11 @@
     const now = Date.now(), rr = jget('raids', {})[f.x + '|' + f.y] || {}, st = vlStock(f, rr, now);
     if (kind === 'leg') {                                           // pagal grobį (neša 50), bet ne mažiau nei geriausias pagal žūtis būrys
       const cap = st.hot ? VL_LEG_HOT_MAX : VL_LEG_CLEAR_MAX;
-      if (!st.s) return Math.min(VL_LEG_RAID_MAX, Math.max(VL_LEG_MIN, Math.ceil((f.pop || 0) / 10)));
-      const need = Math.max(VL_LEG_MIN, Math.ceil(st.s * st.m / LEG_CARRY)), pl = legRaidPlan({ ...rr, stock: st.s * st.m }, Math.min(cap, Math.ceil(need * 1.5)));   // iki +50 % virš grobio poreikio, jei taip žūva mažiau (kad neužimtume visų legionierių vienam taikiniui)
+      if (!st.s) return Math.min(VL_LEG_RAID_MAX, Math.max(vlLegMin(), Math.ceil((f.pop || 0) / 10)));
+      const need = Math.max(vlLegMin(), Math.ceil(st.s * st.m / LEG_CARRY)), pl = legRaidPlan({ ...rr, stock: st.s * st.m }, Math.min(cap, Math.ceil(need * 1.5)));   // iki +50 % virš grobio poreikio, jei taip žūva mažiau (kad neužimtume visų legionierių vienam taikiniui)
       return Math.min(cap, Math.max(need, pl ? pl.n : 0));
     }
-    return Math.min(st.hot ? HOT_MAX_EI : eiCap({ stock: st.s }), Math.max(RAID_MIN_EI, st.s ? Math.ceil(st.s * st.m / EI_CARRY) : Math.min(RAID_MAX_EI, Math.ceil((f.pop || 0) / 25))));
+    return Math.min(st.hot ? HOT_MAX_EI : eiCap({ stock: st.s }), Math.max(vlEiMin(), st.s ? Math.ceil(st.s * st.m / EI_CARRY) : Math.min(RAID_MAX_EI, Math.ceil((f.pop || 0) / 25))));
   };   // kai grobis žinomas/įvertintas – kariai TIK pagal jį (mažėja kartu su grobiu); gyventojų grindys – tik be jokios informacijos
   function vlTargets(v, now) {                                          // saugūs taikiniai šiam kaimui (be atstumo/skrydžio filtrų)
     const farms = jget('farms', {}), raids = jget('raids', {});
@@ -6631,6 +6672,7 @@
     const need = {};
     const pausedIds = await vlAdapt(rows, deactIds, listId, now);           // v22.93: kiekvienam taikiniui savas dydis / dažnis
     for (const sl of rows) { if ((sl.disabled && !sl.reactivated) || deactIds.has(sl.id) || pausedIds.has(sl.id) || !sl.cnt || sl.busy) continue; for (const [u, n] of Object.entries(sl.units || { [sl.unit]: sl.cnt })) need[u] = (need[u] || 0) + n; }
+    vset('vlNeedEI', { n: need.t5 || 0, ts: now });                       // v23.73: „Kaimai“ pirmi – tiek EI oazių sąrašas nepaims
     // v23.56: siunčiam tiek, kiek yra – žaidimas pats praleidžia taikinius, kuriems neužtenka karių. Laukiam tik tada, kai NEI VIENAS taikinys negali išeiti
     let short = null;
     { const homeOf = u => (VL_FULL_HOME[u] ? VL_FULL_HOME[u]() : Infinity);
@@ -6676,7 +6718,7 @@
     const haveXY = new Set(w ? flSlotXY(w) : []), room = VL_MAX_SLOTS - haveXY.size;
     if (room <= 0) return finishChore();
     const ei = !!resDone().imperatoris;
-    const units = { t1: ei ? 0 : VL_LEG_MIN, t2: 0, t3: 0, t4: 0, t5: ei ? RAID_MIN_EI : 0, t6: 0, t7: 0, t8: 0, t9: 0, t10: 0 };
+    const units = { t1: ei ? 0 : vlLegMin(), t2: 0, t3: 0, t4: 0, t5: ei ? vlEiMin() : 0, t6: 0, t7: 0, t8: 0, t9: 0, t10: 0 };
     const cands = vlCands(v, Date.now()).filter(f => !haveXY.has(f.x + '|' + f.y)).slice(0, Math.min(room, FL_ADD_MAX));
     let added = 0;
     try { added = await flAddSlots(cands.map(f => ({ listId, x: f.x, y: f.y, units, active: false, abandoned: false }))); } catch (e) { log('„Kaimai“ ruošimo klaida:', e && e.message); }
@@ -6870,7 +6912,7 @@
     const v = villageXY() || vget('xy', null);
     const now = Date.now();
     // NUOSTOLIŲ SAUGIKLIS: jei pastarųjų 4 val. reidų iš sąrašo ≥25 % baigėsi nuostoliais (gyvūnai) – legionierių oazių reidai 90 min. stabdomi (žaidimo „Paskutinis reidas“ ženklas)
-    if (mode === 'leg') {
+    if (mode === 'leg' || mode === 'mix') {
       const rec = slots.filter(sl => sl.lastT && now - sl.lastT < 4 * 3600000), lostN = rec.filter(sl => sl.losses).length;
       if (rec.length >= 6 && lostN / rec.length >= 0.25) {
         vset('flNext', now + 90 * 60000);
@@ -6881,6 +6923,7 @@
     }
     const uKey = Object.keys(per)[0], base = mode === 'ei' ? per[uKey] : legSmall();   // v23.57: legionieriai – nuo 2 (buvo 15: „grupių 1“ su 25 kariais)
     let budget = GM_getValue('flAvail', 0) || 0;                       // kiek karių namie – grupės skirtingo dydžio
+    const budgetEI = mode === 'mix' ? (GM_getValue('flAvailEI', 0) || 0) : 0;   // v23.73: mišrus – EI atskirai
     const groups = Math.floor(budget / base);
     const sizes = jget('flSize', {});
     if (!GM_getValue('flSizeX2', false)) { for (const k in sizes) sizes[k].n = Math.min(FL_SIZE_MAX, sizes[k].n * 2); GM_setValue('flSizeX2', true); jset('flSize', sizes); }   // vienkartinis: jau išmoktos grupės ×2
@@ -6903,8 +6946,10 @@
     try {
       // 1) naujos tuščios oazės – iš žemėlapio žingsnio rezultato (pačios žemėlapio čia neskaitom); pridedamos NEAKTYVIOS, į rotaciją įeina nuo kito karto
       const nt = jget('flNewTiles', null);
-      const legTot = Math.max(budget, (((jget('troopCnts', {})[DID] || {}).c) || {})[mode === 'ei' ? 't5' : 't1'] || 0);
-      const want = Math.max(FL_MAX_SLOTS, Math.ceil(FL_RESERVE_X * legTot / Math.max(1, small))) + (vget('flWantBoost', 0) || 0);   // + savitaisos priedas   // v23.65: TAIKINIŲ ATSARGA – oazių ≥ 2× karių grupių (bent vienas pilnas sąrašas)
+      const tcC = ((jget('troopCnts', {})[DID] || {}).c) || {};
+      const legTot = Math.max(budget, tcC[mode === 'ei' ? 't5' : 't1'] || 0);
+      const grpTot = legTot / Math.max(1, small) + (mode === 'mix' ? Math.max(budgetEI, tcC.t5 || 0) / oaEiN() : 0);   // v23.73: mišrus – ir EI grupės
+      const want = Math.max(FL_MAX_SLOTS, Math.ceil(FL_RESERVE_X * grpTot)) + (vget('flWantBoost', 0) || 0);   // + savitaisos priedas   // v23.65: TAIKINIŲ ATSARGA – oazių ≥ 2× karių grupių (bent vienas pilnas sąrašas)
       vset('flWant', want);
       if (nt && nt.did === String(DID) && !nt.used && Date.now() - nt.ts < 40 * 60000 && slots.length < want) {
         jset('flNewTiles', { ...nt, used: true });
@@ -6931,6 +6976,7 @@
       // 2) ROTACIJA: renkamės tiek oazių, kiek turim grupių. Pirmenybė: (a) paskutinis reidas grįžo pilnu maišu,
       //    (b) seniausiai plėšta / dar niekada, (c) arčiau. Praleidžiamos: per toli, kur mūsų kariai dar keliauja, ką tik rastos su gyvūnais.
       const rt = d => (2 * d / speed) * 3600000 + 5 * 60000;           // kelionė ten ir atgal + atsarga
+      const rtK = (k, d) => (sent[k] || {}).u === 't5' ? (2 * d / FL_SPEED_EI) * 3600000 + 5 * 60000 : rt(d);   // v23.73: EI grįžta greičiau
       // nuostoliai paskutiniame reide → 24 val. nepulti; ne pilnas maišas → FL_PARTIAL_COOLDOWN_H val. nepulti (oazė išsemta)
       // v21.71: nuostoliai oazėje jos 24 val. nebeblokuoja (anksčiau: bad[k] = lastT + 24 val.)
       const lastOf = sl => Math.max(sl.lastT || 0, (loot[sl.x + '|' + sl.y] || {}).ts || 0, (sent[sl.x + '|' + sl.y] || {}).t || 0);
@@ -6939,12 +6985,23 @@
       const notDueYet = sl => { const r = rateOf(sl.k), lr = lastOf(sl); return r != null && !!lr && !sl.full && now - lr < revisitH(r) * 3600000; };
       const needOf = sl => { const lk = loot[sl.k], ex = expectedOf(sl); return lk || ex != null ? groupNeed(lk, mode === 'ei', ex) : sizeOf(sl); };
       const elig = slots.map(sl => ({ ...sl, k: sl.x + '|' + sl.y, d: Math.hypot(sl.x - v.x, sl.y - v.y) }))
-        .filter(sl => sl.d <= maxDist && !(sent[sl.k] && now < sent[sl.k].t + rt(sl.d)) && !((bad[sl.k] || 0) > now))
+        .filter(sl => sl.d <= maxDist && !(sent[sl.k] && now < sent[sl.k].t + rtK(sl.k, sl.d)) && !((bad[sl.k] || 0) > now))
         .filter(sl => oaSmall() || (!(sl.partial && now - lastOf(sl) < FL_PARTIAL_COOLDOWN_H * 3600000) && !notDueYet(sl)))   // v23.57: apsaugoje – kai tik kariai grįžo
         .sort((a, b) => oaSmall() ? (a.d - b.d) : ((b.full - a.full) || (((sent[a.k] || {}).t || 0) - ((sent[b.k] || {}).t || 0)) || (a.d - b.d)));   // v23.67: VISADA nuo artimiausių (kariai dar keliauja – praleidžiama)
       const chosen = []; let evSkipN = 0;
       let scLeft = OASIS_SCOUT ? Math.max(0, (GM_getValue('flSc', 0) || 0) - OASIS_SCOUT_KEEP) : 0;   // +1 žvalgas kiekvienai eilutei, kol jų užtenka
-      for (const sl of elig) {
+      if (mode === 'mix') {                                            // v23.73: artimiausios – legionieriams, toliau – EI; legionierių tiek, kad dirbtų VISI EI; EI užtenka visoms – tik EI
+        const lN = legSmall(), eN = oaEiN(), ok = [];
+        for (const sl of elig) {
+          if (loot[sl.k] && loot[sl.k].lost && now - (loot[sl.k].ts || 0) < LEG_LOSS_SKIP_H * 3600000) continue;   // oazė su nuostoliais – praleidžiam
+          const info = tileCached(sl.x, sl.y, FL_TILE_FRESH_MIN); if (!info) continue;   // žemėlapyje dar neperskaityta – šį kartą nesiunčiam
+          if (info.free && info.total === 0) ok.push(sl); else bad[sl.k] = now + rand(30, 60) * 60000;
+        }
+        const nE = Math.min(Math.floor(budgetEI / eN), ok.length), nL = Math.min(Math.floor(budget / lN), ok.length - nE);
+        ok.slice(0, nL + nE).forEach((sl, i) => { const ei = i >= nL; chosen.push({ ...sl, n: ei ? eN : lN, u: ei ? 't5' : 't1', sc: scLeft > 0 ? 1 : 0 }); if (scLeft > 0) scLeft--; if (sl.full) fullN++; });
+        budget -= nL * lN;
+      }
+      if (mode !== 'mix') for (const sl of elig) {
         if (budget < small) break;
         const farM = legFarN(sl.d, mode !== 'ei');
         let need = Math.max(needOf(sl), farM, mode === 'ei' ? 0 : legFloor());
@@ -6965,17 +7022,20 @@
       }
       jset('flBad', bad);
       jset('flSize', sizes);
-      const pick = new Map(chosen.map(c => [c.id, c.n])), scOf = new Map(chosen.map(c => [c.id, c.sc]));
+      const pick = new Map(chosen.map(c => [c.id, c.n])), scOf = new Map(chosen.map(c => [c.id, c.sc])), uOf = new Map(chosen.map(c => [c.id, c.u]));
+      const unitsFor = id => uOf.get(id) === 't5' ? { ...units, t1: 0, t5: pick.get(id), t4: scOf.get(id) || 0 } : { ...units, [uKey]: pick.get(id), t4: scOf.get(id) || 0 };   // v23.73: EI eilutė – tik EI
       const upd = slots.filter(sl => pick.has(sl.id) || sl.active || modeChanged)       // parinktos – visada (grupės dydis galėjo pasikeisti)
-        .map(sl => ({ id: sl.id, listId: sl.listId || listId, x: sl.x, y: sl.y, units: pick.has(sl.id) ? { ...units, [uKey]: pick.get(sl.id), t4: scOf.get(sl.id) || 0 } : units, active: pick.has(sl.id) }));
+        .map(sl => ({ id: sl.id, listId: sl.listId || listId, x: sl.x, y: sl.y, units: pick.has(sl.id) ? unitsFor(sl.id) : units, active: pick.has(sl.id) }));
       if (upd.length) await flApi('PUT', '/api/v1/farm-list/slot?force', { slots: upd });
       GM_setValue('flLastMode', mode);
       on = chosen.length; off = slots.length - on;
-      jset('flChosen', chosen.map(c => ({ k: c.k, n: c.n, r: rateOf(c.k), sc: c.sc })));
+      jset('flChosen', chosen.map(c => ({ k: c.k, n: c.n, r: rateOf(c.k), sc: c.sc, u: c.u || (mode === 'ei' ? 't5' : 't1') })));
       jset('flStartIds', [...new Set(chosen.map(c => c.listId || listId))]);   // v23.65: kuriuos sąrašus paleisti
-      if (mode !== 'ei') log(`Oazių pelno modelis: gyvūnų atsikūrimas ~${regrowRate()} gynybos/val. (ataskaitų ${(jget('oaRegrow', {}) || {}).n || 0}); praleista kaip nepelninga: ${evSkipN}`);
+      if (mode === 'mix') { const nEI = chosen.filter(c => c.u === 't5').length, nLg = chosen.length - nEI, far = chosen.filter(c => c.u === 't1').reduce((a, c) => Math.max(a, c.d), 0);
+        log(`Oazių sąrašas (mišrus): legionieriai → ${nLg} artimiausių oazių (iki ${far.toFixed(1)} lauk., po ${legSmall()}), EI → ${nEI} tolimesnių (po ${oaEiN()}); namie legionierių ${GM_getValue('flAvail', 0) || 0}, EI oazėms ${budgetEI}${vlEiReserve(1e9) ? ', „Kaimai“ paliekama ' + vlEiReserve(1e9) : ''}`); }
+      if (mode !== 'ei' && mode !== 'mix') log(`Oazių pelno modelis: gyvūnų atsikūrimas ~${regrowRate()} gynybos/val. (ataskaitų ${(jget('oaRegrow', {}) || {}).n || 0}); praleista kaip nepelninga: ${evSkipN}`);
     } catch (e) { log('Fermų sąrašo klaida:', e && e.message); setStatus('fermų sąrašas: klaida – praleidžiu'); return finishChore(); }
-    log(`Fermų sąrašas (${mode === 'ei' ? 'EI' : 'legionieriai'}, iki ${maxDist.toFixed(1)} lauk.): karių ${GM_getValue('flAvail', 0) || 0}, parinkta ${on} oazių (pilnu maišu ${fullN}), grupės: ${(jget('flChosen', []) || []).map(c => c.n + (c.r != null ? '(~' + c.r + '/val.)' : '')).join(', ')}, žvalgų ${(jget('flChosen', []) || []).filter(c => c.sc).length}, pridėta naujų ${added}`);
+    log(`Fermų sąrašas (${mode === 'ei' ? 'EI' : mode === 'mix' ? 'legionieriai + EI' : 'legionieriai'}, iki ${maxDist.toFixed(1)} lauk.): karių ${GM_getValue('flAvail', 0) || 0}, parinkta ${on} oazių (pilnu maišu ${fullN}), grupės: ${(jget('flChosen', []) || []).map(c => c.n + (c.r != null ? '(~' + c.r + '/val.)' : '')).join(', ')}, žvalgų ${(jget('flChosen', []) || []).filter(c => c.sc).length}, pridėta naujų ${added}`);
     if (!on) { vset('eoIdleTs', Date.now()); setStatus(`fermų sąrašas: šiuo metu nėra kur siųsti (grupių ${groups})`); return finishChore(); }
     jset('flInfo', { on, off, added, fullN });
     // puslapį perkrauti, kad mygtukas „Pradžia (n)“ matytų pakeitimus, ir tada paleisti
@@ -6992,7 +7052,7 @@
     const btn = btns[0];
     if (!btn) { setStatus('fermų sąrašas: mygtuko „Pradžia“ nėra (kariai išėję?)'); return finishChore(); }
     for (let i = 0; i < btns.length; i++) { if (i) await sleep(rand(2500, 6000)); hClick(btns[i]); }
-    { const sent = jget('flSent', {}), t = Date.now(); for (const c of jget('flChosen', [])) sent[c.k] = { t }; jset('flSent', sent); }
+    { const sent = jget('flSent', {}), t = Date.now(); for (const c of jget('flChosen', [])) sent[c.k] = { t, u: c.u || 't1' }; jset('flSent', sent); }
     const fi = jget('flInfo', { on: 0, off: 0 });
     log('Fermų sąrašas paleistas:', btns.map(b => clean(b.textContent).trim()).join(' + '));
     setStatus(`fermų sąrašas paleistas: ${clean(btn.textContent).trim()}` + (fi.fullN ? ` (iš jų ${fi.fullN} – pakartotinai, buvo pilnas maišas)` : ''));
