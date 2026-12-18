@@ -250,8 +250,8 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   const ovn = d => (OP.vils.find(v => String(v.did) === String(d)) || {}).name || d;
   const okind = t => t.kind || ((+t.pop || 0) >= Math.max(0, ...OP.F.tg.map(q => +q.pop || 0)) ? 'main' : 'norm');
   const ofs = t => { const k = okind(t); return k === 'main' ? 20 : k === 'num' ? (t.fs || 20) : Math.max(1, +OP.F.ns || 3); };
-  const ouVal = v => (v === -1 ? 'ALL' : v > 0 ? String(v) : '');
-  const ouParse = v => { v = String(v || '').trim(); if (/^(all|visi|visus|max)$/i.test(v)) return -1; const n = Math.round(+v); return n > 0 ? n : 0; };
+  const ouVal = v => (v === -1 ? 'ALL' : v <= -1001 ? ((-1000 - v) / 10) + '%' : v > 0 ? String(v) : '');   // v23.68: procentai (−1000 − p×10)
+  const ouParse = v => { v = String(v || '').trim(); if (/^(all|visi|visus|max)$/i.test(v)) return -1; const m = v.match(/^(\d+(?:[.,]\d+)?)\s*%$/); if (m) { const q = Math.min(100, parseFloat(m[1].replace(',', '.'))); return q > 0 ? -1000 - Math.round(q * 10) : 0; } const n = Math.round(+v); return n > 0 ? n : 0; };
   const ugrid = (obj, attr, skip) => `<div class="ug">${OU.filter(([u]) => !(skip || []).includes(u)).map(([u, n]) => `<label>${n}<input ${attr}="${u}" value="${ouVal((obj || {})[u])}" placeholder="0" autocomplete="off"></label>`).join('')}</div>`;
   function tplList(run) {
     if (!OP.tpl.length && !(S && S.tpl && S.tpl.length)) return '<div class="muted">Šablonų dar nėra. Užpildyk operaciją ir spausk „Išsaugoti šabloną“ (arba kompiuterio Operacijos lange).</div>';
@@ -261,7 +261,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   }
   function vOp() {
     if (!OP.init) return `<div class="card"><div class="muted">${OP.busy ? 'Kraunama iš kompiuterio…' : 'Jungiamasi…'}</div></div>`;
-    const F = OP.F, mk = F.tg.filter(t => t.mode !== 'ne'), r0 = F.tg.find(t => t.mode === 'real'), srcIds = F.src || OP.vils.map(v => v.did);
+    const F = OP.F, mk = F.tg.filter(t => t.mode !== 'ne'), r0 = F.tg.find(t => t.mode === 'real'), g0 = F.tg.find(t => t.mode === 'grv'), srcIds = F.src || OP.vils.map(v => v.did);
     let h = OP.msg ? `<div class="card" style="border:1px solid ${OP.msgOk ? '#3DBE84' : '#E5484D'}"><div style="font-size:14px">${esc(OP.msg)}</div></div>` : '';
     h += `<div class="card"><div class="cap">Šablonai</div>${tplList(false)}</div>`;
     h += `<div class="card"><div class="cap">Taikinys</div>
@@ -269,11 +269,12 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
       <textarea class="oin" id="opXY" rows="2" placeholder="papildomos koordinatės, pvz. 101|45 (nebūtina)">${esc(F.xy || '')}</textarea>
       <button class="btn2" data-opx="find">Rasti kaimus</button>
       ${F.tg.length ? F.tg.map((t, i) => `<div class="tgt"><div style="display:flex;justify-content:space-between;gap:8px"><b>${esc(t.name || '?')}</b><span class="muted">(${t.x}|${t.y}) · ${t.pop || '?'} gyv.</span></div>
-        ${t.bad ? '<div style="color:#FF8A8A;font-size:13px">Draugas / „nepulti“ – negalima</div>' : `<div class="chips">${[['ne', '—'], ['fake', 'Fake'], ['real', 'TIKRA']].map(([m, n]) => `<button class="chip ${t.mode === m ? (m === 'real' ? 're' : m === 'fake' ? 'fa' : 'on') : ''}" data-opx="mode" data-i="${i}" data-m="${m}">${n}</button>`).join('')}</div>`}
+        ${t.bad ? '<div style="color:#FF8A8A;font-size:13px">Draugas / „nepulti“ – negalima</div>' : `<div class="chips">${[['ne', '—'], ['fake', 'Fake'], ['real', 'TIKRA'], ['grv', 'Griauti']].map(([m, n]) => `<button class="chip ${t.mode === m ? (m === 'real' || m === 'grv' ? 're' : m === 'fake' ? 'fa' : 'on') : ''}" data-opx="mode" data-i="${i}" data-m="${m}">${n}</button>`).join('')}</div>`}
         ${t.mode !== 'ne' ? `<div class="chips"><span class="muted" style="align-self:center">fake dydis:</span>${[['main', 'Pagr. 20'], ['norm', 'Papr. ' + (+F.ns || 3)], ['num', 'Kitas']].map(([k, n]) => `<button class="chip ${okind(t) === k ? 'on' : ''}" data-opx="kind" data-i="${i}" data-k="${k}">${n}</button>`).join('')}${okind(t) === 'num' ? `<input class="oin" style="width:80px" data-opf="fs" data-i="${i}" value="${t.fs || 20}" inputmode="numeric">` : ''}</div>` : ''}
-        ${t.mode === 'real' ? `<div class="muted">Katapultų taikiniai</div><div style="display:flex;gap:6px"><select class="oin" data-opf="cat1" data-i="${i}">${OCATS.map(([v, n]) => `<option value="${v}"${(t.cat1 || 99) == v ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="oin" data-opf="cat2" data-i="${i}"><option value="0">—</option>${OCATS.map(([v, n]) => `<option value="${v}"${(t.cat2 || 0) == v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
+        ${t.mode === 'grv' && t !== g0 ? '<div class="muted">Griovimo serija – kaip prie pirmo „Griauti“ kaimo</div>' : ''}
+        ${t.mode === 'real' || (t.mode === 'grv' && t === g0) ? `${t.mode === 'grv' ? '<div style="color:#FF8A8A;font-size:13px"><b>GRIOVIMO SERIJA</b> – kiekvieną ciklą eina į atsitiktinį „Griauti“ kaimą, fake – į kitus</div>' : ''}<div class="muted">Katapultų taikiniai</div><div style="display:flex;gap:6px"><select class="oin" data-opf="cat1" data-i="${i}">${OCATS.map(([v, n]) => `<option value="${v}"${(t.cat1 || 99) == v ? ' selected' : ''}>${n}</option>`).join('')}</select><select class="oin" data-opf="cat2" data-i="${i}"><option value="0">—</option>${OCATS.map(([v, n]) => `<option value="${v}"${(t.cat2 || 0) == v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
           ${(t.legs || []).map((l, j) => `<div class="leg"><div style="display:flex;gap:6px;align-items:center"><b>${j + 1}.</b><select class="oin" data-opf="ldid" data-i="${i}" data-j="${j}">${OP.vils.map(v => `<option value="${esc(v.did)}"${String(l.did) === String(v.did) ? ' selected' : ''}>${esc(v.name)}</option>`).join('')}</select><button class="chip" data-opx="ldel" data-i="${i}" data-j="${j}" aria-label="Pašalinti bangą">✕</button></div>${ugrid(l.u, `data-opl="${i}:${j}" data-u`)}</div>`).join('')}
-          <button class="btn2" data-opx="ladd" data-i="${i}">+ banga</button><div class="muted">Eilės tvarka = nusileidimo tvarka. ALL = visi namie.</div>` : ''}</div>`).join('') : ''}</div>`;
+          <button class="btn2" data-opx="ladd" data-i="${i}">+ banga</button><div class="muted">Eilės tvarka = nusileidimo tvarka. ALL = visi namie. 90% = 90 % visų kaimo tos rūšies karių.</div>` : ''}</div>`).join('') : ''}</div>`;
     h += `<div class="card"><div class="cap">Fake bangos</div>
       <div class="muted">Vienoje bangoje (pvz. 1 katapulta, kartais + 1 taranas):</div>${ugrid(F.fu, 'data-opu', ['t9', 't11'])}
       <label class="muted">Užpildas iki taikinio dydžio <select class="oin" data-opf="fl"><option value="">— be užpildo</option>${OU.filter(([u]) => !['t9', 't11'].includes(u)).map(([u, n]) => `<option value="${u}"${F.fl === u ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
@@ -281,7 +282,8 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
       <div class="muted">Iš kurių kaimų siųsti fake (paeiliui):</div><div class="chips">${OP.vils.map(v => `<button class="chip ${srcIds.map(String).includes(String(v.did)) ? 'on' : ''}" data-opx="src" data-d="${esc(v.did)}">${esc(v.name)}</button>`).join('')}</div></div>`;
     h += `<div class="card"><div class="cap">Ciklai ir laikas</div>
       <div class="ug"><label>Ciklų (kai kariai grįžta)<input data-opf="cy" value="${+F.cy || 1}" inputmode="numeric"></label><label>Laukti karių iki, val.<input data-opf="w" value="${+F.w || 12}" inputmode="numeric"></label></div>
-      ${(+F.cy || 1) > 1 ? (r0 ? `<div class="muted">1 ciklas – TIKRA į ${esc(r0.name)}. Kituose cikluose tos pačios tikros bangos eina į:</div>` + [...Array((+F.cy || 1) - 1)].map((_, k) => `<label class="muted">${k + 2} ciklas<select class="oin" data-opf="cyl" data-k="${k}">${mk.map(t => `<option value="${t.x}|${t.y}"${((F.cyl || [])[k] || (r0.x + '|' + r0.y)) === t.x + '|' + t.y ? ' selected' : ''}>${esc(t.name)} (${t.x}|${t.y})</option>`).join('')}</select></label>`).join('') : '<div style="color:#F2B544;font-size:13px">Ciklams reikia bent vieno TIKRA kaimo.</div>') : ''}
+      ${(+F.cy || 1) > 1 && g0 ? `<div style="color:#FF8A8A;font-size:13px">GRIOVIMAS: ${+F.cy} ciklų – kiekvieną kartą serija eina į atsitiktinį „Griauti“ kaimą (iš ${F.tg.filter(t => t.mode === 'grv').length}), fake – į kitus.</div>` : ''}
+      ${(+F.cy || 1) > 1 && !g0 ? (r0 ? `<div class="muted">1 ciklas – TIKRA į ${esc(r0.name)}. Kituose cikluose tos pačios tikros bangos eina į:</div>` + [...Array((+F.cy || 1) - 1)].map((_, k) => `<label class="muted">${k + 2} ciklas<select class="oin" data-opf="cyl" data-k="${k}">${mk.map(t => `<option value="${t.x}|${t.y}"${((F.cyl || [])[k] || (r0.x + '|' + r0.y)) === t.x + '|' + t.y ? ' selected' : ''}>${esc(t.name)} (${t.x}|${t.y})</option>`).join('')}</select></label>`).join('') : '<div style="color:#F2B544;font-size:13px">Ciklams reikia bent vieno TIKRA kaimo.</div>') : ''}
       <div class="muted">Siunčiama, kai VISI reikalingi kariai (ir herojus) bus namie – pirmoji banga po ~3 min., visos nusileidžia tą pačią sekundę.</div></div>`;
     h += `<div style="display:flex;gap:8px"><button class="prim" data-opx="go"${OP.busy ? ' disabled' : ''}>${OP.busy ? esc(OP.busy) : '▶ Paleisti'}</button><button class="btn2" data-opx="save" style="flex:none;padding:0 14px">💾 Šablonas</button></div>`;
     return h;
@@ -304,11 +306,11 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     if (a === 'load') { opSend({ c: 'opLoad', id: b.dataset.id }, 'Įkeliama…'); return; }
     if (a === 'del') { if (!confirm('Ištrinti šabloną?')) return; opSend({ c: 'opDel', id: b.dataset.id }, 'Trinama…'); return; }
     if (a === 'save') { const nm = prompt('Šablono pavadinimas:', (F.p || 'operacija') + ((+F.cy || 1) > 1 ? ' – ' + F.cy + ' ciklai' : '')); if (!nm) return; opSend({ c: 'opSave', name: nm.trim(), cfg: opCfg() }, 'Saugoma…'); return; }
-    if (a === 'go') { const c = opCfg(); const nf = c.tg.filter(t => t.mode === 'fake').length, nr = c.tg.filter(t => t.mode === 'real').length;
-      if (!nf && !nr) return toast('Pažymėk bent vieną kaimą Fake arba TIKRA');
-      if (!confirm(`Paleisti operaciją: fake ${nf} kaim. × ${c.n} bang., TIKRA ${nr}${(+c.cy || 1) > 1 ? ', ciklų ' + c.cy : ''}?`)) return; opSend({ c: 'opRun', cfg: c }, 'Paleidžiama…'); return; }
+    if (a === 'go') { const c = opCfg(); const nf = c.tg.filter(t => t.mode === 'fake').length, nr = c.tg.filter(t => t.mode === 'real').length, ng = c.tg.filter(t => t.mode === 'grv').length;
+      if (!nf && !nr && !ng) return toast('Pažymėk bent vieną kaimą Fake, TIKRA arba Griauti');
+      if (!confirm(ng ? `Paleisti GRIOVIMĄ: ${ng} kaim. „Griauti“ (kiekvieną ciklą – vienas atsitiktinis), fake į kitus${nf ? ' + ' + nf + ' „Fake“' : ''}, ciklų ${+c.cy || 1}?` : `Paleisti operaciją: fake ${nf} kaim. × ${c.n} bang., TIKRA ${nr}${(+c.cy || 1) > 1 ? ', ciklų ' + c.cy : ''}?`)) return; opSend({ c: 'opRun', cfg: c }, 'Paleidžiama…'); return; }
     const i = +b.dataset.i, t = F.tg[i];
-    if (a === 'mode' && t) { t.mode = b.dataset.m; if (t.mode === 'real' && !(t.legs || []).length) t.legs = [{ did: OP.hero || (OP.vils[0] || {}).did, u: {} }]; }
+    if (a === 'mode' && t) { t.mode = b.dataset.m; if ((t.mode === 'real' || (t.mode === 'grv' && t === F.tg.find(q => q.mode === 'grv'))) && !(t.legs || []).length) t.legs = [{ did: OP.hero || (OP.vils[0] || {}).did, u: {} }]; }
     else if (a === 'kind' && t) t.kind = b.dataset.k;
     else if (a === 'ladd' && t) t.legs.push({ did: (t.legs[t.legs.length - 1] || {}).did || (OP.vils[0] || {}).did, u: {} });
     else if (a === 'ldel' && t) t.legs.splice(+b.dataset.j, 1);

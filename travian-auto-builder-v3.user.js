@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.67
+// @version      23.68
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1301,19 +1301,56 @@
   //         likutis tenka ALL bangai (kelios ALL bangos iš to paties kaimo tam pačiam tipui – dalijasi po lygiai). Rezultatas – l.rt (resolved troops).
   const WV_SIEGE_LATER = 10;   // v22.76: kampanijos kituose cikluose – tiek taranų ir katapultų bangoje
   const WV_ALL = -1, wvIsAll = v => /^\s*(all|visi|viską|visus|max)\s*$/i.test(String(v || ''));
-  const wvN = n => n === WV_ALL ? 'VISI' : n;
+  // v23.68: PROCENTAI – „90%“ kario laukelyje = 90 % VISŲ to kaimo tos rūšies karių (namie + išėję + grįžtantys; susibūrimo vietos apžvalga).
+  //  Saugoma kaip skaičius ≤ WV_PCT0 (kad visur liktų skaičiai): −1000 − proc.×10. Jei to paties kaimo bangose tos rūšies procentų suma > 100 – sumažinama proporcingai.
+  const WV_PCT0 = -1000;
+  const wvPctV = p => WV_PCT0 - Math.round(Math.max(0.1, Math.min(100, p)) * 10);
+  const wvIsPct = v => typeof v === 'number' && v <= WV_PCT0 - 1;
+  const wvPctOf = v => (WV_PCT0 - v) / 10;
+  const wvSpec = v => v === WV_ALL || wvIsPct(v);
+  const wvParseU = v => { const s0 = String(v == null ? '' : v).trim(); if (!s0) return 0; if (wvIsAll(s0)) return WV_ALL; const m = s0.match(/^(\d+(?:[.,]\d+)?)\s*%$/); if (m) { const q = parseFloat(m[1].replace(',', '.')); return q > 0 ? wvPctV(q) : 0; } const k = parseInt(s0, 10); return k > 0 ? k : 0; };
+  const wvInV = v => v === WV_ALL ? 'ALL' : wvIsPct(v) ? wvPctOf(v) + '%' : (v > 0 ? v : '');
+  const wvN = n => n === WV_ALL ? 'VISI' : wvIsPct(n) ? wvPctOf(n) + ' %' : n;
+  async function waveOwned(did) {                                        // visi kaimo kariai (namie + išėję) – susibūrimo vietos apžvalga
+    const tc = (jget('troopCnts', {}) || {})[did];
+    if (tc && tc.c && Date.now() - tc.ts < 10 * 60000) return tc.c;
+    const nm = clean(((ownVillageList().find(v => String(v.did) === String(did)) || {}).name) || '').trim();
+    const r = await fetch(`/build.php?newdid=${did}&gid=16&tt=1`, { credentials: 'include' });
+    const d = new DOMParser().parseFromString(await r.text(), 'text/html'), c = {};
+    for (const t of d.querySelectorAll('table.troop_details')) {
+      const role = clean((t.querySelector('thead td.role') || {}).textContent || '').trim();
+      if (!nm || role !== nm) continue;
+      [...t.querySelectorAll('tbody.units tr td.unit')].forEach((td, i) => { const k = 't' + (i + 1); c[k] = (c[k] || 0) + (parseInt(clean(td.textContent).replace(/\D/g, ''), 10) || 0); });
+    }
+    if (Object.keys(c).length) { const all = jget('troopCnts', {}); all[did] = { ts: Date.now(), c }; jset('troopCnts', all); return c; }
+    return (tc && tc.c) || {};
+  }
+  function wvPctNeeds(legs, owned) {                                     // [{l, u, n}] – procentų bangų kiekiai (proporcingai, jei suma > 100 %)
+    const out = [], units = new Set(); legs.forEach(l => Object.entries(l.troops || {}).forEach(([u, v]) => { if (wvIsPct(v)) units.add(u); }));
+    for (const u of units) {
+      const pl = legs.filter(l => wvIsPct((l.troops || {})[u])), sum = pl.reduce((a, l) => a + wvPctOf(l.troops[u]), 0), k = sum > 100 ? 100 / sum : 1;
+      for (const l of pl) out.push({ l, u, n: Math.floor((owned[u] || 0) * wvPctOf(l.troops[u]) * k / 100) });
+    }
+    return out;
+  }
   const legT = l => l.rt || l.troops || {};
   async function waveResolve(p, avCache) {
     const live = p.legs.filter(l => !l.sent && !l.firing);
     live.forEach(l => { delete l.rt; });
-    const dids = [...new Set(live.filter(l => Object.values(l.troops || {}).includes(WV_ALL)).map(l => l.did))];
+    const dids = [...new Set(live.filter(l => Object.values(l.troops || {}).some(wvSpec)).map(l => l.did))];
     for (const did of dids) {
       const av = (avCache && avCache[did]) || await waveAvail(did); if (avCache) avCache[did] = av;
       const legs = live.filter(l => l.did === did), units = new Set();
       legs.forEach(l => { l.rt = {}; for (const [u, n] of Object.entries(l.troops || {})) { units.add(u); if (n > 0) l.rt[u] = n; } });
+      const pctUsed = {};                                                   // v23.68: procentai → skaičius (ne daugiau nei namie po fiksuotų)
+      if (legs.some(l => Object.values(l.troops || {}).some(wvIsPct))) {
+        const owned = await waveOwned(did);
+        for (const x of wvPctNeeds(legs, owned)) { const fixed = legs.reduce((a, l) => a + (l.troops[x.u] > 0 ? l.troops[x.u] : 0), 0), free = Math.max(0, (av[x.u] || 0) - fixed - (pctUsed[x.u] || 0)), n = Math.min(x.n, free);
+          if (n > 0) { x.l.rt[x.u] = n; pctUsed[x.u] = (pctUsed[x.u] || 0) + n; } }
+      }
       for (const u of units) {
         const allL = legs.filter(l => l.troops[u] === WV_ALL); if (!allL.length) continue;
-        const fixed = legs.reduce((a, l) => a + (l.troops[u] > 0 ? l.troops[u] : 0), 0);
+        const fixed = legs.reduce((a, l) => a + (l.troops[u] > 0 ? l.troops[u] : 0), 0) + (pctUsed[u] || 0);
         const rest = Math.max(0, (av[u] || 0) - fixed), k = allL.length, base = Math.floor(rest / k);
         allL.forEach((l, i) => { const n = base + (i < rest - base * k ? 1 : 0); if (n > 0) l.rt[u] = n; });
       }
@@ -1338,6 +1375,7 @@
       if (inp) avail[u] = inp.disabled ? 0 : parseInt(clean((inp.closest('td') || inp.parentElement).textContent).replace(/[^\d]/g, ''), 10) || 0;
       let n = legT(l)[u] || 0;
       if (n === WV_ALL) n = inp ? avail[u] : 0;                             // v22.30: neišspręstas ALL – visi namie esantys
+      else if (wvIsPct(n)) n = inp ? Math.floor(avail[u] * wvPctOf(n) / 100) : 0;   // v23.68: neišspręstas % – nuo namie esančių
       if (inp) fd.set(`troop[${u}]`, n ? String(n) : '');
       if (n && (!inp || inp.disabled || avail[u] < n)) throw new Error(`trūksta ${WAVE_U[u]}: namie ${inp ? avail[u] : 0}, reikia ${n}`);
       if (n > 0) sendN += n;
@@ -1361,7 +1399,7 @@
     // v22.14: katapultų taikiniai (confirm forma turi select troops[0][catapultTarget1/2]; slėptas input būdavo 99 = atsitiktinai)
     // v22.73: ANTRAS taikinys siunčiamas ir tada, kai pasirinkta „Atsitiktinai“ (99) – anksčiau 99 nebuvo siunčiamas, o antras taikinys formoje yra pasirinkimas,
     // ne paslėptas laukas, todėl žaidimas gaudavo „be antro taikinio“ (gyvai 06.12: 120 katapultų – „atsitiktinai | -“). Žaidimas leidžia 2 taikinius nuo 20 katapultų.
-    { const c8raw = legT(l).t8 || 0, c8 = c8raw === WV_ALL ? (avail.t8 || 0) : c8raw, T1 = 'troops[0][catapultTarget1]', T2 = 'troops[0][catapultTarget2]';
+    { const c8raw = legT(l).t8 || 0, c8 = c8raw === WV_ALL ? (avail.t8 || 0) : wvIsPct(c8raw) ? Math.floor((avail.t8 || 0) * wvPctOf(c8raw) / 100) : c8raw, T1 = 'troops[0][catapultTarget1]', T2 = 'troops[0][catapultTarget2]';
       if (c8 > 0) {
         if (C1) body.set(T1, String(C1));
         if (C2 && (cf.querySelector(`[name="${T2}"]`) || c8 >= 20)) body.set(T2, String(C2)); else body.delete(T2);
@@ -1396,9 +1434,10 @@
     if (lp.max && cyc >= lp.max) { actLog(`KAMPANIJA ${p.x}|${p.y}: pasiektas ciklų skaičius (${cyc}/${lp.max}) – sustoju`, 'w'); return null; }
     const now = Date.now();
     if (p.opc) {                                                         // v23.20: operacijos ciklas – kitas tikras taikinys, fake į kitus
-      const o = p.opc, nx = String((o.list || [])[cyc - 1] || ((o.list || []).slice(-1)[0]) || `${p.x}|${p.y}`), [rx, ry] = nx.split('|').map(Number);
+      const o = p.opc, cur = `${p.x}|${p.y}`, pool = (o.rnd || []).length > 1 ? o.rnd.filter(k => k !== cur) : (o.rnd || []);   // v23.68: GRIAUTI – atsitiktinis „Griauti“ kaimas, ne tas pats kaip praeitą kartą
+      const nx = pool.length ? String(pool[Math.floor(Math.random() * pool.length)]) : String((o.list || [])[cyc - 1] || ((o.list || []).slice(-1)[0]) || cur), [rx, ry] = nx.split('|').map(Number);
       return { id: 'w' + now + Math.floor(Math.random() * 1000), st: 'laukia', auto: true, autoUntil: now + (lp.waitH || 12) * 3600000, created: now, op: true, opName: p.opName, x: rx, y: ry, type: 3, cat1: 99, cat2: 0,
-        mid: p.mid, hold: p.hold, loop: { ...lp }, cyc: cyc + 1, miss: (p.miss || 0) + (missed ? 1 : 0), T: null, opc: o, note: `${cyc + 1}. ciklas – TIKRA į ${nx}`, legs: opMakeLegs(o, rx, ry) };
+        mid: p.mid, hold: p.hold, loop: { ...lp }, cyc: cyc + 1, miss: (p.miss || 0) + (missed ? 1 : 0), T: null, opc: o, note: `${cyc + 1}. ciklas – ${(o.rnd || []).length ? 'GRIAUTI' : 'TIKRA į'} ${nx}`, legs: opMakeLegs(o, rx, ry) };
     }
     // ms paklaida: kiekvieną ciklą bazinė ms ir poslinkiai keičiami atsitiktinai, bet bangų EILĖS TVARKA ir ta pati sekundė išlieka (valymas visada prieš senatorius)
     let src = (!missed && p.legs2 && p.legs2.length) ? p.legs2 : p.legs;
@@ -1408,7 +1447,7 @@
     let siegeCut = false;
     if (!missed && lp.noSiege !== false && !(p.legs2 && p.legs2.length)) {
       const had = src.some(l => (l.troops.t7 || 0) !== 0 || (l.troops.t8 || 0) !== 0);
-      src = src.map(l => { const t = { ...l.troops }; for (const u of ['t7', 't8']) { if (t[u] === WV_ALL || (t[u] || 0) > WV_SIEGE_LATER) t[u] = WV_SIEGE_LATER; } return { ...l, troops: t }; }).filter(l => Object.keys(l.troops).length);
+      src = src.map(l => { const t = { ...l.troops }; for (const u of ['t7', 't8']) { if (wvSpec(t[u]) || (t[u] || 0) > WV_SIEGE_LATER) t[u] = WV_SIEGE_LATER; } return { ...l, troops: t }; }).filter(l => Object.keys(l.troops).length);
       if (had) { siegeCut = true; actLog(`KAMPANIJA ${p.x}|${p.y}: ${cyc + 1}. ciklas – taranų ir katapultų ne daugiau kaip ${WV_SIEGE_LATER} bangoje (katapultos – į Rezidenciją)`, 'b'); }
     }   // v22.15: vėlesni ciklai – kitos bangos (pvz. be taranų/katapultų)
     const base = p.mid != null ? p.mid : WAVE_MID; let mid = base; const offs = src.map(l => l.off || 0), jo = {};
@@ -1433,7 +1472,9 @@
     return av;
   }
   async function waveCheckAll(p) {                          // trūkstamų karių sąrašas (sumuojama pagal kaimą – kelios bangos iš to paties kaimo); tuščias = viskas namie
-    const byV = {}, nm = {}; for (const l of p.legs) { if (l.sent || l.firing) continue; /* v22.20: jau išsiųstos bangos kariai nebe namie – netikrinam */ const o = byV[l.did] = byV[l.did] || {}; nm[l.did] = l.name || l.did; for (const [u, n] of Object.entries(l.troops)) o[u] = (o[u] || 0) + (n === WV_ALL ? 1 : n); }   // v22.30: ALL – reikia bent 1 (be fiksuotų)
+    const byV = {}, nm = {}; for (const l of p.legs) { if (l.sent || l.firing) continue; /* v22.20: jau išsiųstos bangos kariai nebe namie – netikrinam */ const o = byV[l.did] = byV[l.did] || {}; nm[l.did] = l.name || l.did; for (const [u, n] of Object.entries(l.troops)) o[u] = (o[u] || 0) + (n === WV_ALL ? 1 : wvIsPct(n) ? 0 : n); }   // v22.30: ALL – reikia bent 1 (be fiksuotų)
+    for (const did of Object.keys(byV)) { const lg = p.legs.filter(l => !l.sent && !l.firing && l.did === did && Object.values(l.troops || {}).some(wvIsPct)); if (!lg.length) continue;   // v23.68: procentai – nuo visų kaimo karių
+      const owned = await waveOwned(did); for (const x of wvPctNeeds(lg, owned)) byV[did][x.u] = (byV[did][x.u] || 0) + Math.max(1, x.n); }
     const lack = [];
     for (const [did, need] of Object.entries(byV)) {
       const av = await waveAvail(did);
@@ -1498,9 +1539,9 @@
       {                                                         // v21.97: iš anksto patikrinam VISUS būrius (nieko nesiunčiant) – jei kurio trūksta, nesiunčiam nė vieno
         let bad = []; try { bad = await waveCheckAll(p); } catch (e) { bad = ['klaida: ' + e.message]; }
         const anySent = p.legs.some(l => l.sent || l.firing);   // v22.20: ciklas gali būti pratęsiamas po proceso nutrūkimo (puslapis perkrautas) – tada jau išsiųstų bangų netikrinam ir nesiunčiam iš naujo
-        if (!bad.length && p.legs.some(l => !l.sent && !l.firing && Object.values(l.troops || {}).includes(WV_ALL))) {   // v22.30: ALL → konkretus skaičius dabar
+        if (!bad.length && p.legs.some(l => !l.sent && !l.firing && Object.values(l.troops || {}).some(wvSpec))) {   // v22.30: ALL / % → konkretus skaičius dabar
           try { await waveResolve(p); upd(q => { q.legs.forEach((l, i) => { const s = p.legs[i]; if (s && !l.sent && !l.firing) { if (s.rt) l.rt = s.rt; else delete l.rt; } }); });
-            actLog(`BANGOS ${p.x}|${p.y}: ALL → ${p.legs.filter(l => l.rt && Object.values(l.troops).includes(WV_ALL)).map(l => `${l.name || l.did}: ${Object.entries(l.troops).filter(([, n]) => n === WV_ALL).map(([u]) => (l.rt[u] || 0) + ' ' + (WAVE_U[u] || u)).join(', ')}`).join(' | ')}`, 'b');
+            actLog(`BANGOS ${p.x}|${p.y}: ALL / % → ${p.legs.filter(l => l.rt && Object.values(l.troops).some(wvSpec)).map(l => `${l.name || l.did}: ${Object.entries(l.troops).filter(([, n]) => wvSpec(n)).map(([u]) => (l.rt[u] || 0) + ' ' + (WAVE_U[u] || u)).join(', ')}`).join(' | ')}`, 'b');
           } catch (e) { bad.push('ALL: ' + e.message); }
         }
         { const live = p.legs.filter(l => !l.sent && !l.firing && l.dur != null), t1 = live.length ? Math.min(...live.map(l => waveSendAt(p, l))) : 0;   // v23.30: pilnas patikrinimas – tik jei laiko užtenka (po perkrovimo – ne)
@@ -1587,7 +1628,7 @@
       await waveSync();
       let bad = []; try { bad = await waveCheckAll(V); } catch (e) { bad = ['klaida: ' + e.message]; }
       const anySent = V.legs.some(l => l.sent || l.firing);
-      if (!bad.length && V.legs.some(l => !l.sent && !l.firing && Object.values(l.troops || {}).includes(WV_ALL))) {
+      if (!bad.length && V.legs.some(l => !l.sent && !l.firing && Object.values(l.troops || {}).some(wvSpec))) {
         try { await waveResolve(V); for (const L of V.legs) if (L.rt && !L.sent && !L.firing) { const rt = L.rt; updLeg(L, l => { l.rt = rt; }); } } catch (e) { bad.push('ALL: ' + e.message); }
       }
       if (bad.length && anySent) { actLog(`BANGOS: dalis bangų jau išsiųsta, likusioms trūksta (${bad.join('; ')}) – siunčiu, ką galiu`, 'w'); bad = []; }
@@ -1735,7 +1776,8 @@
   function opBuild(c, vs, T) {
     const targets = c.tg || [], n = Math.max(1, Math.min(50, +c.n || 1)), gap = Math.max(0, +c.g || 0), fu = { ...(c.fu || {}) }, fl = c.fl || '', ns = Math.max(1, Math.min(200, Math.round(+c.ns || 3)));
     const srcIds = (c.src || vs.map(v => String(v.did))).map(String), src = vs.filter(v => srcIds.includes(String(v.did))), legs = [], cycL = c.cyl || [];
-    const fakes = targets.filter(t => t.mode === 'fake'), reals = targets.filter(t => t.mode === 'real');
+    const fakes = targets.filter(t => t.mode === 'fake'), reals = targets.filter(t => t.mode === 'real'), grv = targets.filter(t => t.mode === 'grv');
+    if (grv.length) return opBuildGrv(c, vs, T, { targets, fakes, reals, grv, n, gap, fu, fl, ns, srcIds });   // v23.68: griovimo operacija
     if (!fakes.length && !reals.length) throw new Error('pažymėk bent vieną kaimą „Fake“ arba „TIKRA“');
     for (const t of [...fakes, ...reals]) if (isMyAlly(t)) throw new Error(`${t.x}|${t.y} („${t.player || '?'}“ [${t.ally || ''}]) – draugas / „nepulti“`);
     if (fakes.length && !Object.keys(fu).length && !fl) throw new Error('įrašyk, iš kokių karių sudaryta fake banga');
@@ -1759,6 +1801,29 @@
       auto: false, T: Math.floor(T / 1000) * 1000, mid: Math.max(0, Math.min(999, c.ms != null && c.ms !== '' ? +c.ms : WAVE_MID)), hold: Math.max(0, c.h != null && c.h !== '' ? +c.h : WAVE_HOLD_H), legs, ...cy,
       cfg: JSON.parse(JSON.stringify(c)) };   // v23.34: formos kopija – kad planą būtų galima redaguoti
   }
+  // v23.68: GRIOVIMO OPERACIJA – pažymėti „Griauti“ kaimai; kiekvieną ciklą tikra griovimo serija (vienas šablonas – prie pirmo „Griauti“ kaimo) eina į VIENĄ
+  //  atsitiktinį „Griauti“ kaimą (ne tą patį kaip praeitą ciklą), fake – į visus kitus „Griauti“ ir „Fake“ kaimus; „—“ neliečiami. Ciklų – kiek nurodyta (iki 100).
+  function opBuildGrv(c, vs, T, a) {
+    const { targets, fakes, reals, grv, n, gap, fu, fl, ns, srcIds } = a;
+    if (reals.length) throw new Error('nemaišyk „TIKRA“ ir „Griauti“ – griovimo operacijoje tikra serija kiekvieną ciklą eina į atsitiktinį „Griauti“ kaimą');
+    for (const t of [...fakes, ...grv]) if (isMyAlly(t)) throw new Error(`${t.x}|${t.y} („${t.player || '?'}“ [${t.ally || ''}]) – draugas / „nepulti“`);
+    const tpl = grv.find(t => (t.legs || []).some(l => Object.keys(l.u || {}).length));
+    if (!tpl) throw new Error('užpildyk griovimo seriją (bangos su katapultomis) prie pirmo „Griauti“ kaimo');
+    const src = vs.filter(v => srcIds.includes(String(v.did))), ncy = Math.max(1, Math.min(100, +c.cy || 1));
+    if ((fakes.length || grv.length > 1) && !Object.keys(fu).length && !fl) throw new Error('įrašyk, iš kokių karių sudaryta fake banga');
+    if ((fakes.length || grv.length > 1) && !src.length) throw new Error('pažymėk kaimus, iš kurių siųsti fake');
+    const vn2 = d => (vs.find(v => String(v.did) === String(d)) || {}).name || d, fsz = t => opFakeEst(t, targets, ns);
+    const rnd = grv.map(t => t.x + '|' + t.y), first = rnd[Math.floor(Math.random() * rnd.length)], [rx, ry] = first.split('|').map(Number);
+    const opc = { list: [], rnd, tg: [...fakes, ...grv].map(t => ({ x: t.x, y: t.y, name: t.name || (t.x + '|' + t.y), fs: fsz(t) })),
+      real: tpl.legs.filter(l => Object.keys(l.u || {}).length).map((l, j) => ({ did: String(l.did), vn: vn2(l.did), troops: { ...l.u }, off: j * 1000 })), cat1: tpl.cat1 || 99, cat2: tpl.cat2 || 0,
+      fake: { fu, fl, n, gap, src: src.map(v => ({ did: String(v.did), name: v.name })) } };
+    const legs = opMakeLegs(opc, rx, ry);
+    const tgt = opc.tg.find(t => t.x === rx && t.y === ry) || { name: first };
+    const cy = ncy > 1 ? { opc, cyc: 1, loop: { on: true, max: ncy, waitH: Math.max(0.5, Math.min(72, +c.w || 12)), jitter: false, noSiege: false } } : {};
+    return { id: 'w' + Date.now() + Math.floor(Math.random() * 1000), st: 'planuota', created: Date.now(), op: true, grv: true, opName: c.p || 'griovimas', x: rx, y: ry, type: 3, cat1: 99, cat2: 0,
+      auto: false, T: Math.floor(T / 1000) * 1000, mid: Math.max(0, Math.min(999, c.ms != null && c.ms !== '' ? +c.ms : WAVE_MID)), hold: Math.max(0, c.h != null && c.h !== '' ? +c.h : WAVE_HOLD_H), legs, ...cy,
+      note: `1. ciklas – GRIAUTI ${tgt.name} (${first})`, cfg: JSON.parse(JSON.stringify(c)) };
+  }
   // v23.34: OPERACIJOS REDAGAVIMAS – laukiantis / suplanuotas planas grąžinamas į Operacijos formą; paspaudus „Suplanuoti“ senasis pakeičiamas naujuoju.
   function opCfgFromPlan(p) {
     if (p.cfg && (p.cfg.tg || []).length) return JSON.parse(JSON.stringify(p.cfg));
@@ -1779,7 +1844,7 @@
     x = parseInt(x, 10); y = parseInt(y, 10); if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('blogos koordinatės');
     { const f = Object.values(jget('farms', {}) || {}).find(q => q.x === x && q.y === y); if (f && isMyAlly(f)) throw new Error(`taikinys ${x}|${y} – draugas / „nepulti“ sąraše`); }
     const vs = ownVillageList(), vn = d => ((vs.find(v => String(v.did) === String(d)) || {}).name) || String(d), v = t.v || {};
-    const legs = (t.L || []).map(r => { const tr = {}; for (const [u, val] of Object.entries(r.u || {})) { if (wvIsAll(val)) tr[u] = WV_ALL; else { const k = parseInt(val, 10); if (k > 0) tr[u] = k; } } return { did: String(r.did), name: vn(r.did), troops: tr, off: parseInt(r.off, 10) || 0 }; }).filter(l => Object.keys(l.troops).length);
+    const legs = (t.L || []).map(r => { const tr = {}; for (const [u, val] of Object.entries(r.u || {})) { const k = typeof val === 'number' && (val === WV_ALL || wvIsPct(val)) ? val : wvParseU(val); if (k) tr[u] = k; } return { did: String(r.did), name: vn(r.did), troops: tr, off: parseInt(r.off, 10) || 0 }; }).filter(l => Object.keys(l.troops).length);
     if (!legs.length) throw new Error('šablone nėra bangų su kariais');
     const d = [...new Set(legs.map(l => l.off))].sort((a, b) => a - b); legs.forEach(l => { l.off = d.indexOf(l.off) * 1000; });
     const waitH = Math.max(0.1, Math.min(72, parseFloat(v.abWvW) || 12)), now = Date.now();
@@ -1817,7 +1882,7 @@
     const vs = ownVillageList(), esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;'), pad = n => String(n).padStart(2, '0');
     const d0 = new Date(Date.now() + 60 * 60000), dflt = `${d0.getFullYear()}-${pad(d0.getMonth() + 1)}-${pad(d0.getDate())}T${pad(d0.getHours())}:${pad(d0.getMinutes())}:00`;
     const inp = 'padding:2px 4px;border:1px solid #999;border-radius:3px', opt = vs.map(v => `<option value="${v.did}">${esc(v.name)}</option>`).join('');
-    const unitIn = (attr, vals = {}) => Object.entries(WAVE_U).filter(([u]) => u !== 't10').map(([u, n]) => `<label style="white-space:nowrap">${n} <input ${attr}="${u}" size="4" value="${vals[u] || ''}" placeholder="0" style="${inp}"></label>`).join(' ');
+    const unitIn = (attr, vals = {}) => Object.entries(WAVE_U).filter(([u]) => u !== 't10').map(([u, n]) => `<label style="white-space:nowrap">${n} <input ${attr}="${u}" size="4" value="${wvInV(vals[u])}" placeholder="0" style="${inp}"></label>`).join(' ');
     const cats = '<option value="99">Atsitiktinai</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="44">Valdymo centras (hunai)</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="15">Gyv. pastatas</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="16">Susib. vieta</option>';
     const cfg = jget('opForm', {}) || {};
     const box = document.createElement('div'); box.id = 'abOp';
@@ -1856,19 +1921,20 @@
     const whenV = () => (box.querySelector('input[name=abOpWhen]:checked') || {}).value || 'asap', asap = () => whenV() === 'asap', autoM = () => whenV() === 'auto';
     const curCfg = () => ({ when: whenV(), w: +$('abOpW').value || 12, p: $('abOpP').value, xy: $('abOpXY').value, n: +$('abOpN').value, g: +$('abOpG').value, fu: readU('[data-fu]'), fl: $('abOpFl').value, ns: nsV(), cy: +$('abOpCy').value || 1, cyl: cycL, src: [...box.querySelectorAll('[data-src]:checked')].map(i => i.dataset.src), tg: targets, ms: $('abOpMs').value, h: $('abOpH').value });
     const save = () => { try { jset('opForm', curCfg()); } catch (e) {} };
-    const readU = (sel, root = box) => { const o = {}; root.querySelectorAll(sel).forEach(i => { const v = i.value.trim(); if (!v) return; const u = i.getAttribute(sel.slice(1, -1)); if (wvIsAll(v)) o[u] = WV_ALL; else if (+v > 0) o[u] = +v; }); return o; };
+    const readU = (sel, root = box) => { const o = {}; root.querySelectorAll(sel).forEach(i => { const v = i.value.trim(); if (!v) return; const u = i.getAttribute(sel.slice(1, -1)); const k = wvParseU(v); if (k) o[u] = k; }); return o; };   // v23.68: ALL / % / skaičius
     let paintT = () => {
       const near = t => Math.min(...vs.filter(v => v.x != null).map(v => dist(v, t)));
       $('abOpT').innerHTML = targets.length ? targets.map((t, i) => `<div data-i="${i}" style="border-top:1px solid #e5d9c5;padding:3px 0">
-          <select data-rmlive="1" data-mode style="${inp}"><option value="ne"${t.mode === 'ne' ? ' selected' : ''}>—</option><option value="fake"${t.mode === 'fake' ? ' selected' : ''}>Fake</option><option value="real"${t.mode === 'real' ? ' selected' : ''}>TIKRA</option></select>
+          <select data-rmlive="1" data-mode style="${inp}"><option value="ne"${t.mode === 'ne' ? ' selected' : ''}>—</option><option value="fake"${t.mode === 'fake' ? ' selected' : ''}>Fake</option><option value="real"${t.mode === 'real' ? ' selected' : ''}>TIKRA</option><option value="grv"${t.mode === 'grv' ? ' selected' : ''}>GRIAUTI</option></select>
           <b>${esc(t.name || '?')}</b> (${t.x}|${t.y}) ${t.pop ? t.pop + ' gyv.' : ''} · iki artimiausio tavo kaimo ${near(t).toFixed(1)} lauk.
           ${t.mode !== 'ne' ? ` · fake: <select data-rmlive="1" data-kind style="${inp}">${[['main', 'Pagrindinis (20)'], ['norm', `Paprastas (${nsV()})`], ['num', 'Kitas skaičius']].map(([k, n]) => `<option value="${k}"${opKind(t, targets) === k ? ' selected' : ''}>${n}</option>`).join('')}</select>${opKind(t, targets) === 'num' ? ` <input data-fs size="2" value="${t.fs || 20}" style="${inp}">` : ''}` : ''}
-          ${t.mode === 'real' ? `<div style="margin:3px 0 0 16px;background:#fee;padding:3px;border-radius:4px">Katapultų taikinys <select data-c1 style="${inp}">${cats}</select> 2-as <select data-c2 style="${inp}"><option value="0">—</option>${cats}</select>
+          ${t.mode === 'grv' && t !== targets.find(q => q.mode === 'grv') ? `<span style="color:#a33"> · griovimo serija – kaip prie pirmo „Griauti“ kaimo</span>` : ''}
+          ${t.mode === 'real' || (t.mode === 'grv' && t === targets.find(q => q.mode === 'grv')) ? `<div style="margin:3px 0 0 16px;background:#fee;padding:3px;border-radius:4px">${t.mode === 'grv' ? '<b>GRIOVIMO SERIJA</b> – kiekvieną ciklą eina į atsitiktinį „Griauti“ kaimą (ne tą patį kaip praeitą kartą), fake – į visus kitus pažymėtus.<br>' : ''}Katapultų taikinys <select data-c1 style="${inp}">${cats}</select> 2-as <select data-c2 style="${inp}"><option value="0">—</option>${cats}</select>
             ${(t.legs || []).map((l, j) => `<div data-j="${j}" style="margin:3px 0">${j + 1}. iš <select data-did style="${inp}">${opt}</select> ${unitIn('data-ru', l.u)} <button data-del>✕</button></div>`).join('')}
-            <button data-add>+ banga</button> <span style="color:#666">(eilės tvarka – nusileidimo tvarka; ALL = visi namie)</span></div>` : ''}</div>`).join('') : '<i>Įrašyk žaidėją ir spausk „Rasti kaimus“ arba įrašyk koordinates.</i>';
+            <button data-add>+ banga</button> <span style="color:#666">(eilės tvarka – nusileidimo tvarka; ALL = visi namie; 90% = 90 % visų kaimo tos rūšies karių)</span></div>` : ''}</div>`).join('') : '<i>Įrašyk žaidėją ir spausk „Rasti kaimus“ arba įrašyk koordinates.</i>';
       [...$('abOpT').children].forEach(row => {
         const t = targets[+row.dataset.i]; if (!t) return;
-        row.querySelector('[data-mode]').onchange = e => { t.mode = e.target.value; if (t.mode === 'real' && !(t.legs || []).length) t.legs = [{ did: String(GM_getValue('heroHomeDid', '') || (vs[0] || {}).did), u: {} }]; draft = null; $('abOpS').disabled = true; paintT(); save(); };
+        row.querySelector('[data-mode]').onchange = e => { t.mode = e.target.value; if ((t.mode === 'real' || (t.mode === 'grv' && t === targets.find(q => q.mode === 'grv'))) && !(t.legs || []).length) t.legs = [{ did: String(GM_getValue('heroHomeDid', '') || (vs[0] || {}).did), u: {} }]; draft = null; $('abOpS').disabled = true; paintT(); save(); };
         const fs = row.querySelector('[data-fs]'); if (fs) fs.onchange = () => { t.fs = Math.max(1, Math.min(200, Math.round(+fs.value || 20))); draft = null; $('abOpS').disabled = true; save(); };
         const kd = row.querySelector('[data-kind]'); if (kd) kd.onchange = () => { t.kind = kd.value; draft = null; $('abOpS').disabled = true; paintT(); save(); };
         const c1 = row.querySelector('[data-c1]'), c2 = row.querySelector('[data-c2]');
@@ -1881,8 +1947,9 @@
       });
     };
     const paintCy = () => {
-      const n = Math.max(1, Math.min(30, +$('abOpCy').value || 1)), pool = targets.filter(t => t.mode !== 'ne'), r0 = targets.find(t => t.mode === 'real');
+      const n = Math.max(1, Math.min(100, +$('abOpCy').value || 1)), pool = targets.filter(t => t.mode !== 'ne'), r0 = targets.find(t => t.mode === 'real');
       if (n <= 1) { $('abOpCyL').innerHTML = ''; return; }
+      if (targets.some(t => t.mode === 'grv')) { $('abOpCyL').innerHTML = `<div style="color:#a33">GRIOVIMAS: ${n} ciklų – kiekvieną kartą, kai kariai grįžta, serija eina į atsitiktinį „Griauti“ kaimą (iš ${targets.filter(t => t.mode === 'grv').length}), fake – į kitus.</div>`; return; }
       if (!r0) { $('abOpCyL').innerHTML = '<span style="color:#a60">Ciklams reikia bent vieno „TIKRA“ kaimo (jo bangos kartojamos kiekvieną ciklą).</span>'; return; }
       const optT = sel => pool.map(t => `<option value="${t.x}|${t.y}"${sel === t.x + '|' + t.y ? ' selected' : ''}>${esc(t.name || '?')} (${t.x}|${t.y})</option>`).join('');
       $('abOpCyL').innerHTML = `<div style="color:#666">1 ciklas – TIKRA į ${esc(r0.name || '?')} (${r0.x}|${r0.y}); kituose cikluose tos pačios tikros bangos eina į čia pasirinktą kaimą:</div>` +
@@ -2051,13 +2118,13 @@
       { const f = Object.values(jget('farms', {}) || {}).find(q => q.x === x && q.y === y); if (f && isMyAlly(f)) throw new Error(`taikinys ${x}|${y} („${f.player || '?'}“ [${f.ally || ''}]) – draugas / „nepulti“ sąraše`); }   // v22.77
       const auto = document.querySelector('input[name=abWvM]:checked').value === 'auto', waitH = Math.max(0.1, Math.min(72, parseFloat($('abWvW').value) || 12));
       if (!auto && !Number.isFinite(T)) throw new Error('įrašyk nusileidimo laiką');
-      const legs = [...$('abWvL').children].map(r => { const s = r.querySelector('select'), tr = {}; r.querySelectorAll('[data-u]').forEach(i => { if (wvIsAll(i.value)) { tr[i.dataset.u] = WV_ALL; return; } const n = parseInt(i.value, 10); if (n > 0) tr[i.dataset.u] = n; }); return { did: s.value, name: s.options[s.selectedIndex].text, troops: tr, off: parseInt(r.querySelector('[data-ms]').value, 10) || 0 }; }).filter(l => Object.keys(l.troops).length);
+      const legs = [...$('abWvL').children].map(r => { const s = r.querySelector('select'), tr = {}; r.querySelectorAll('[data-u]').forEach(i => { const n = wvParseU(i.value); if (n) tr[i.dataset.u] = n; }); return { did: s.value, name: s.options[s.selectedIndex].text, troops: tr, off: parseInt(r.querySelector('[data-ms]').value, 10) || 0 }; }).filter(l => Object.keys(l.troops).length);
       // v22.17: Travian nusileidimo laiką saugo SEKUNDĖMIS, o tą pačią sekundę nusileidžiančios atakos apdorojamos išsiuntimo (įvykio sukūrimo) tvarka – ilgesnės kelionės banga išeina anksčiau, todėl nusileisdavo pirma
       //         (senatorius pirma valymo ir žūdavo). ms poslinkis tos tvarkos nekeičia. Todėl skirtingų poslinkių bangas keliam bent 1 sekunde viena nuo kitos (tvarka išlieka).
       const normOffs = arr => { const d = [...new Set(arr.map(l => l.off))].sort((a, b) => a - b); arr.forEach(l => { l.off = d.indexOf(l.off) * 1000; }); };
       normOffs(legs);
       if (!legs.length) throw new Error('įrašyk bent vieną bangą su kariais');
-      const legs2 = [...$('abWvL2').children].map(r => { const s = r.querySelector('select'), tr = {}; r.querySelectorAll('[data-u]').forEach(i => { if (wvIsAll(i.value)) { tr[i.dataset.u] = WV_ALL; return; } const n = parseInt(i.value, 10); if (n > 0) tr[i.dataset.u] = n; }); return { did: s.value, name: s.options[s.selectedIndex].text, troops: tr, off: parseInt(r.querySelector('[data-ms]').value, 10) || 0 }; }).filter(l => Object.keys(l.troops).length);
+      const legs2 = [...$('abWvL2').children].map(r => { const s = r.querySelector('select'), tr = {}; r.querySelectorAll('[data-u]').forEach(i => { const n = wvParseU(i.value); if (n) tr[i.dataset.u] = n; }); return { did: s.value, name: s.options[s.selectedIndex].text, troops: tr, off: parseInt(r.querySelector('[data-ms]').value, 10) || 0 }; }).filter(l => Object.keys(l.troops).length);
       normOffs(legs2);
       return { x, y, type: +$('abWvT').value, cat1: +$('abWvC1').value || 99, cat2: $('abWvC2').value === '0' ? 0 : (+$('abWvC2').value || 99), auto, waitH, T: auto ? null : Math.floor(T / 1000) * 1000, mid: Math.max(0, Math.min(900, parseInt($('abWvMs').value, 10) || 0)), hold: Math.max(0, Math.min(48, parseFloat($('abWvH').value) || 0)), legs, ...(legs2.length && $('abWvLp').checked ? { legs2 } : {}), ...($('abWvLp').checked ? { loop: { on: true, max: Math.max(0, parseInt($('abWvLm').value, 10) || 0), waitH, noSiege: $('abWvNs').checked }, cyc: editCyc || 1 } : {}) };
     };
@@ -2075,7 +2142,7 @@
         try { await fetch(`/dorf1.php?newdid=${DID}`, { credentials: 'include' }); } catch (e) {}
         const now = Date.now(); let early = Infinity;
         for (const l of p.legs) {
-          const tr = Object.entries(l.troops).map(([u, n]) => (n === WV_ALL ? `VISI (dabar ${(l.rt || {})[u] || 0})` : n) + ' ' + (WAVE_U[u] || u)).join(', ');
+          const tr = Object.entries(l.troops).map(([u, n]) => (wvSpec(n) ? `${wvN(n)} (dabar ${(l.rt || {})[u] || 0})` : n) + ' ' + (WAVE_U[u] || u)).join(', ');
           if (l.err) { lines.push(`<div style="color:${p.auto && /^trūksta/.test(l.err) ? '#a60' : '#b00'}">${p.auto && /^trūksta/.test(l.err) ? '⏳' : '✘'} ${esc(l.name)}: ${esc(l.err)}</div>`); continue; }
           if (p.auto) { lines.push(`<div>✔ ${esc(l.name)}: ${tr} – kelionė <b>${fmtDur(l.dur)}</b></div>`); continue; }
           const at = waveSendAt(p, l); early = Math.min(early, at);
@@ -2111,7 +2178,7 @@
       else if (p.T) { const d = new Date(p.T - new Date(p.T).getTimezoneOffset() * 60000); setV($('abWvAt'), d.toISOString().slice(0, 16)); }
       if (p.mid != null) setV($('abWvMs'), p.mid); if (p.hold != null) setV($('abWvH'), p.hold);
       const lp = $('abWvLp'); lp.checked = !!(p.loop && p.loop.on); lp.dispatchEvent(new Event('change', { bubbles: true })); if (p.loop) { setV($('abWvLm'), p.loop.max); $('abWvNs').checked = p.loop.noSiege !== false; }
-      const fill = (cid, legs) => { $(cid).innerHTML = ''; for (const l of legs || []) { addLeg(cid); const r = $(cid).lastChild; setV(r.querySelector('select'), l.did); setV(r.querySelector('[data-ms]'), l.off || 0); for (const [u, n] of Object.entries(l.troops || {})) { const i = r.querySelector('[data-u="' + u + '"]'); if (i) setV(i, n === WV_ALL ? 'ALL' : n); } } };
+      const fill = (cid, legs) => { $(cid).innerHTML = ''; for (const l of legs || []) { addLeg(cid); const r = $(cid).lastChild; setV(r.querySelector('select'), l.did); setV(r.querySelector('[data-ms]'), l.off || 0); for (const [u, n] of Object.entries(l.troops || {})) { const i = r.querySelector('[data-u="' + u + '"]'); if (i) setV(i, wvInV(n)); } } };
       fill('abWvL', p.legs); fill('abWvL2', p.legs2);
       $('abWvS').disabled = true;
       $('abWvR').innerHTML = '<b style="color:#05a">Redaguojamas planas ' + p.x + '|' + p.y + '.</b> Pakeisk karius, paspausk „1. Apskaičiuoti“ ir „2. Suplanuoti“ – senasis planas bus pakeistas (ciklo numeris išlieka).';
@@ -2122,7 +2189,7 @@
       $('abWvP').innerHTML = a.map(p => {
         const w = waveWindow(p), first = w ? w[0] + WAVE_LEAD * 1000 : 0, hs = p.legs.filter(l => !l.sent && l.dur != null).map(l => waveSendAt(p, l) - (p.hold != null ? p.hold : WAVE_HOLD_H) * 3600000);
         return `<div style="border-top:1px solid #ddd;padding:3px 0"><b>${p.x}|${p.y}</b> ${WAVE_T[p.type] || p.type} – ${p.T ? `nusileidimas <b>${hms(p.T)}</b> (${new Date(p.T).toLocaleDateString('lt-LT')})` : `siųsiu, kai kariai namie (laukiu iki ${hms(p.autoUntil)})`} – <b>${p.st}</b>${p.loop && p.loop.on ? ` · <span style="color:#a33">KAMPANIJA ${p.cyc || 1}${p.loop.max ? '/' + p.loop.max : ''}</span>` : ''}${(p.st === 'planuota' || p.st === 'vykdoma') && first ? ` · pirmas siuntimas po ${Math.max(0, Math.round((first - now) / 1000))} s` : ''}${p.note ? ' · ' + esc(p.note) : ''}${(p.st === 'planuota' || p.st === 'vykdoma') && hs.length ? ` · reidai stabdomi nuo ${hms(Math.min(...hs))}${Math.min(...hs) <= now ? ' (jau sustabdyti)' : ''}` : ''}
-          <br><span style="color:#555">${p.legs.map(l => `${esc(l.name)} ${Object.entries(l.troops).map(([u, n]) => (n === WV_ALL ? 'VISI' + (l.rt && l.rt[u] != null ? '→' + l.rt[u] : '') : n) + ' ' + u).join(' ')}${l.sent ? ' ✔ ' + hms(l.sentAt) : l.err ? ' ✘ ' + esc(l.err) : ''}`).join(' | ')}</span>
+          <br><span style="color:#555">${p.legs.map(l => `${esc(l.name)} ${Object.entries(l.troops).map(([u, n]) => (wvSpec(n) ? wvN(n) + (l.rt && l.rt[u] != null ? '→' + l.rt[u] : '') : n) + ' ' + u).join(' ')}${l.sent ? ' ✔ ' + hms(l.sentAt) : l.err ? ' ✘ ' + esc(l.err) : ''}`).join(' | ')}</span>
           ${(() => { const nx = GM_getValue('waveAutoNext', 0) || 0, tn = Date.now(), cd = ms => fmtDur(Math.max(0, Math.round(ms / 1000)));
             if (p.st === 'laukia') return `<br><span style="color:#06c">⏱ kita karių patikra po <b>${nx > tn ? cd(nx - tn) : 'kelių sek.'}</b> (tikrinama kas 2,5–4 min.). Radęs visus karius namie, skriptas suplanuoja siuntimą: pirma (ilgiausia) banga išeina po ~${WAVE_LEAD + 45} s, kitos – pagal jų kelionės trukmę.</span>`;
             if (p.st === 'planuota' && p.T) { const L = p.legs.filter(l => !l.sent && !l.err && l.dur != null).map(l => { const at = waveSendAt(p, l); return `${esc(l.name)} išeis po <b>${cd(at - wvNow())}</b> (${hms(at)})`; }); return L.length ? `<br><span style="color:#06c">⏱ ${L.join(' | ')} · nusileidimas ${hms(p.T)}</span>` : ''; }
