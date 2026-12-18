@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.76
+// @version      23.77
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1257,9 +1257,13 @@
     return s.length ? [Math.min(...s) - WAVE_LEAD * 1000, Math.max(...s) + 45000] : null;
   }
   const wavesLive = () => { const now = Date.now(); if (now - _wvC.t > 1000) _wvC = { t: now, v: wavesGet().filter(p => p.st === 'planuota' || p.st === 'vykdoma' || p.st === 'laukia') }; return _wvC.v; };
+  // v23.77 (gyvai x5 18.12: operacija „Altay40“ – siuntimai nuo 15:46 iki ~21:28, visą tą laiką skriptas stovėjo, sandėliai prisipildė):
+  //  skriptas „užšąla“ tik prie PAČIŲ siuntimų (WAVE_LEAD prieš – 45 s po), o ilgesniuose tarpuose (> WAVE_GAP_FREE) dirba kitus darbus
+  const WAVE_GAP_FREE = 6 * 60000;
   function waveBusy() {                                    // true, kol vyksta bangos langas – visa kita skripto veikla (navigacija, laikmačiai) stoja
+    if (waveRunning) return true;
     const now = Date.now();
-    for (const p of wavesLive()) { const w = waveWindow(p); if (w && now >= w[0] && now <= w[1]) return true; }
+    for (const p of wavesLive()) for (const l of (p.legs || [])) { if (l.sent || l.firing || l.dur == null || l.err) continue; const t = waveSendAt(p, l); if (now >= t - WAVE_LEAD * 1000 && now <= t + 45000) return true; }
     return false;
   }
   // KARIŲ REZERVAS: likus WAVE_HOLD_H val. iki bangos siuntimo to kaimo kariai nebesiunčiami nei į reidus, nei į oazes, nei per fermų sąrašus – kad iki siuntimo visi grįžtų namo
@@ -1562,6 +1566,11 @@
         const todo = p.legs.map((l, i) => ({ l, i })).filter(o => !o.l.sent && !o.l.firing && !o.l.err).sort((a, b) => waveSendAt(p, a.l) - waveSendAt(p, b.l));
         if (!todo.length) break;
         const at0 = waveSendAt(p, todo[0].l), grp = wvTrain(todo.map(o => ({ o, t: waveSendAt(p, o.l) }))).map(z => z.o), prep = {}, late = new Set();
+        if (at0 - wvNow() > WAVE_LEAD * 1000 + WAVE_GAP_FREE) {          // v23.77: kitas siuntimas negreit – skriptas grįžta prie darbų, prie siuntimo grįšim (waveTick)
+          actLog(`BANGOS ${p.x}|${p.y}: kitas siuntimas ${hms(at0)} (po ${Math.round((at0 - wvNow()) / 60000)} min.) – iki tol skriptas dirba kitus darbus`, 'b');
+          try { await fetch(`/dorf1.php?newdid=${DID}`, { credentials: 'include' }); } catch (e) {}
+          return;
+        }
         await waveWaitUntil(at0 - Math.min(WAVE_LEAD - 10, Math.max(WAVE_PREP, grp.length * 1.5 + 10)) * 1000);   // v23.15: daug bangų vienu metu – ruošiam anksčiau
         for (const o of grp) {                              // artimiausios bangos paruošiamos iš anksto, kad galėtų išeiti tuo pačiu metu
           if (late.has(wvTk(p, o.l))) continue;
@@ -1643,6 +1652,11 @@
         const todo = V.legs.filter(l => !l.sent && !l.firing && !l.err && l.dur != null).sort((a, b) => waveSendAt(V, a) - waveSendAt(V, b));
         if (!todo.length) break;
         const at0 = waveSendAt(V, todo[0]), grp = wvTrain(todo.map(o => ({ o, t: waveSendAt(V, o) }))).map(z => z.o), prep = new Map(), late = new Set();
+        if (at0 - wvNow() > WAVE_LEAD * 1000 + WAVE_GAP_FREE) {          // v23.77: kitas siuntimas negreit – skriptas grįžta prie darbų
+          actLog(`BANGOS: kitas siuntimas ${hms(at0)} (po ${Math.round((at0 - wvNow()) / 60000)} min.) – iki tol skriptas dirba kitus darbus`, 'b');
+          try { await fetch(`/dorf1.php?newdid=${DID}`, { credentials: 'include' }); } catch (e) {}
+          return;
+        }
         await waveWaitUntil(at0 - Math.min(WAVE_LEAD - 10, Math.max(WAVE_PREP, grp.length * 1.5 + 10)) * 1000);
         for (const L of grp) {
           if (late.has(wvTk(V, L))) continue;
@@ -1690,6 +1704,7 @@
     try {
       const now = Date.now(); let best = null;
       for (const p of wavesGet()) { if (p.st !== 'planuota' && p.st !== 'vykdoma') continue; const w = waveWindow(p); if (w && now >= w[0] - 60000 && now <= w[1]) { const nx = p.legs.filter(l => !l.sent && !l.firing && !l.err).map(l => waveSendAt(p, l)).sort((a, b) => a - b)[0]; if (nx && (!best || nx < best)) best = nx; } }
+      if (best && best - now > (WAVE_LEAD + 60) * 1000 && !waveRunning) best = null;   // v23.77: iki kito siuntimo toli – skriptas dirba, įspėjimo nerodom
       let el = document.getElementById('abWvWarn');
       if (!best) { if (el) el.remove(); return; }
       if (!el) { el = document.createElement('div'); el.id = 'abWvWarn'; el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#c00;color:#fff;font:bold 15px sans-serif;text-align:center;padding:8px;pointer-events:none'; document.body.appendChild(el); }
