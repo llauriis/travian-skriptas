@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.70
+// @version      23.71
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1814,9 +1814,10 @@
     if ((fakes.length || grv.length > 1) && !src.length) throw new Error('pažymėk kaimus, iš kurių siųsti fake');
     const vn2 = d => (vs.find(v => String(v.did) === String(d)) || {}).name || d, fsz = t => opFakeEst(t, targets, ns);
     const rnd = grv.map(t => t.x + '|' + t.y), first = rnd[Math.floor(Math.random() * rnd.length)], [rx, ry] = first.split('|').map(Number);
+    const nReal = tpl.legs.filter(l => Object.keys(l.u || {}).length).length;   // v23.71 (tavo taisyklė): fake bangų kiekvienam kaimui – TIEK PAT, kiek tikrų (gynėjas neatskirs, kur tikra)
     const opc = { list: [], rnd, tg: [...fakes, ...grv].map(t => ({ x: t.x, y: t.y, name: t.name || (t.x + '|' + t.y), fs: fsz(t) })),
       real: tpl.legs.filter(l => Object.keys(l.u || {}).length).map((l, j) => ({ did: String(l.did), vn: vn2(l.did), troops: { ...l.u }, off: j * 1000 })), cat1: tpl.cat1 || 99, cat2: tpl.cat2 || 0,
-      fake: { fu, fl, n, gap, src: src.map(v => ({ did: String(v.did), name: v.name })) } };
+      fake: { fu, fl, n: nReal, gap, src: src.map(v => ({ did: String(v.did), name: v.name })) } };
     const legs = opMakeLegs(opc, rx, ry);
     const tgt = opc.tg.find(t => t.x === rx && t.y === ry) || { name: first };
     const cy = ncy > 1 ? { opc, cyc: 1, loop: { on: true, max: ncy, waitH: Math.max(0.5, Math.min(72, +c.w || 12)), jitter: false, noSiege: false } } : {};
@@ -1895,7 +1896,7 @@
       <div>Žaidėjas <input id="abOpP" size="16" value="${esc(cfg.p || '')}" style="${inp}"> <button id="abOpF">Rasti kaimus</button>
         &nbsp; papildomos koordinatės (x|y, po vieną eilutėje): <br><textarea id="abOpXY" rows="2" style="width:98%;${inp}">${esc(cfg.xy || '')}</textarea></div>
       <div id="abOpT" style="margin:6px 0"></div>
-      <div style="padding:4px;background:#eef;border-radius:4px;margin:6px 0"><b>FAKE bangos</b> – kiekvienam „Fake“ kaimui po <input id="abOpN" size="3" value="${cfg.n || 10}" style="${inp}"> bangų, kas <input id="abOpG" size="3" value="${cfg.g != null ? cfg.g : 1}" style="${inp}"> s.
+      <div style="padding:4px;background:#eef;border-radius:4px;margin:6px 0"><b>FAKE bangos</b> – kiekvienam „Fake“ kaimui po <input id="abOpN" size="3" value="${cfg.n || 10}" style="${inp}"> bangų (griovimo operacijoje – tiek pat, kiek tikrų bangų), kas <input id="abOpG" size="3" value="${cfg.g != null ? cfg.g : 1}" style="${inp}"> s.
         <div style="margin:3px 0">Vienoje fake bangoje: ${unitIn('data-fu', cfg.fu || { t8: 1 })}</div>
         <div style="margin:3px 0">+ užpildas iki taikinio fake dydžio: <select id="abOpFl" style="${inp}"><option value="">— (be užpildo)</option>${Object.entries(WAVE_U).filter(([u]) => !['t9', 't10', 't11'].includes(u)).map(([u, n]) => `<option value="${u}"${(cfg.fl != null ? cfg.fl : 't1') === u ? ' selected' : ''}>${n}</option>`).join('')}</select>
           · paprasto kaimo fake dydis <input data-rmlive="1" id="abOpNs" size="2" value="${cfg.ns || 3}" style="${inp}">
