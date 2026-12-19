@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.78
+// @version      23.79
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -1010,7 +1010,7 @@
       if (defHome()) return 'gynėjai lieka namie („Gynėjai reiduose“ išj.)';
       if (!raidOasOn() || !emptyOn()) return 'oazių reidai išjungti';
       if (Date.now() - Math.max(vget('eoIdleTs', 0) || 0, vget('laIdleTs', 0) || 0) < 30 * 60000) return UTIL_NOTGT;
-      if ((vget('flNext', 0) || 0) > Date.now()) return 'laukia kito sąrašo paleidimo (20–40 min.)';
+      if ((vget('flNext', 0) || 0) > Date.now()) return `laukia kito sąrašo paleidimo (${flEvery().join('–')} min.)`;
     } catch (e) {}
     return 'kita (darbų eilė)';
   }
@@ -2767,7 +2767,7 @@
     b8.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px;background:#546';
     b8.onclick = showFarms;
     const bQty = document.createElement('button');                        // v23.73
-    bQty.textContent = `Karių kiekiai reiduose (oazei ${legSmall()} leg. / ${oaEiN()} EI)`;
+    bQty.textContent = `Reidai: kiekiai ir dažnis (oazei ${legSmall()} leg. / ${oaEiN()} EI; oazės kas ${flEvery().join('–')} min., kaimai kas ${vlEvery().join('–')} min.)`;
     bQty.style.cssText = 'padding:4px 10px;color:#fff;border:0;border-radius:6px;font-weight:bold;cursor:pointer;display:block;margin-top:3px;font-size:11px;background:#486';
     bQty.onclick = showRaidQty;
     const b9 = document.createElement('button');
@@ -3051,7 +3051,7 @@
   //  Nustatymai (rolės, jungikliai, užsakymai, kariai, reidai) – iš kitos dalies: mygtuku ir automatiškai pamainos pradžioje. Bangos / operacijos – NEkopijuojamos.
   const DUO_GAP_MIN = [20, 80], DUO_PUB_MIN = 5, DUO_STALE_MIN = 15;
   const DUO_GM = ['buildOn', 'cagesOn', 'cropBuyOn', 'defRaid', 'emptyRaid', 'goldClub', 'helmSwap', 'heroAutoRes', 'nightArmy', 'nightWork', 'offRecv', 'preNightOn', 'richAny',
-    'smithAuto', 'trainOn', 'videoBoost', 'vlFull', 'raidOas', 'raidVil', 'heroResVil', 'heroPtsMode', 'oasisMode', 'mktMode', 'oasisLegMin', 'oaLegN', 'oaEiN', 'vlEiMin', 'vlLegMin'];
+    'smithAuto', 'trainOn', 'videoBoost', 'vlFull', 'raidOas', 'raidVil', 'heroResVil', 'heroPtsMode', 'oasisMode', 'mktMode', 'oasisLegMin', 'oaLegN', 'oaEiN', 'vlEiMin', 'vlLegMin', 'flEvMin', 'flEvMax', 'vlEvMin', 'vlEvMax'];
   const DUO_JS = ['roleMap', 'trainCfg', 'orders', 'noAttackTags', 'noAttackPlayers', 'friendTags', 'friendAids', 'mktCfg', 'heroCfg', 'expCfg', 'wvTpl', 'opTpl'];
   function duoPart() { return +GM_getValue('duoPart', 0) || 0; }
   function duoWeek() { const t = Date.now() - 12 * 3600000, off = new Date(t).getTimezoneOffset(); const d = Math.floor((t - off * 60000) / 86400000); return Math.floor((d + 3) / 7); }   // savaitė nuo pirmadienio 12:00
@@ -4526,15 +4526,19 @@
     const box = document.createElement('div'); box.id = 'abQty';
     box.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #486;border-radius:8px;padding:10px;width:320px;max-width:94vw;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4)';
     const rows = [['oaLegN', 'Oazei – legionierių', legSmall(), 'tuščia oazė (be gyvūnų); po 1 – žūsta'], ['oaEiN', 'Oazei – EI', oaEiN(), 'tolimesnės oazės; EI ataka 120 prieš oazės 10'],
-      ['vlEiMin', '„Kaimai“ – EI (mažiausiai)', vlEiMin(), 'naujam taikiniui; toliau skriptas didina pagal grobį'], ['vlLegMin', '„Kaimai“ – legionierių (mažiausiai)', vlLegMin(), 'naujam taikiniui; toliau – pagal grobį']];
-    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Karių kiekiai reiduose</b><button id="abQtyX" style="border:0;background:#486;color:#fff;border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
+      ['vlEiMin', '„Kaimai“ – EI (mažiausiai)', vlEiMin(), 'naujam taikiniui; toliau skriptas didina pagal grobį'], ['vlLegMin', '„Kaimai“ – legionierių (mažiausiai)', vlLegMin(), 'naujam taikiniui; toliau – pagal grobį'],
+      ['flEvMin', 'Oazių reidai – kas nuo (min.)', flEvery()[0], 'fermų sąrašas „Tuscios oazes“'], ['flEvMax', 'Oazių reidai – iki (min.)', flEvery()[1], 'kiekvieną kartą – atsitiktinai tarp „nuo“ ir „iki“'],
+      ['vlEvMin', '„Kaimai“ reidai – kas nuo (min.)', vlEvery()[0], 'fermų sąrašas „Kaimai“'], ['vlEvMax', '„Kaimai“ reidai – iki (min.)', vlEvery()[1], 'kiekvieną kartą – atsitiktinai tarp „nuo“ ir „iki“']];
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Reidai: karių kiekiai ir dažnis</b><button id="abQtyX" style="border:0;background:#486;color:#fff;border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
       ${rows.map(([k, n, v, h]) => `<label style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0"><span>${n}<br><span style="color:#777;font-size:11px">${h}</span></span><input data-qty="${k}" type="number" min="1" max="500" value="${v}" style="width:64px;padding:3px;font:13px sans-serif"></label>`).join('')}
       <div style="color:#555;margin-top:6px">Oazių sąraše: artimiausios – legionieriams, tolimesnės – EI. Legionierių siunčiama tiek, kad dirbtų visi EI; jei EI užtenka visoms oazėms – eina tik EI.</div>
       <div id="abQtyOk" style="color:#486;margin-top:4px;min-height:14px"></div>`;
     document.body.appendChild(box);
     document.getElementById('abQtyX').onclick = () => box.remove();
     box.querySelectorAll('[data-qty]').forEach(i => { i.onchange = () => { const k = i.dataset.qty, n = Math.round(+i.value); if (!(n >= 1 && n <= 500)) { i.value = String(GM_getValue(k, '') || ''); return; }
-      GM_setValue(k, n); i.value = String(n); log(`Karių kiekiai reiduose: ${k} = ${n}`); actLog(`Nustatymas: ${rows.find(r => r[0] === k)[1]} = ${n}`); const ok = document.getElementById('abQtyOk'); if (ok) ok.textContent = 'Išsaugota: ' + rows.find(r => r[0] === k)[1] + ' = ' + n;
+      GM_setValue(k, n); i.value = String(n); log(`Karių kiekiai reiduose: ${k} = ${n}`);
+      try { if (/EvM/.test(k)) { const fl = /^fl/.test(k), mx = (fl ? flEvery() : vlEvery())[1] * 60000, key = fl ? 'flNext' : 'vlNext';   // v23.79: jau suplanuotas per vėlai – priartinam visuose kaimuose
+        for (const d of allVillages()) { const t = GM_getValue(key + '@' + d, 0) || 0; if (t > Date.now() + mx) GM_setValue(key + '@' + d, Date.now() + rand(60, 300) * 1000); } } } catch (e) {} actLog(`Nustatymas: ${rows.find(r => r[0] === k)[1]} = ${n}`); const ok = document.getElementById('abQtyOk'); if (ok) ok.textContent = 'Išsaugota: ' + rows.find(r => r[0] === k)[1] + ' = ' + n;
       try { if (typeof duoCfgDirty === 'function') duoCfgDirty(); } catch (e) {} }; });
   }
   function showSites() {
@@ -5854,7 +5858,11 @@
   // v23.73: KARIŲ KIEKIAI REIDUOSE – keičiami meniu (Reidai → „Karių kiekiai reiduose“, ir pulte), be kodo keitimo
   const qtyGet = (k, d, lo = 1, hi = 500) => { const v = GM_getValue(k, null); if (v === null || v === undefined || v === '') return d; const n = Math.round(+v); return n >= lo ? Math.min(hi, n) : d; };
   const legSmall = () => qtyGet('oaLegN', Math.max(LEG_MIN_SMALL, legFloor()));
-  const oaEiN = () => qtyGet('oaEiN', 1);                                // EI į oazę (EI ataka 120 prieš tuščios oazės 10)
+  const oaEiN = () => qtyGet('oaEiN', 1);
+  // v23.79: REIDŲ DAŽNIS – nustatomas rankiniu būdu (min–max min.); max < min – sukeičiam
+  const evRange = (a, b, d0, d1) => { let lo = qtyGet(a, d0, 1, 1440), hi = qtyGet(b, d1, 1, 1440); if (hi < lo) [lo, hi] = [hi, lo]; return [lo, hi]; };
+  const flEvery = () => evRange('flEvMin', 'flEvMax', FL_EVERY[0], FL_EVERY[1]);
+  const vlEvery = () => evRange('vlEvMin', 'vlEvMax', VL_FULL_EVERY[0], VL_FULL_EVERY[1]);                                // EI į oazę (EI ataka 120 prieš tuščios oazės 10)
   const vlEiMin = () => qtyGet('vlEiMin', RAID_MIN_EI), vlLegMin = () => qtyGet('vlLegMin', VL_LEG_MIN);   // „Kaimai“: mažiausias būrys (toliau – pagal grobį)
   // v23.73: MIŠRUS OAZIŲ SĄRAŠAS – kai EI ištirti, į oazių fermų sąrašą eina ir EI (atskiras EI kelias į oazes išjungiamas)
   const flMixOn = () => { try { return !!resDone().imperatoris; } catch (e) { return false; } };
@@ -6171,7 +6179,7 @@
     GM_setValue('flMode', mode);
     GM_setValue('flAvail', useEI ? ei : leg);
     GM_setValue('flAvailEI', mix ? eiFree : 0);
-    vset('flNext', Date.now() + rand(...FL_EVERY) * 60000);
+    vset('flNext', Date.now() + rand(...flEvery()) * 60000);
     // Oazių būvis (gyvūnai / užimta) ir naujų oazių paieška – TIK žemėlapyje: pirma atskiras žemėlapio žingsnis, tada Susibūrimo vieta
     const plan = flMapPlan(mode, useEI ? ei : leg, eiFree);
     if (plan && needMap(plan.coords, { name: 'flRun', url: '/build.php?gid=16&tt=99' }, FL_TILE_FRESH_MIN, plan.scan ? { scan: plan.scan } : null)) return true;
@@ -6898,7 +6906,7 @@
     hClick(btn);
     if (VL_FULL()) for (const L of flFindLists(VL_NAME)) { if (L === w) continue; const b2 = startBtn(L); if (b2) { await sleep(rand(1500, 3500)); hClick(b2); log('Sąrašas paleistas:', clean((L.querySelector('.farmListName') || {}).textContent || '').trim(), clean(b2.textContent).trim()); } }   // v22.10: ir „Kaimai 2“…
     { const raids = jget('raids', {}), t = Date.now(); for (const k of jget('vlChosen', [])) { const r = raids[k] || { good: 0, bad: 0 }; r.last = t; raids[k] = r; } jset('raids', raids); }
-    vset('vlNext', Date.now() + rand(...(VL_FULL() ? VL_FULL_EVERY : VL_EVERY)) * 60000);                 // kita banga (pilnu režimu ~kas valandą)
+    vset('vlNext', Date.now() + rand(...vlEvery()) * 60000);                 // v23.79: dažnis – iš nustatymų (abiem režimais)                 // kita banga (pilnu režimu ~kas valandą)
     log('Sąrašas „Kaimai“ paleistas:', clean(btn.textContent).trim());
     setStatus(`sąrašas „Kaimai“ paleistas: ${clean(btn.textContent).trim()}`);
     await sleep(rand(2500, 4000));
