@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.83
+// @version      23.84
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -6214,8 +6214,15 @@
     };
     if (tr.legArmy) {                                                     // PĖSTININKŲ ARMIJA: oazės su gyvūnais iki ARMY_NOHERO_MIN kelio
       const reach = numGet('armyMaxMin') / 60 * 6 * TROOP_SPEED;          // v23.83: „Nustatymai“               // legionierių greitis 6
+      // v23.84: gyvai x3 – žiūrėdavo tik 8 ARTIMIAUSIAS oazes (visos pilnos gyvūnų – „per stipri“), o silpnos oazės 10–12 laukų (2 lokiai, 3 vilkai…)
+      //  likdavo nepatikrintos. Dabar pagal žemėlapio duomenis (gyvūnai matomi jau ten) pirma – tos, kurias armija gali įveikti, silpniausios pirmos.
+      const mapDI = t => { let d = 10; const pr = t.an ? t.an.split(',').map(x => x.split(':')) : [...String(t.text || '').matchAll(/unit (u\d+)[^>]*><\/i>\s*<span[^>]*>\s*(\d+)/g)].map(m => [m[1], m[2]]);
+        if (!pr.length) return 300;                                    // kiekiai nežinomi (senas žemėlapio įrašas) – vidutiniškai
+        for (const [u, n] of pr) { const st = ANIMALS[u]; d += (+n) * (st ? Math.min(st.d[0], st.d[1]) : 300); } return d; };
+      const atkMax = ((tr.imp || 0) * UNIT_ATT_R.t3 + (tr.armyLeg || 0) * UNIT_ATT_R.t1 + (tr.eiArmy || 0) * UNIT_ATT_R.t5 + (HERO_IN_ARMY && heroAtHome() && cagesSafe() ? (GM_getValue('heroAttack', 0) || 0) : 0)) || 1;
       const withA = tiles.filter(t => /\{k\.fo\}/.test(t.title || '') && /\{k\.animals\}/.test(String(t.text || '')))
-        .map(toC).filter(c => c.dist <= reach && keyOk(c)).sort((a, b) => a.dist - b.dist);
+        .map(t => ({ ...toC(t), di: mapDI(t) })).filter(c => c.dist <= reach && keyOk(c))
+        .sort((a, b) => ((a.di * OASIS_SAFETY < atkMax) ? 0 : 1) - ((b.di * OASIS_SAFETY < atkMax) ? 0 : 1) || (a.di / atkMax + a.dist / 20) - (b.di / atkMax + b.dist / 20));
       let best = null, looked = 0;
       const rawA = tiles.filter(t => /\{k\.fo\}/.test(t.title || '') && /\{k\.animals\}/.test(String(t.text || ''))).map(toC).filter(c => c.dist <= reach).length;   // diagnostika: kiek oazių su gyvūnais apskritai pasiekiama
       const why = { busy: 0, bad: 0, none: 0, weak: 0 };
@@ -6253,12 +6260,15 @@
           const profit = Math.min(carry, stock) + bonus - lost;
           if (profit <= 0 || profit < armyProfitX() * lost || profit < ARMY_LOW_PROFIT) continue;   // v23.82: pelnas ≥ 10 % žuvusių kainos (tavo taisyklė)
           const rh = n ? armyRoundH(c.dist, l, a) : 2 * c.dist / (14 * TROOP_SPEED);
-          if (profit < ARMY_MIN_PROFIT && rh > ARMY_LOW_MAX_H) continue;   // mažo pelno rezervas – tik netoli
+          // v23.84: mažo pelno oazės – ir toliau (iki „Armija į oazes – kelionė iki“): stovintys kariai neuždirba nieko (tavo taisyklė – ir 10 % pelno gerai)
           opts.push({ troops: { ...(a ? { t3: a } : {}), ...(l ? { t1: l } : {}), ...(e ? { t5: e } : {}) }, n, e, lost, bonus, profit: Math.round(profit), deaths: dA + dL + dE, f, rh });
         }
         // didžiausias pelnas, bet iš variantų, kurie duoda ≥ 97 % jo – MAŽIAUSIAS būrys (dėl 6 res. daugiau nesiųsti 210 legionierių vietoj 40; kiti kariai lieka kitoms oazėms)
         const maxP = opts.reduce((m, o) => Math.max(m, o.profit), 0);
-        const bo = opts.filter(o => o.profit >= 0.97 * maxP).sort((o1, o2) => (o1.n + 3 * (o1.e || 0)) - (o2.n + 3 * (o2.e || 0)))[0] || null;   // mažiausias būrys (EI brangesni – skaičiuojam ×3)
+        // v23.84: būrys – didžiausias pelnas KARIUI (anksčiau – visa armija į vieną oazę, pvz. 90 leg. + 8 EI prieš 3 žiurkes); likę kariai eina į kitą oazę
+        //  (legArmyNext po 1–3 min.); išvalytą oazę vėliau plėšia tuščių oazių sąrašas
+        const eff = o => o.profit / (o.n + 3 * (o.e || 0) + 1);
+        const bo = opts.filter(o => o.profit > 0).sort((o1, o2) => eff(o2) - eff(o1))[0] || null;
         if (!bo) { done[k] = now + rand(60, 120) * 60000; why.none++; log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk., gynyba ${DI}) – armijai netinka: ${opts.length ? 'pelnas per mažas' : (maxN * UNIT_ATT_R.t1 + eMax * UNIT_ATT_R.t5 <= Math.min(DI, DC) * OASIS_SAFETY ? `per stipri (turim ~${Math.round(maxN * UNIT_ATT_R.t1 + eMax * UNIT_ATT_R.t5)} atakos)` : 'nepelninga / per toli rezervui')}`); continue; }
         const tier = bo.profit >= ARMY_MIN_PROFIT ? 1 : 0, sc = bo.profit / (1 + bo.rh);     // pirmenybė – pelningos (≥ 4000), tarp jų – pelnas / (1 + kelionės val.)
         log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk.) pėstininkų armija: ${bo.n}${bo.e ? ' + ' + bo.e + ' EI' : ''} (žus ~${(+bo.deaths).toFixed(1)}, ${Math.round(bo.lost)} res.), premija ~${bo.bonus}, pelnas ~${bo.profit} (${tier ? 'pirmenybinė' : 'rezervas'}, kelionė ${bo.rh.toFixed(1)} val., balas ${Math.round(sc)})`);
@@ -11826,7 +11836,8 @@
       for (const t of (pp.tiles || [])) {
         if (!/\{k\.(fo|bt)\}/.test(t.title || '')) continue;
         const k = t.position.x + '|' + t.position.y; if (a.seen[k]) continue; a.seen[k] = 1;
-        a.tiles.push({ position: { x: t.position.x, y: t.position.y }, title: /\{k\.fo\}/.test(t.title) ? '{k.fo}' : '{k.bt}', text: /\{k\.animals\}/.test(String(t.text || '')) ? '{k.animals}' : '' });
+        const an = [...String(t.text || '').matchAll(/unit (u\d+)[^>]*><\/i>\s*<span[^>]*>\s*(\d+)/g)].map(m => m[1] + ':' + m[2]).join(',');   // v23.84: gyvūnų kiekiai iš žemėlapio
+        a.tiles.push({ position: { x: t.position.x, y: t.position.y }, title: /\{k\.fo\}/.test(t.title) ? '{k.fo}' : '{k.bt}', text: /\{k\.animals\}/.test(String(t.text || '')) ? '{k.animals}' : '', ...(an ? { an } : {}) });
       }
     });
     if (sw.done) {
