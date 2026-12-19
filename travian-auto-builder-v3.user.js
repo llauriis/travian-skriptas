@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.77
+// @version      23.78
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -31,6 +31,8 @@
 // @grant        GM_listValues
 // @grant        GM_deleteValue
 // @grant        GM_xmlhttpRequest
+// @grant        GM_getTab
+// @grant        GM_saveTab
 // @connect      firebasedatabase.app
 // @connect      firebaseio.com
 // @connect      ntfy.sh
@@ -43,7 +45,11 @@
   const RAW = { get: GM_getValue, set: GM_setValue, del: GM_deleteValue, list: GM_listValues };
   const NS_SEP = '::', host = location.hostname, lobbyHost = /^lobby\./.test(host);
   if (!lobbyHost) { try { RAW.set('__lastWorld', host); } catch (e) {} }
-  const W = lobbyHost ? (RAW.get('__lastWorld', '') || 'lobby') : host, P = W + NS_SEP;
+  // v23.78 (gyvai 19.12: tame pačiame profilyje x3 ir x5 – išmestas x3 skirtukas lobby paspaudė „Žaisti dabar“ ant International 50):
+  //  kiekvienas SKIRTUKAS įsimena savo pasaulį (GM_saveTab išlieka per perėjimą į lobby), lobby naudoja būtent jį, ne „paskutinį profilio“
+  if (!lobbyHost) { try { GM_getTab(t => { t = t || {}; if (t.world !== host) { t.world = host; t.ts = Date.now(); GM_saveTab(t); } }); } catch (e) {} }
+  let tabWorld = ''; if (lobbyHost) { try { tabWorld = sessionStorage.getItem('abTabWorld') || ''; } catch (e) {} }
+  const W = lobbyHost ? (tabWorld || RAW.get('__lastWorld', '') || 'lobby') : host, P = W + NS_SEP;
   try {
     if (!RAW.get('__nsMigrated', false)) {
       const oldW = RAW.get('world', '');
@@ -12006,6 +12012,7 @@
 
   // Lobby: po atsijungimo grįžti į žaidimą („Žaisti dabar“)
   if (/^lobby\./.test(location.hostname)) {
+    const lobbyGo = () => {
     if (!enabled() || !AUTO_RELOGIN) return;
     if (document.querySelector('input[type=password]')) { log('Lobby prašo prisijungti – to nedarau'); return; }
     const brk = (GM_getValue('breakEnd', 0) || 0) - Date.now();
@@ -12039,6 +12046,15 @@
       return;
     }
     later(wait, relogin);
+    };
+    // v23.78: šio skirtuko pasaulis (ne „paskutinis profilio“) – jei skiriasi nuo dabartinio, perkraunam lobby su teisingu pasauliu
+    let lbDone = false;
+    try {
+      GM_getTab(t => { if (lbDone) return; lbDone = true; const tw = t && t.world;
+        if (tw && tw !== W && !/^lobby\./.test(tw)) { try { sessionStorage.setItem('abTabWorld', tw); } catch (e) {} return location.reload(); }
+        lobbyGo(); });
+      setTimeout(() => { if (!lbDone) { lbDone = true; lobbyGo(); } }, 3000);
+    } catch (e) { if (!lbDone) { lbDone = true; lobbyGo(); } }
     return;
   }
 
