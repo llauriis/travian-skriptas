@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.81
+// @version      23.82
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -224,6 +224,7 @@
   const ARMY_MIN_PROFIT = 4000;     // PIRMENYBĖ: oazės su numatomu pelnu (grobis + premija − žuvę kariai) ≥ tiek renkamos pirmos (1 žiurkei – nevaikščioti su 490 legionierių, kol yra ką geriau)
   const ARMY_LOW_PROFIT = 100;      // REZERVAS: jei ≥ ARMY_MIN_PROFIT oazių nėra, o kariai / karžygys stovi be darbo (ypač žaidimo pradžioje, kai armijos nėra) – eina ir dėl mažesnio pelno (≥ tiek)…
   const ARMY_LOW_MAX_H = 1.0;       // …bet tik jei kelionė pirmyn-atgal ≤ tiek valandų (dėl 400 res. nevaikščioti valandų valandas)
+  const ARMY_PROFIT_X = 0.1;        // v23.82 (tavo taisyklė 2026-12-19): oazė su gyvūnais tinka, jei pelnas ≥ 10 % žuvusių kainos (buvo ≥ 100 % – grobis + premija ≥ 2 × nuostolis)
   const armyRoundH = (dist, t1, t3) => 2 * dist / ((t1 > 0 ? 6 : t3 > 0 ? 7 : 14) * TROOP_SPEED);   // armijos kelionė pirmyn-atgal (val.): lėčiausias kareivis lemia greitį
   const OASIS_MIN_XP = 1;           // per menka oazė (gyvūnų išlaikymo suma, pvz. 1 žiurkė = 1) – nevaikščioti; tiek pat ~ XP ir grobio // kiek artimiausių oazių detaliai apžiūrėti per kartą
   const OASIS_RESPECT_PROTECTION = false;  // patikrinta: laisvos oazės puolimas pradedančiojo apsaugos nenutraukia
@@ -5727,10 +5728,12 @@
     if (!MILITARY_ROLES.includes(ROLE) || !raidOasOn() || !OASIS_ARMY || Date.now() < (vget('legArmyNext', 0) || 0)) return false;
     if (attackInMin() < 30 || defHome()) return false;
     const imp = homeTroops(/(?:Imperion\S*|Imperian\S*)/), leg = emptyRaidIdle() ? homeTroops(/Legionier\S*|Legionnaire\S*/) : 0;   // legionieriai gyvūnams – tik kai tuščios oazės jau išplėštos
-    if (leg + imp < LEG_ARMY_MIN) return false;                       // v23.62: ir lange – nuo LEG_ARMY_MIN (dydį lemia pelnas)
+    // v23.82: ir laisvi EI (be „Kaimai“ rezervo ir be kaupiamų reidui) – kai tuščių oazių nėra kur siųsti; ar verta – sprendžia pelnas (≥ 10 %)
+    const eiH = emptyRaidIdle() ? homeTroops(RE_EI) : 0, hold = eiHoldNow(), eiArmy = hold && eiH < hold.n + EO_MIN_TROOPS ? 0 : Math.max(0, eiH - vlEiReserve(eiH));
+    if (leg + imp + eiArmy < LEG_ARMY_MIN) return false;              // v23.62: ir lange – nuo LEG_ARMY_MIN (dydį lemia pelnas)
     vset('legArmyNext', Date.now() + (protBurst() ? rand(3, 6) : rand(10, 18)) * 60000);   // v23.40: apsaugos pabaigos langas – dažniau
     const v = villageXY(); if (!v) return false;
-    jset('eoTroops', { leg: 0, ei: 0, legArmy: true, armyLeg: leg, imp });
+    jset('eoTroops', { leg: 0, ei: 0, legArmy: true, armyLeg: leg, imp, eiArmy });
     startChore('eoScan', `/karte.php?x=${v.x}&y=${v.y}`);
     return true;
   }
@@ -6132,30 +6135,41 @@
         let DI = 10, ups = 0, bad = false;
         for (const a of info.animals) { const st = ANIMALS[a.u]; if (!st) { bad = true; break; } DI += a.n * st.d[0]; ups += a.n * st.up; }
         if (bad) { done[k] = now + 3 * 3600000; why.bad++; continue; }
-        const DI0 = DI, gr = animalGrow(); DI = DI0 * gr; ups = ups * gr;       // kol kariai keliauja, gyvūnų daugėja – skaičiuojam su atsarga
+        let DC = 10; for (const a of info.animals) DC += a.n * ANIMALS[a.u].d[1];   // v23.82: gynyba nuo raitelių (EI armijoje)
+        // v23.82: gyvūnų prieaugis – pagal kelionės trukmę (x5 matyta ×2,5 per ~1 val.; 3 laukų oazei – daug mažiau), ne visada ×2
+        const tH = c.dist / (6 * TROOP_SPEED) + EV_TILE_AGE_H, gr = 1 + (animalGrow() - 1) * Math.min(1, tH);
+        const DI0 = DI; DI = DI0 * gr; DC = DC * gr; ups = ups * gr;       // kol kariai keliauja, gyvūnų daugėja – skaičiuojam su atsarga
         const stock = stockOf(k, c.dist, info.total);
         // grupės dydis: imperionai pirmiau, tada legionieriai; renkamas didžiausias pelnas, lygiu atveju – mažesnė grupė (kiti – į kitą oazę)
         // Didesnis būrys = MAŽIAU žuvusiųjų (nuostolis ~ 1/√n) ir daugiau nukautų gyvūnų, todėl dažnai verta siųsti visus.
         // OASIS_SAFETY – tik riba „ar apskritai pakanka jėgos“; nuostolis skaičiuojamas be jos (ataskaita 76|31: prognozė 37 žuvę / 89 % nukauta, faktas 36 / 89 %)
-        const maxN = (tr.imp || 0) + (tr.armyLeg || 0);
+        const maxN = (tr.imp || 0) + (tr.armyLeg || 0), eMax = tr.eiArmy || 0;
+        // v23.82: karžygys, jei eis kartu (namie, sveikas, be narvų) – jo puolimas skaičiuojamas (mažiau žuvusių → daugiau oazių tinka)
+        const hCan = HERO_IN_ARMY && heroAtHome() && !heroHold() && !advDue() && cagesSafe() && (GM_getValue('heroHealth', 0) || 0) >= hc().oasisMin;
+        const hA = hCan ? (GM_getValue('heroAttack', 0) || 0) : 0, hI = HERO_MOUNTED ? 0 : hA, hC = HERO_MOUNTED ? hA : 0;
+        const eSteps = [0]; for (let e = 2; e <= eMax; e += e < 10 ? 2 : e < 40 ? 5 : 10) eSteps.push(e); if (eMax >= 2 && eSteps[eSteps.length - 1] !== eMax) eSteps.push(eMax);
+        const nSteps = [0]; for (let n = 2; n <= maxN; n += n < 10 ? 1 : n < 60 ? 5 : 10) nSteps.push(n); if (maxN >= 2 && nSteps[nSteps.length - 1] !== maxN) nSteps.push(maxN);
         const opts = [];
-        for (let n = 2; n <= maxN; n += n < 10 ? 1 : n < 60 ? 5 : 10) {   // v23.41: nuo 2 karių
-          const a = Math.min(tr.imp || 0, n), l = n - a, att = a * UNIT_ATT_R.t3 + l * UNIT_ATT_R.t1;
-          if (att <= DI * OASIS_SAFETY) continue;
-          const x = Math.pow(DI / att, 1.5), f = x / (1 + x), dA = a * f, dL = l * f;   // v23.41: tikėtini žuvusieji (ne apvalinti – 0,55 → 1 žuvęs perdėdavo nuostolį mažiems būriams)
-          const lost = dA * UNIT_COST_R.t3 + dL * UNIT_COST_R.t1, carry = (n - dA - dL) * 50;
-          const bonus = Math.round(OASIS_BONUS_PER_UP * ups / (1 + Math.pow(DI / att, 1.5)));
+        for (const n of nSteps) for (const e of eSteps) {               // v23.41: nuo 2 karių; v23.82: + EI (raiteliai – prieš gyvūnų gynybą nuo raitelių)
+          if (n + e < 2) continue;
+          const a = Math.min(tr.imp || 0, n), l = n - a, aI = a * UNIT_ATT_R.t3 + l * UNIT_ATT_R.t1 + hI, aC = e * UNIT_ATT_R.t5 + hC, att = aI + aC;
+          const D = (DI * aI + DC * aC) / Math.max(1, att);                // gynyba pagal puolėjų sudėtį (kaip žaidimas)
+          if (att <= D * OASIS_SAFETY) continue;
+          const x = Math.pow(D / att, 1.5), f = x / (1 + x), dA = a * f, dL = l * f, dE = e * f;   // v23.41: tikėtini žuvusieji (ne apvalinti)
+          const lost = dA * UNIT_COST_R.t3 + dL * UNIT_COST_R.t1 + dE * UNIT_COST_R.t5, carry = (n - dA - dL) * 50 + (e - dE) * 100;
+          const bonus = Math.round(OASIS_BONUS_PER_UP * ups / (1 + x));
           const profit = Math.min(carry, stock) + bonus - lost;
-          if (profit <= 0 || profit < lost || profit < ARMY_LOW_PROFIT) continue;   // v23.41: (grobis + premija) ≥ 2 × žuvusių kaina (Travian gairė)
-          if (profit < ARMY_MIN_PROFIT && armyRoundH(c.dist, l, a) > ARMY_LOW_MAX_H) continue;   // mažo pelno rezervas – tik netoli
-          opts.push({ troops: { ...(a ? { t3: a } : {}), ...(l ? { t1: l } : {}) }, n, lost, bonus, profit, deaths: dA + dL, f, rh: armyRoundH(c.dist, l, a) });
+          if (profit <= 0 || profit < ARMY_PROFIT_X * lost || profit < ARMY_LOW_PROFIT) continue;   // v23.82: pelnas ≥ 10 % žuvusių kainos (tavo taisyklė)
+          const rh = n ? armyRoundH(c.dist, l, a) : 2 * c.dist / (14 * TROOP_SPEED);
+          if (profit < ARMY_MIN_PROFIT && rh > ARMY_LOW_MAX_H) continue;   // mažo pelno rezervas – tik netoli
+          opts.push({ troops: { ...(a ? { t3: a } : {}), ...(l ? { t1: l } : {}), ...(e ? { t5: e } : {}) }, n, e, lost, bonus, profit: Math.round(profit), deaths: dA + dL + dE, f, rh });
         }
         // didžiausias pelnas, bet iš variantų, kurie duoda ≥ 97 % jo – MAŽIAUSIAS būrys (dėl 6 res. daugiau nesiųsti 210 legionierių vietoj 40; kiti kariai lieka kitoms oazėms)
         const maxP = opts.reduce((m, o) => Math.max(m, o.profit), 0);
-        const bo = opts.filter(o => o.profit >= 0.97 * maxP).sort((o1, o2) => o1.n - o2.n)[0] || null;
-        if (!bo) { done[k] = now + rand(60, 120) * 60000; why.none++; log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk., gynyba ${DI}) – armijai netinka: ${opts.length ? 'pelnas per mažas' : (maxN * UNIT_ATT_R.t1 <= DI * OASIS_SAFETY ? `per stipri (turim ~${Math.round(maxN * UNIT_ATT_R.t1)} atakos)` : 'nepelninga / per toli rezervui')}`); continue; }
+        const bo = opts.filter(o => o.profit >= 0.97 * maxP).sort((o1, o2) => (o1.n + 3 * (o1.e || 0)) - (o2.n + 3 * (o2.e || 0)))[0] || null;   // mažiausias būrys (EI brangesni – skaičiuojam ×3)
+        if (!bo) { done[k] = now + rand(60, 120) * 60000; why.none++; log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk., gynyba ${DI}) – armijai netinka: ${opts.length ? 'pelnas per mažas' : (maxN * UNIT_ATT_R.t1 + eMax * UNIT_ATT_R.t5 <= Math.min(DI, DC) * OASIS_SAFETY ? `per stipri (turim ~${Math.round(maxN * UNIT_ATT_R.t1 + eMax * UNIT_ATT_R.t5)} atakos)` : 'nepelninga / per toli rezervui')}`); continue; }
         const tier = bo.profit >= ARMY_MIN_PROFIT ? 1 : 0, sc = bo.profit / (1 + bo.rh);     // pirmenybė – pelningos (≥ 4000), tarp jų – pelnas / (1 + kelionės val.)
-        log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk.) pėstininkų armija: ${bo.n} (žus ~${(+bo.deaths).toFixed(1)}, ${Math.round(bo.lost)} res.), premija ~${bo.bonus}, pelnas ~${bo.profit} (${tier ? 'pirmenybinė' : 'rezervas'}, kelionė ${bo.rh.toFixed(1)} val., balas ${Math.round(sc)})`);
+        log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk.) pėstininkų armija: ${bo.n}${bo.e ? ' + ' + bo.e + ' EI' : ''} (žus ~${(+bo.deaths).toFixed(1)}, ${Math.round(bo.lost)} res.), premija ~${bo.bonus}, pelnas ~${bo.profit} (${tier ? 'pirmenybinė' : 'rezervas'}, kelionė ${bo.rh.toFixed(1)} val., balas ${Math.round(sc)})`);
         if (!best || tier > best.tier || (tier === best.tier && sc > best.sc)) best = { c, bo, info, tier, sc, DI0 };
       }
       jset('eoDone', done);
@@ -6163,17 +6177,21 @@
       const k = best.c.x + '|' + best.c.y;
       done[k] = now + rand(...EO_COOLDOWN) * 60000; jset('eoDone', done); sent[k] = now; jset('eoSent', sent);
       { const pd = jget('oaPred', {}); pd[k] = { ts: now, DI: best.DI0, n: best.bo.n }; const ks = Object.keys(pd); if (ks.length > 60) ks.sort((a, b) => pd[a].ts - pd[b].ts).slice(0, ks.length - 60).forEach(x => delete pd[x]); jset('oaPred', pd); }
-      if (maxLeft(tr, best.bo.n) >= LEG_ARMY_MIN) vset('legArmyNext', Date.now() + rand(1, 3) * 60000);   // liko karių – netrukus kita oazė
+      if (maxLeft(tr, best.bo.n) + Math.max(0, (tr.eiArmy || 0) - (best.bo.e || 0)) >= LEG_ARMY_MIN) vset('legArmyNext', Date.now() + rand(1, 3) * 60000);   // liko karių – netrukus kita oazė
       // KARŽYGYS KARTU (XP): herojus gauna patirties už nukautus gyvūnus tik jei eina su armija. Sveikatos nuostolis ≈ žuvusiųjų dalis (kaip heroPlan); eina tik jei sveikata leidžia
       let heroIn = false;
       if (HERO_IN_ARMY && heroAtHome() && !heroHold() && !advDue()) {
         const hp = GM_getValue('heroHealth', 0) || 0, loss = 100 * (best.bo.f || 0);
         heroIn = hp >= hc().oasisMin && loss <= hc().oasisMaxLoss && hp - loss >= hc().oasisKeep;
         if (!heroIn) log(`Armija ${k}: herojus nesiunčiamas (sveikata ${Math.round(hp)} %, prognozuojamas nuostolis ~${Math.round(loss)} %)`);
+        else if (!cagesSafe()) {                                        // v23.82: su narvais kovos nebūtų – pagautų silpniausius
+          heroIn = false; GM_setValue('cageOffWant', 1);
+          log(`Armija ${k}: herojus nesiunčiamas – ${(GM_getValue('cagesEq', 0) || 0) > 0 ? `uždėta narvų ${GM_getValue('cagesEq', 0)}` : 'narvų skaičius nežinomas'} (pagautų silpnus vietoj kovos); narvus nuimsiu / patikrinsiu`);
+        }
       }
       const armyTroops = { ...best.bo.troops, ...(heroIn ? { t11: 1 } : {}) };
       jset('raidTarget', { x: best.c.x, y: best.c.y, troops: armyTroops, name: `oazė – pėstininkų armija (${best.info.total} gyv.)`, player: 'oazė' });
-      setStatus(`oazė ${k}: ${best.bo.n} pėstininkų${heroIn ? ' + herojus' : ''} (${best.info.total} gyv.), pelnas ~${best.bo.profit}`);
+      setStatus(`oazė ${k}: ${best.bo.n} pėstininkų${best.bo.e ? ' + ' + best.bo.e + ' EI' : ''}${heroIn ? ' + herojus' : ''} (${best.info.total} gyv.), pelnas ~${best.bo.profit}`);
       return startChore('raidSend', `/build.php?gid=16&tt=2&x=${best.c.x}&y=${best.c.y}`);
     }
     if (emptyOn() && await tryEmpty(cands, 'tuščia oazė')) return;
@@ -7292,10 +7310,13 @@
     const v = villageXY() || vget('xy', null);
     const now = Date.now();
     // NUOSTOLIŲ SAUGIKLIS: jei pastarųjų 4 val. reidų iš sąrašo ≥25 % baigėsi nuostoliais (gyvūnai) – legionierių oazių reidai 90 min. stabdomi (žaidimo „Paskutinis reidas“ ženklas)
-    if (mode === 'leg' || mode === 'mix') {
+    // v23.82: gyvai x3 19.12 – saugiklis kartojosi 4 val. („20/24 su nuostoliais“: tie patys seni pralaimėjimai, nes naujų reidų nebuvo), o legionieriai
+    //  stovėjo, nes valyti gyvūnų eina tik „kai tuščių oazių nėra kur siųsti“ (eoIdleTs). Dabar: saugiklis – tik mažų būrių režime (po atpažinimo – pelno saugiklis
+    //  ir būriai pagal gyvūnų greitį), o suveikus – legionieriai iškart laisvi gyvūnų valymui.
+    if ((mode === 'leg' || mode === 'mix') && oaSmall()) {
       const rec = slots.filter(sl => sl.lastT && now - sl.lastT < 4 * 3600000), lostN = rec.filter(sl => sl.losses).length;
       if (rec.length >= 6 && lostN / rec.length >= 0.25) {
-        vset('flNext', now + 90 * 60000);
+        vset('flNext', now + 90 * 60000); vset('eoIdleTs', now); vset('legArmyNext', 0);
         log(`Oazių reidai sustabdyti 90 min.: pastarąsias 4 val. ${lostN} iš ${rec.length} reidų baigėsi nuostoliais (gyvūnai) – daugiau prarandam nei laimim`);
         setStatus(`oazių reidai pauzėje: ${lostN}/${rec.length} su nuostoliais`);
         return finishChore();
@@ -7319,7 +7340,7 @@
     const sent = jget('flSent', {}), bad = jget('flBad', {});
     // GROBIS IŠ ATASKAITŲ (tos pačios kaip tiesioginiame režime): paskutinio reido grobis/talpa ir išmoktas oazės atsistatymo greitis → būrio dydis ir lankymo dažnis
     let loot = {}; try { loot = (await lastOasisLoot()) || {}; } catch (e) {}
-    try { await oaPLDetails(); if (oaPLCheck()) { setStatus('tuščių oazių plėšimas išjungtas – minusas (žr. žurnalą)'); return finishChore(); } } catch (e) {}   // v23.81: pelno saugiklis
+    try { await oaPLDetails(); if (oaPLCheck()) { vset('legArmyNext', 0); setStatus('tuščių oazių plėšimas išjungtas – minusas (žr. žurnalą)'); return finishChore(); } } catch (e) {}   // v23.81: pelno saugiklis
     const rates = jget('oaRate', {});
     const small = mode === 'ei' ? EI_MIN_SMALL : legSmall();
     const rateOf = k => { const m = rates[k]; return m && m.r != null ? m.r : null; };
@@ -7448,7 +7469,7 @@
       if (mode !== 'ei' && mode !== 'mix') log(`Oazių pelno modelis: gyvūnų atsikūrimas ~${regrowRate()} gynybos/val. (ataskaitų ${(jget('oaRegrow', {}) || {}).n || 0}); praleista kaip nepelninga: ${evSkipN}`);
     } catch (e) { log('Fermų sąrašo klaida:', e && e.message); setStatus('fermų sąrašas: klaida – praleidžiu'); return finishChore(); }
     log(`Fermų sąrašas (${mode === 'ei' ? 'EI' : mode === 'mix' ? 'legionieriai + EI' : 'legionieriai'}, iki ${maxDist.toFixed(1)} lauk.): karių ${GM_getValue('flAvail', 0) || 0}, parinkta ${on} oazių (pilnu maišu ${fullN}), grupės: ${(jget('flChosen', []) || []).map(c => c.n + (c.r != null ? '(~' + c.r + '/val.)' : '')).join(', ')}, žvalgų ${(jget('flChosen', []) || []).filter(c => c.sc).length}, pridėta naujų ${added}`);
-    if (!on) { vset('eoIdleTs', Date.now()); setStatus(`fermų sąrašas: šiuo metu nėra kur siųsti (grupių ${groups})`); return finishChore(); }
+    if (!on) { vset('eoIdleTs', Date.now()); vset('legArmyNext', 0); setStatus(`fermų sąrašas: šiuo metu nėra kur siųsti (grupių ${groups})`); return finishChore(); }
     jset('flInfo', { on, off, added, fullN });
     // puslapį perkrauti, kad mygtukas „Pradžia (n)“ matytų pakeitimus, ir tada paleisti
     GM_setValue('chore', 'flStart'); GM_setValue('choreTs', Date.now()); GM_setValue('navTs', Date.now());
@@ -10824,6 +10845,7 @@
     if (celebrationChore()) return true;
     if (researchChore()) return true;
     if (helmBackChore()) return true;                // v23.13: treniravimo šalmas liko uždėtas – grąžinam nuolatinį
+    if (cageOffChore()) return true;                 // v23.82: uždėti narvai – grąžinam į kuprinę (kad herojus paprastoje oazėje negaudytų silpnų)
     if (bannerBackChore()) return true;              // v23.69: gynybos vėliavėlė – grąžinam buvusį daiktą
     if (!wHold && vlChore()) return true;           // Aukso klubo sąrašas „Kaimai“ – saugūs taikiniai vienu paspaudimu
     if (!wHold && vlFastChore()) return true;       // v22.96: „Kaimai greiti“ – turtingi taikiniai kas 30–40 min.
@@ -10968,7 +10990,8 @@
     const oi = document.querySelector('.heroItems .item.item112');
     const oiCnt = oi ? parseInt(((oi.closest('.heroItem') || oi).querySelector('.count, [class*=count], [class*=amount]') || {}).textContent || '0', 10) || 1 : 0;
     GM_setValue('ointBag', oiCnt);
-    GM_setValue('cagesBag', bagCnt); GM_setValue('cagesEq', eqCnt); GM_setValue('cagesDirty', 0);
+    GM_setValue('cagesBag', bagCnt); GM_setValue('cagesEq', eqCnt); GM_setValue('cagesDirty', 0); GM_setValue('cagesTs', Date.now());
+    GM_setValue('cagesEqId', eqIt ? +((eqIt.closest('.heroItem') || {}).getAttribute ? (eqIt.closest('.heroItem').getAttribute('data-id') || 0) : 0) : 0);
     return { bagCnt, eqCnt };
   }
   async function waitInv() { for (let i = 0; i < 20 && !document.querySelector('.heroItems .heroItem'); i++) await sleep(500); }
@@ -11158,6 +11181,34 @@
     if (after.eqCnt < t.cage) { setStatus(`narvų uždėta tik ${after.eqCnt} – nesiunčiu`); return finishChore(); }
     GM_setValue('cagesDirty', 1);
     startChore('oasisSend', `/build.php?gid=16&tt=2&x=${t.x}&y=${t.y}`);
+  }
+  // v23.82: NARVŲ NUĖMIMAS. Gyvai x3 2026-12-19 16:49 ir 17:20: herojus su uždėtais narvais ėjo su legionierių armija į paprastą oazę →
+  //  kovos nebuvo, narvai pagavo silpniausius (15 žiurkių + 8 vorus, 23 narvai). Todėl: herojus į paprastą (ne narvų) oazę eina TIK žinant,
+  //  kad narvų neuždėta (inventorius skaitytas ≤ 6 val.); uždėti – narvai grąžinami į kuprinę (žaidimo „move-item“, kaip tempiant daiktą į kuprinę).
+  const CAGES_FRESH_H = 6;
+  const cagesSafe = () => !GM_getValue('cagesDirty', 0) && (GM_getValue('cagesEq', 0) || 0) === 0 && Date.now() - (GM_getValue('cagesTs', 0) || 0) < CAGES_FRESH_H * 3600000;
+  function cageOffChore() {
+    if (!GM_getValue('cageOffWant', 0) || !heroAtHome() || Date.now() - (GM_getValue('cageOffTs', 0) || 0) < 10 * 60000) return false;
+    GM_setValue('cageOffTs', Date.now()); startChore('cageOff', '/hero/inventory'); return true;
+  }
+  async function onCageOff() {
+    GM_setValue('chore', ''); await sleep(rand(2000, 3500)); await waitInv();
+    const inv = readCages();
+    if (inv.stale) { setStatus('narvai: inventorius dar nenupieštas – bandysiu vėliau'); return finishChore(); }
+    if (!inv.eqCnt) { GM_setValue('cageOffWant', 0); log('Narvai: uždėtų nėra – herojus gali eiti į oazes'); return finishChore(); }
+    if (!heroAtHome()) { setStatus('narvai: karžygys ne namie – nuimsiu grįžus'); return finishChore(); }
+    const id = +GM_getValue('cagesEqId', 0) || 0;
+    if (!id) { log('Narvai: uždėtų narvų daikto nr. nerastas – nenuimu (herojus į paprastas oazes neis)'); return finishChore(); }
+    try {
+      await sleep(rand(800, 1800));
+      const r = await gameFetch('/api/v1/hero/v2/inventory/move-item', 'POST', { action: 'inventory', itemId: id, amount: inv.eqCnt, targetPlaceId: 0 });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      log(`Narvai: ${inv.eqCnt} grąžinti į kuprinę (kad herojus paprastose oazėse nekeistų kovos į gaudymą)`);
+      GM_setValue('cagesDirty', 1); GM_setValue('cageOffWant', 0);
+      GM_setValue('chore', 'cageCheck'); GM_setValue('choreTs', Date.now()); GM_setValue('navTs', Date.now());
+      return later(rand(2, 4), () => location.reload());               // patikra: perskaitom inventorių iš naujo
+    } catch (e) { log('Narvų nuėmimo klaida:', e && e.message, '– herojus į paprastas oazes neis, kol narvai uždėti'); GM_setValue('cageOffTs', Date.now() + 50 * 60000); }
+    finishChore();
   }
 
   // ---- KUPRINĖS RESURSAI PELNE (v21.61): herojaus kuprinėje atsiradę resursai (oazių premija, nuotykiai, užduotys) į pelną patenka tik kai perkeliami į sandėlį –
@@ -11761,7 +11812,7 @@
       startChore('heroAttrs', '/hero/attributes');
       return;
     }
-    if (GM_getValue('cagesDirty', 0)) { oasisSay('pažiūrėsiu, kiek narvų turiu'); startChore('cageCheck', '/hero/inventory'); return; }
+    if (GM_getValue('cagesDirty', 0) || Date.now() - (GM_getValue('cagesTs', 0) || 0) > CAGES_FRESH_H * 3600000) { oasisSay('pažiūrėsiu, kiek narvų turiu'); startChore('cageCheck', '/hero/inventory'); return; }   // v23.82: ir kai žinia pasenusi
     if (health < OINTMENT_BELOW && (GM_getValue('ointBag', 0) || 0) > 0 && mode === 'on') {
       oasisSay(`oazės: sveikata ${Math.round(health)}% – naudosiu tepalą`);
       startChore('ointUse', '/hero/inventory');
@@ -11906,7 +11957,7 @@
         else { oasisSay(`narvai: gaudysiu ${bestCage.desc} ${bestCage.x}|${bestCage.y}`); GM_setValue('cagesDirty', 1); startChore('oasisSend', `/build.php?gid=16&tt=2&x=${bestCage.x}&y=${bestCage.y}`); }
         return;
       }
-      if (eqC > 0) { GM_setValue('oasisNoneTs', Date.now()); oasisSay(`uždėta narvų: ${eqC} – paprastų plėšimų nedarau (sugautų silpnus gyvūnus), laukiu tinkamos oazės`); return finishChore(); }
+      if (eqC > 0) { GM_setValue('cageOffWant', 1); GM_setValue('cageOffTs', 0); oasisSay(`uždėta narvų: ${eqC}, narvų oazės nėra – grąžinu narvus į kuprinę, tada puolimai`); return startChore('cageOff', '/hero/inventory'); }   // v23.82: buvo – laukti
       if (!best) {
         const cycleDone = nextRing >= allWin.length;
         GM_setValue('oasisRing', cycleDone ? 0 : nextRing);
@@ -12021,6 +12072,7 @@
       if (chorePending('bannerBack')) return onBannerBack();
       if (chorePending('cageEquip')) return onCageEquip();
       if (chorePending('cageCheck')) return onCageCheck();
+      if (chorePending('cageOff')) return onCageOff();                   // v23.82
       if (chorePending('ointUse')) return onOintUse();
       later(3, readCages); later(3, helmReadInv);
       return onInventory();
