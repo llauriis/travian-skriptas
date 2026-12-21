@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.84
+// @version      23.85
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -5818,10 +5818,13 @@
   const burstHoldEmpty = () => protBurst() && Date.now() - (vget('laIdleTs', 0) || 0) > 15 * 60000;   // v23.62: lange tuščios oazės – tik kai gyvūnams nėra ką siųsti
   function legArmyChore() {
     if (!MILITARY_ROLES.includes(ROLE) || !raidOasOn() || !OASIS_ARMY || Date.now() < (vget('legArmyNext', 0) || 0)) return false;
-    if (attackInMin() < 30 || defHome()) return false;
-    const imp = homeTroops(/(?:Imperion\S*|Imperian\S*)/), leg = emptyRaidIdle() ? homeTroops(/Legionier\S*|Legionnaire\S*/) : 0;   // legionieriai gyvūnams – tik kai tuščios oazės jau išplėštos
+    if (attackInMin() < 30) return false;                              // v23.85: „Gynėjai reiduose“ išjungta – namie lieka tik legionieriai (EI ir imperionai vis tiek valo)
+    // v23.85: gyvai x3 visą savaitgalį armija nėjo – legionieriai/EI gyvūnams buvo leidžiami tik ≤ 25 min. po to, kai tuščių oazių sąrašas „neturėjo kur siųsti“.
+    //  Dabar valymui imama VISKAS, kas namie, išskyrus tiek, kiek tuščių oazių sąrašas paskutinį kartą siuntė (+20 %) – sąrašas savo karių neprarasta.
+    const listOn = goldOn(), need = (u) => { const x = vget('flNeed', null); return x && Date.now() - x.ts < 3 * 3600000 ? Math.ceil((x[u] || 0) * 1.2) : 0; };
+    const imp = homeTroops(/(?:Imperion\S*|Imperian\S*)/), legH = homeTroops(/Legionier\S*|Legionnaire\S*/), leg = defHome() ? 0 : emptyRaidIdle() ? legH : listOn ? Math.max(0, legH - need('leg')) : 0;
     // v23.82: ir laisvi EI (be „Kaimai“ rezervo ir be kaupiamų reidui) – kai tuščių oazių nėra kur siųsti; ar verta – sprendžia pelnas (≥ 10 %)
-    const eiH = emptyRaidIdle() ? homeTroops(RE_EI) : 0, hold = eiHoldNow(), eiArmy = hold && eiH < hold.n + EO_MIN_TROOPS ? 0 : Math.max(0, eiH - vlEiReserve(eiH));
+    const eiH0 = homeTroops(RE_EI), eiH = emptyRaidIdle() ? eiH0 : listOn ? Math.max(0, eiH0 - need('ei')) : 0, hold = eiHoldNow(), eiArmy = hold && eiH < hold.n + EO_MIN_TROOPS ? 0 : Math.max(0, eiH - vlEiReserve(eiH));
     if (leg + imp + eiArmy < LEG_ARMY_MIN) return false;              // v23.62: ir lange – nuo LEG_ARMY_MIN (dydį lemia pelnas)
     vset('legArmyNext', Date.now() + (protBurst() ? rand(3, 6) : rand(10, 18)) * 60000);   // v23.40: apsaugos pabaigos langas – dažniau
     const v = villageXY(); if (!v) return false;
@@ -6137,6 +6140,8 @@
     let tiles = [];
     try { tiles = await oasisTiles(v, tr.far ? extD : maxD, tr.far ? EI_FAR_SCAN_MIN : EO_NEAR_SCAN_MIN, tr.far ? 'eiOaNext' : 'eoNext'); }   // žemėlapis peržiūrimas dalimis, per kelis apsilankymus
     catch (e) { log('Oazių žemėlapio klaida:', e && e.message); return finishChore(); }
+    { const fo = (tiles || []).filter(t => /\{k\.fo\}/.test(t.title || '')), wa = fo.filter(t => /\{k\.animals\}/.test(t.text || ''));   // v23.85: gyvūnų atsiradimas – ir iš (dalinės) apžvalgos
+      if (fo.length >= 10 && wa.length / fo.length >= 0.25) oaRespawnNote(`žemėlapyje gyvūnai ${wa.length} iš ${fo.length} oazių`); }
     await keepEmptyList(tiles, v);                                                    // tuščių oazių sąrašas išvedimui nuo puolimo
     const loot = await lastOasisLoot();                                          // paskutinio plėšimo grobis kiekvienoje oazėje (iš ataskaitų sąrašo) – ir legionieriams, ir EI
     const seen = new Set();
@@ -6267,8 +6272,9 @@
         const maxP = opts.reduce((m, o) => Math.max(m, o.profit), 0);
         // v23.84: būrys – didžiausias pelnas KARIUI (anksčiau – visa armija į vieną oazę, pvz. 90 leg. + 8 EI prieš 3 žiurkes); likę kariai eina į kitą oazę
         //  (legArmyNext po 1–3 min.); išvalytą oazę vėliau plėšia tuščių oazių sąrašas
-        const eff = o => o.profit / (o.n + 3 * (o.e || 0) + 1);
-        const bo = opts.filter(o => o.profit > 0).sort((o1, o2) => eff(o2) - eff(o1))[0] || null;
+        // v23.85: tavo ataskaita 26|33 – 99 leg. + 66 EI + karžygys prieš 29 gyvūnus: žuvo 2 leg. + 1 EI, premija 5 440, grobis 1 780. Didelis būrys = maži nuostoliai ir didelė premija,
+        //  todėl imamas mažiausias būrys, duodantis ≥ 90 % didžiausio pelno (v23.84 „pelnas kariui“ siuntė per mažus būrius)
+        const bo = opts.filter(o => o.profit >= 0.9 * maxP && o.profit > 0).sort((o1, o2) => (o1.n + 3 * (o1.e || 0)) - (o2.n + 3 * (o2.e || 0)))[0] || null;
         if (!bo) { done[k] = now + rand(60, 120) * 60000; why.none++; log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk., gynyba ${DI}) – armijai netinka: ${opts.length ? 'pelnas per mažas' : (maxN * UNIT_ATT_R.t1 + eMax * UNIT_ATT_R.t5 <= Math.min(DI, DC) * OASIS_SAFETY ? `per stipri (turim ~${Math.round(maxN * UNIT_ATT_R.t1 + eMax * UNIT_ATT_R.t5)} atakos)` : 'nepelninga / per toli rezervui')}`); continue; }
         const tier = bo.profit >= ARMY_MIN_PROFIT ? 1 : 0, sc = bo.profit / (1 + bo.rh);     // pirmenybė – pelningos (≥ 4000), tarp jų – pelnas / (1 + kelionės val.)
         log(`Oazė ${k} (${info.total} gyv., ${c.dist.toFixed(1)} lauk.) pėstininkų armija: ${bo.n}${bo.e ? ' + ' + bo.e + ' EI' : ''} (žus ~${(+bo.deaths).toFixed(1)}, ${Math.round(bo.lost)} res.), premija ~${bo.bonus}, pelnas ~${bo.profit} (${tier ? 'pirmenybinė' : 'rezervas'}, kelionė ${bo.rh.toFixed(1)} val., balas ${Math.round(sc)})`);
@@ -7587,7 +7593,8 @@
     const btn = btns[0];
     if (!btn) { setStatus('fermų sąrašas: mygtuko „Pradžia“ nėra (kariai išėję?)'); return finishChore(); }
     for (let i = 0; i < btns.length; i++) { if (i) await sleep(rand(2500, 6000)); hClick(btns[i]); }
-    { const sent = jget('flSent', {}), t = Date.now(); for (const c of jget('flChosen', [])) sent[c.k] = { t, u: c.u || 't1', n: c.n || 0 }; jset('flSent', sent); }
+    { const sent = jget('flSent', {}), t = Date.now(), ch = jget('flChosen', []); for (const c of ch) sent[c.k] = { t, u: c.u || 't1', n: c.n || 0 }; jset('flSent', sent);
+      vset('flNeed', { ts: t, leg: ch.filter(c => (c.u || 't1') === 't1').reduce((p, c) => p + (c.n || 0), 0), ei: ch.filter(c => c.u === 't5').reduce((p, c) => p + (c.n || 0), 0) }); }   // v23.85: kiek sąrašui reikia – valymas to neliečia
     const fi = jget('flInfo', { on: 0, off: 0 });
     log('Fermų sąrašas paleistas:', btns.map(b => clean(b.textContent).trim()).join(' + '));
     setStatus(`fermų sąrašas paleistas: ${clean(btn.textContent).trim()}` + (fi.fullN ? ` (iš jų ${fi.fullN} – pakartotinai, buvo pilnas maišas)` : ''));
@@ -11842,6 +11849,8 @@
     });
     if (sw.done) {
       const out = ringFrom ? merge(c.tiles, sw.acc.tiles) : (sw.acc.tiles || []);
+      { const fo = out.filter(t => /\{k\.fo\}/.test(t.title || '')), wa = fo.filter(t => /\{k\.animals\}/.test(t.text || ''));   // v23.85: gyvūnų atsiradimas – ir iš žemėlapio apžvalgos
+        if (fo.length >= 10 && wa.length / fo.length >= 0.25) oaRespawnNote(`žemėlapyje gyvūnai ${wa.length} iš ${fo.length} oazių`); }
       if (out.length) jset('eiFarCache', { ts: ringFrom ? c.ts : Date.now(), x: v.x, y: v.y, r, tiles: out });   // žiedo atveju laikas lieka vidaus – kad vidus būtų perskenuotas įprastu grafiku
       log(`Oazių žemėlapis: ${sw.total} langų${ringFrom ? ` (tik naujas žiedas ${Math.round(ringFrom)}–${Math.round(r)} lauk.)` : ''} (dalimis), ${out.length} oazių iki ${Math.round(r)} lauk.`);
       return out;
