@@ -20,15 +20,30 @@ jobs:
           set -u
           J=$(curl -fsS "$DB/p/$HB.json") || { echo "Firebase nepasiekiamas"; exit 0; }
           [ "$J" = "null" ] && { echo "signalo dar nėra"; exit 0; }
-          TS=$(echo "$J" | jq -r '.ts // 0'); NT=$(echo "$J" | jq -r '.ntfy // ""'); AL=$(echo "$J" | jq -r '.wd // 0')
+          TS=$(echo "$J" | jq -r '.ts // 0'); NT=$(echo "$J" | jq -r '.ntfy // ""'); AL=$(echo "$J" | jq -r '.wd // 0'); EN=$(echo "$J" | jq -r 'if .en == false then "0" else "1" end'); WHY=$(echo "$J" | jq -r '.why // "nežinoma"')
           NOW=$(( $(date +%s) * 1000 )); AGE=$(( (NOW - TS) / 60000 ))
           echo "signalas prieš $AGE min., tema: ${NT:+yra}"
-          [ -z "$NT" ] && exit 0
+          # v23.87: sustabdytas tavo paties (STOP) – ne gedimas
+          [ "$EN" = "0" ] && { echo "sustabdyta (STOP) – nepranešama"; exit 0; }
+          case "$WHY" in
+            *slaptažodžio*) HINT="Žaidimas atsijungė ir prašo slaptažodžio – prisijunk prie kompiuterio.";;
+            dualas*) HINT="Viena dualo dalis laukė pamainos ir dingo – atidaryk abi naršykles.";;
+            *) HINT="Greičiausiai uždarytas ar užmigdytas Travian skirtukas, naršyklė arba kompiuteris.";;
+          esac
+          if [ -z "$NT" ]; then
+            # ntfy tema nenustatyta: ši patikra tyčia nepavyksta – tada GitHub pats atsiunčia el. laišką (ne dažniau kaip kas 6 val.)
+            if [ "$AGE" -ge 30 ] && { [ "$AL" = "0" ] || [ $(( (NOW - AL) / 60000 )) -ge 360 ]; }; then
+              curl -fsS -X PATCH "$DB/p/$HB.json" -d "{\"wd\":$NOW}" >/dev/null || true
+              echo "::error title=Travian skriptas neveikia::Tyli jau $AGE min. Paskutinė būsena: $WHY. $HINT"; exit 1
+            fi
+            [ "$AGE" -lt 30 ] && [ "$AL" != "0" ] && { curl -fsS -X PATCH "$DB/p/$HB.json" -d '{"wd":0}' >/dev/null || true; }
+            exit 0
+          fi
           send() { curl -fsS -X POST https://ntfy.sh/ -H 'Content-Type: application/json' -d "$(jq -n --arg t "$NT" --arg ti "$1" --arg m "$2" --argjson p "$3" '{topic:$t,title:$ti,message:$m,priority:$p,tags:["warning"]}')" >/dev/null || true; }
           if [ "$AGE" -ge 30 ]; then
             # kartojam ne dažniau kaip kas 2 val.
             if [ "$AL" = "0" ] || [ $(( (NOW - AL) / 60000 )) -ge 120 ]; then
-              send "Travian: skriptas NEVEIKIA" "Skriptas kompiuteryje negyvas jau $AGE min. (kompiuteris miega / išjungtas, naršyklė ar Travian skirtukas uždarytas, ryšio nėra)." 4
+              send "Travian: skriptas NEVEIKIA" "Skriptas kompiuteryje tyli jau $AGE min. Paskutinė būsena: $WHY. $HINT" 4
               curl -fsS -X PATCH "$DB/p/$HB.json" -d "{\"wd\":$NOW}" >/dev/null || true
             fi
           elif [ "$AL" != "0" ]; then
