@@ -62,11 +62,12 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
 #wh b{flex:1;font-size:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #wh button{border:0;background:#2A2E35;color:#E8EAED;border-radius:10px;min-width:44px;min-height:40px;font-size:18px;cursor:pointer}
 #wsp{font-size:12px;color:#F2B544;white-space:nowrap}
-#wb{flex:1;overflow:auto;background:#fff;color:#222;padding:8px;font:14px system-ui,sans-serif;-webkit-overflow-scrolling:touch}
+#wb{flex:1;overflow:auto;background:#121418;color:#E8EAED;color-scheme:dark;padding:8px;font:14px system-ui,sans-serif;-webkit-overflow-scrolling:touch}
 #wb>div{position:static!important;transform:none!important;width:auto!important;max-width:none!important;max-height:none!important;height:auto!important;top:auto!important;left:auto!important;right:auto!important;bottom:auto!important;box-shadow:none!important;margin:0!important;overflow:visible!important}
 #wb [style*="position:fixed"],#wb [style*="position: fixed"]{position:static!important}
-#wb input,#wb select,#wb textarea{font-size:16px;max-width:100%;color:#222}
-#wb select{background:#fff;border:1px solid #999;border-radius:4px;min-height:34px;padding:0 4px}
+#wb input,#wb select,#wb textarea{font-size:16px;max-width:100%;color:#E8EAED;background:#2A2E35;border:1px solid #4A505A;border-radius:6px}
+#wb a{color:#6CB6FF}
+#wb select{min-height:34px;padding:0 4px}
 #wb button{min-height:34px}
 #toast{position:fixed;left:12px;right:12px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:60;display:flex;flex-direction:column;gap:6px;max-width:616px;margin:0 auto;pointer-events:none}
 #toast div{background:#2A2E35;color:#E8EAED;border-radius:10px;padding:10px 14px;font-size:13px;white-space:pre-line;box-shadow:0 2px 10px #0008}
@@ -149,7 +150,7 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
   const WB = () => $('wb');
   function winOpen(tab, i, title, edit) {
     W = { ...W, open: true, tab, i, seq: -1, html: '', dirty: {}, defer: false, ready: false, openCid: '' };
-    $('wt').textContent = title || 'Langas'; WB().innerHTML = '<div style="padding:20px;color:#666">Atidaroma kompiuteryje…</div>'; $('wo').classList.add('on'); document.body.style.overflow = 'hidden';
+    $('wt').textContent = title || 'Langas'; WB().innerHTML = '<div style="padding:20px;color:#9AA0A6">Atidaroma kompiuteryje…</div>'; $('wo').classList.add('on'); document.body.style.overflow = 'hidden';
     W.openCid = winSend(edit ? { c: 'open', tab, i, edit } : { c: 'open', tab, i });
   }
   function winClose(remote) { W.open = false; $('wo').classList.remove('on'); document.body.style.overflow = ''; if (remote) send({ c: 'close' }); }
@@ -192,13 +193,30 @@ input.t{width:100%;background:#2A2E35;border:1px solid #3A3F47;border-radius:10p
     W.force = false;
     paintWin();
   }
+  // Tamsi tema: skripto langai nupiešti šviesiai – telefone kiekviena šviesi spalva perskaičiuojama į tamsią, tamsus tekstas – į šviesų (raudona lieka raudona ir t. t.)
+  const cRgb = c => { const m = String(c).match(/^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/); return m ? [m[1] / 255, m[2] / 255, m[3] / 255, m[4] == null ? 1 : +m[4]] : null; };
+  const cHsl = ([r, g, b]) => { const M = Math.max(r, g, b), n = Math.min(r, g, b), l = (M + n) / 2, d = M - n; let h = 0; if (d) h = M === r ? ((g - b) / d + 6) % 6 : M === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l]; };
+  const cOut = (h, q, l, a) => `hsla(${Math.round(h)},${Math.round(q * 100)}%,${Math.round(l * 100)}%,${a})`;
+  function darken(root) {
+    const job = [];
+    for (const e of root.querySelectorAll('*')) {
+      const cs = getComputedStyle(e), b = cRgb(cs.backgroundColor), t = cRgb(cs.color), o = {};
+      if (b && b[3] > 0) { const [h, q, l] = cHsl(b); if (l > 0.45) o.backgroundColor = cOut(h, Math.min(q, 0.4) * (l > 0.88 ? 0.2 : 1), 0.09 + (1 - l) * 0.55, b[3]); }
+      if (/gradient/.test(cs.backgroundImage)) { o.backgroundImage = 'none'; if (!b || !b[3]) o.backgroundColor = '#1E2127'; }
+      if (t) { const [h, q, l] = cHsl(t); if (l < 0.62) o.color = cOut(h, Math.min(q, 0.85), Math.max(0.7, 0.98 - l * 0.6), t[3]); }
+      if (parseFloat(cs.borderTopWidth) || parseFloat(cs.borderBottomWidth) || parseFloat(cs.borderLeftWidth)) for (const k of ['Top', 'Right', 'Bottom', 'Left']) { const c = cRgb(cs['border' + k + 'Color']); if (c && c[3]) { const [h, q, l] = cHsl(c); if (l > 0.55) o['border' + k + 'Color'] = cOut(h, Math.min(q, 0.25), 0.26, c[3]); } }
+      if (e instanceof SVGElement) { const f = cRgb(cs.fill); if (f && f[3] && /^(text|tspan)$/i.test(e.tagName)) { const [h, q, l] = cHsl(f); if (l < 0.62) o.fill = cOut(h, q, 0.85, f[3]); } }
+      job.push([e, o]);
+    }
+    for (const [e, o] of job) for (const k in o) e.style[k] = o[k];
+  }
   function findEl(rmid, d) {                                  // tas pats laukas po perpiešimo (data-rmid gali pasikeisti – tada pagal požymius)
     const b = WB(); let t = b.querySelector('[data-rmid="' + rmid + '"]'); if (t) return t;
     if (!d) return null; const ks = Object.keys(d.a || {}); if (!ks.length) return null;
     return [...b.querySelectorAll(d.g)].find(e => ks.every(k => e.getAttribute(k) === d.a[k]) && (d.p == null || desc(e).p === d.p)) || null;
   }
   function dirtyInfo() { const n = Object.keys(W.dirty).length; if (!W.wait) $('wsp').textContent = n ? `✎ ${n} pakeit. – išsiųs mygtukas arba ⟳` : ''; }
-  function paintWin() { const b = WB(), y = b.scrollTop, x = b.scrollLeft; b.innerHTML = cleanHtml(W.html, S && S.w);
+  function paintWin() { const b = WB(), y = b.scrollTop, x = b.scrollLeft; b.innerHTML = cleanHtml(W.html, S && S.w); try { darken(b); } catch (e) { console.warn(e); }
     for (const [k, v] of Object.entries(W.dirty)) { const t = findEl(v[0], v[2]); if (t) { if (/^(checkbox|radio)$/i.test(t.type || '')) t.checked = !!v[1]; else t.value = v[1]; if (t.dataset.rmid !== k) { delete W.dirty[k]; W.dirty[t.dataset.rmid] = [t.dataset.rmid, v[1], v[2]]; } } }   // v23.31: dar neišsiųsti įvedimai išlieka
     b.scrollTop = y; b.scrollLeft = x; W.defer = false; dirtyInfo(); }
   async function winPoll() { if (!W.open || !DB || !KEY) return; try { winRender(await api('GET', 'win')); } catch (e) {} }
