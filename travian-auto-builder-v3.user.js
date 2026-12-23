@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.89
+// @version      23.90
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '23.89';
+var AB_VER = '23.90';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -3509,7 +3509,10 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     let p = [1, 2].find(x => g[x] && g[x].id === me) || (free(w) ? w : free(3 - w) ? 3 - w : (g[1].ts || 0) <= (g[2].ts || 0) ? 1 : 2);
     try { await duoReq('PUT', 'reg' + p, { id: me, ts: now }); } catch (e) { return; }
     await new Promise(r => setTimeout(r, 2500)); try { const v = await duoReq('GET', 'reg' + p); if (!v || v.id !== me) return; } catch (e) { return; }   // abi rašė vienu metu – kitas bandymas po minutės
-    GM_setValue('duoJoinTs', now); if (p !== w) { GM_setValue('duoPart', p); GM_setValue('duoRole', ''); actLog(`dualas: ši naršyklė dabar – ${p} dalis (parinkta automatiškai)`, 'b'); }
+    // v23.90: gyvai 23.12 – antroje naršyklėje kodas nebuvo įklijuotas: ji žaidė viena, šioji jos „negirdėjo“, perėmė žaidimą, ir ~40 min. žaidė abi
+    const t0 = GM_getValue('duoAlone', 0) || 0, alone = !g[3 - p] || !g[3 - p].id;
+    if (!alone) GM_setValue('duoAlone', 0); else if (!t0) GM_setValue('duoAlone', now); else if (now - t0 > 10 * 60000) alertPush('duo', 'dualas: kita naršyklė neprijungta. Kitoje atidaryk Statybos → „Dualo kodas ir ryšys“ ir įklijuok šios naršyklės kodą. Kol to nėra, gali žaisti abi vienu metu.', 'duoalone', 180);
+    GM_setValue('duoJoinTs', alone ? now - 20 * 60000 : now); if (p !== w) { GM_setValue('duoPart', p); GM_setValue('duoRole', ''); actLog(`dualas: ši naršyklė dabar – ${p} dalis (parinkta automatiškai)`, 'b'); }
   }
   async function duoCtlPut(x) { const c = { ...duoCtl(), ...x, ts: Date.now(), by: duoMyId() }; jset('duoCtl', c); try { await duoReq('PUT', 'ctl', c); return true; } catch (e) { return false; } }
   async function duoCtlGet() {
@@ -3569,7 +3572,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
   function duoTick() {                                                    // kas 60 s: publikavimas / būsenos skaitymas / pamainos pradžia
     if (!duoPart()) return;
-    if (!duoCodeOk(duoCode())) { alertPush('duo', 'dualas įjungtas, bet neveikia: nėra dualo kodo (Statybos → „Dualo kodas ir ryšys“). Kol kas dirbu kaip be dualo.', 'duocode', 12 * 60); return; }
+    if (!duoCodeOk(duoCode())) { alertPush('duo', 'dualas įjungtas, bet neveikia: nėra dualo kodo. Nukopijuok jį iš kitos naršyklės ir čia įklijuok: Statybos → „Dualo kodas ir ryšys“. Kol kas dirbu kaip be dualo.', 'duocode', 12 * 60); return; }
     const role = duoIsDay() ? 'day' : (duoNightOpen() ? 'night-on' : 'night-off'), prev = GM_getValue('duoRole', '');
     if (role !== prev) {
       GM_setValue('duoRole', role);
