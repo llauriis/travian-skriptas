@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.99
+// @version      24.00
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '23.99';
+var AB_VER = '24.00';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -252,12 +252,13 @@ var AB_SKIP = (function () {
     rbFloor: { d: 12, min: 5, max: 30, g: 'Reidai', l: 'Reidų planuotojas – mažiausia šakos dalis (%)', h: 'tiek karių lieka net silpniausiai šakai, kad matytume, jei ji pagerėja' },
     supMaxDist: { d: 40, min: 5, max: 800, g: 'Ekonomika', l: 'Resursus tarp savo kaimų siųsti ne toliau kaip (laukelių)', h: 'tolimesni kaimai gyvena atskirai; tavo rankiniai siuntimai veikia visur' },
     vlLegDist: { d: 20, min: 3, max: 60, g: 'Kaimai', l: 'Legionieriai į kaimus – iki (laukelių)', h: 'toliau siunčiami tik EI' },
+    bldFirstMin: { d: 30, min: 0, max: 600, g: 'Statybos', l: 'Statybų linija stovi ilgiau nei (min.) – pirma statyti, tada kariai', h: 'kariams resursų neimama, kol statybai užteks; 0 – išjungta' },
     sgEvMin: { d: 20, min: 5, max: 600, g: 'Kaimai', l: '„Nuolatiniai“ – kas nuo (min.)', h: 'tuštoki neaktyvių kaimai be gynėjų, po 1 EI' },
     sgEvMax: { d: 30, min: 5, max: 600, g: 'Kaimai', l: '„Nuolatiniai“ – iki (min.)', h: 'atsitiktinai tarp „nuo“ ir „iki“' },
     sgDist: { d: 30, min: 3, max: 100, g: 'Kaimai', l: '„Nuolatiniai“ – iki (laukelių)', h: 'arčiau – dažniau spėjam pirmi' },
     sgMax: { d: 100, min: 5, max: 100, g: 'Kaimai', l: '„Nuolatiniai“ – daugiausia kaimų', h: 'skaičiuoklė pati didina ar mažina iki šios ribos' },
     sgShare: { d: 60, min: 5, max: 100, g: 'Kaimai', l: '„Nuolatiniai“ – EI dalis (%)', h: 'daugiausia tiek kaimo EI dirba šiame sąraše, likę – didesniems taikiniams' },
-    sgLeg: { d: 2, min: 0, max: 20, g: 'Kaimai', l: '„Nuolatiniai“ – legionierių, kai trūksta EI', h: 'tik iki 10 laukelių; 0 – siųsti tik EI' },
+    sgLeg: { d: 2, min: 0, max: 20, g: 'Kaimai', l: '„Nuolatiniai“ – legionierių vietoj 1 EI', h: 'iki 10 laukelių; toliau – EI; 0 – visur EI' },
     sgPayH: { d: 120, min: 10, max: 1000, g: 'Kaimai', l: '„Nuolatiniai“ – verta investuoti, jei atsiperka per (val.)', h: 'per kiek valandų grobis grąžina karių kainą' },
     preScMin: { d: 300, min: 0, max: 5000, g: 'Kaimai', l: 'Dideli būriai – pirma žvalgas nuo (karių)', h: 'jei žvalgyba senesnė nei 1 val.; 0 – išjungta' },
     scEvMin: { d: 50, min: 5, max: 600, g: 'Kaimai', l: '„Žvalgyba“ sąrašas – kas nuo (min.)', h: 'pirmoji neaktyvių kaimų žvalgyba po 1 žvalgą' },
@@ -3242,7 +3243,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         HC('oasisMin', 'Karžygys į oazes – nuo sveikatos (%)', 'mažiau – ilsisi', OASIS_MIN_HEALTH), HC('oasisKeep', 'Po kovos turi likti sveikatos (%)', 'prognozė su atsarga', OASIS_KEEP_HEALTH),
         HC('oasisMaxLoss', 'Didžiausias sveikatos nuostolis kovoje (%)', 'prognozuojamas', OASIS_MAX_LOSS), HC('advMin', 'Nuotykiai – nuo sveikatos (%)', '', HERO_MIN_HEALTH),
         HC('adv', 'Nuotykiai', 'karžygys eina į nuotykius', HERO_ADVENTURES, true), HC('clear', 'Karžygys valo gynėjus', 'eina su kariais į valymą', HERO_CLEAR, true)]).concat([bH, bK].map(itemOf))],
-      ['Statybos', [bB, bNW, bRoiT, bRoi, bOr, bVs].map(itemOf)],
+      ['Statybos', [bB, bNW, bRoiT, bRoi, bOr, bVs].map(itemOf).concat(['bldFirstMin'].map(N))],
       ['Dualas', [bDU, bDC, bDK].map(itemOf)],
       ['Skriptas', [bUp, bUpN, bDg, bRep].map(itemOf).concat([N('repHour')], [bRepN].map(itemOf))],
       ['Ekonomika', [b3, bCB, bMM, bMk, bHm, bN, b5].map(itemOf).concat([N('supMaxDist')])],
@@ -7383,18 +7384,21 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   //  Po 1 EI kas 20–30 min.; pilnas maišas → būrys didėja, mažai grobio → mažėja; žuvo → kaimas 7 d. nebeliečiamas; 8 reidai be naudos → vietą gauna kitas kaimas.
   //  Rezidencija: 10 lygis gina ~210, o 1 EI ataka 120 – jis žūtų. Todėl daugiakaimio žaidėjo didžiausias kaimas praleidžiamas, kol mūsų reidai neparodė, kad ten saugu.
   const SG_NAME = /^\s*Nuolatiniai/i, SG_START = 40, SG_ADD = 30, SG_REVIEW_H = 3, SG_LEG_DIST = 10, SG_N_MAX = 10, SG_EST = 40;
+  const sgNear = f => numGet('sgLeg') > 0 && f.dist <= SG_LEG_DIST;          // v24.00: arti – legionieriai (žuvę kainuoja 800, ne 1 410), toliau – EI
   const sgOn = () => GM_getValue('sgOn', true) !== false;
   const sgLim = did => Math.min(numGet('sgMax'), (GM_getValue('sgLim@' + did, null) || {}).lim || SG_START);
   const sgTrip = (d, u) => Math.max(0.05, 2 * d / (u === 't1' ? FL_SPEED_LEG : FL_SPEED_EI));
   function sgCalc(did, H = 24) {                                           // SKAIČIUOKLĖ: tikras grobis − žuvę, padalinta iš karių vertės × kelionės valandų
     const now = Date.now(), a = (((GM_getValue('sgLog@' + did, null) || {}).a) || []).filter(e => now - e.ts < H * 3600000);
-    const iv = Math.max(0.1, (numGet('sgEvMin') + numGet('sgEvMax')) / 120); let loot = 0, lost = 0, w = 0, w2 = 0, empty = 0; for (const e of a) { const q = (ROM_COST[e.u] || 400) * e.n; loot += e.g; lost += e.l; w += q * e.h; w2 += q * Math.ceil(e.h / iv) * iv;   // w2 – su laukimu namie iki kito paleidimo
-      if (!e.g) empty++; }
-    const rate = w ? 1000 * (loot - lost) / w : 0; let alt = 0; try { const R = rbRates(did); for (const b of RB_K) if (R.o[b].n >= 3) alt = Math.max(alt, R.o[b].r); } catch (e) { er(e); }
-    return { n: a.length, loot, lost, empty, rate, payH: rate > 0 ? w2 / (loot - lost) : Infinity, alt };
+    const iv = Math.max(0.1, (numGet('sgEvMin') + numGet('sgEvMax')) / 120); let loot = 0, lost = 0, w = 0, w2 = 0, empty = 0; let g2 = 0, m = 0; for (const e of a) { const q = (ROM_COST[e.u] || 400) * e.n; loot += e.g; lost += e.l; if (!e.g) empty++;
+      if (numGet('sgLeg') > 0 && e.u === 't5' && e.h * FL_SPEED_EI / 2 <= SG_LEG_DIST) continue;   // v24.00: EI į artimus nebesiunčiami – pelną rodom, bet sprendimui šie reidai netinka
+      m++; g2 += e.g - e.l; w += q * e.h; w2 += q * Math.ceil(e.h / iv) * iv;   // w2 – su laukimu namie iki kito paleidimo
+      }
+    const rate = w ? 1000 * g2 / w : 0; let alt = 0; try { const R = rbRates(did); for (const b of RB_K) if (R.o[b].n >= 3) alt = Math.max(alt, R.o[b].r); } catch (e) { er(e); }
+    return { n: a.length, m, loot, lost, empty, rate, payH: rate > 0 ? w2 / g2 : Infinity, alt };
   }
   function sgVerdict(c) {
-    if (c.n < 20) return { k: '?', s: `dar renkami duomenys (${c.n} iš 20 reidų)` };
+    if (c.m < 20) return { k: '?', s: `dar renkami duomenys (${c.m} iš 20 reidų)` };
     if (c.rate <= 0) return { k: '-', s: 'NEVERTA: nuostoliai didesni už grobį, sąrašas mažinamas' };
     const h = c.payH < 100 ? Math.round(c.payH) + ' val.' : (c.payH / 24).toFixed(1) + ' paros';
     if (c.payH <= numGet('sgPayH')) return { k: '+', s: `VERTA investuoti daugiau: karių kaina grįžta per ${h}` };
@@ -7410,7 +7414,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   const sgFree = ei => { try { return Math.max(0, ei - sgReserve(ei)); } catch (e) { er(e); return ei; } };
   function sgReview(idle) {                                                // kas 3 val.: didinti ar mažinti kaimų skaičių
     const now = Date.now(), L = vget('sgLim', null) || { lim: SG_START, ts: now }; if (!vget('sgLim', null)) { vset('sgLim', L); return; }
-    if (now - L.ts < SG_REVIEW_H * 3600000) return; const c = sgCalc(DID), v = sgVerdict(c), was = L.lim; L.ts = now; if (c.n < 20) return vset('sgLim', L);
+    if (now - L.ts < SG_REVIEW_H * 3600000) return; const c = sgCalc(DID), v = sgVerdict(c), was = L.lim; L.ts = now; if (c.m < 20) return vset('sgLim', L);
     if (v.k === '-') L.lim = Math.max(10, Math.round(L.lim / 2)); else if (v.k === '+') L.lim += 20; else if (idle) L.lim += 10; else if (c.alt > 0 && c.rate < c.alt / 2) L.lim = Math.max(10, L.lim - 10);
     L.lim = Math.min(numGet('sgMax'), L.lim); vset('sgLim', L); if (L.lim !== was) actLog(`„Nuolatiniai“: ${v.s} → kaimų riba ${was} → ${L.lim}`, 'b');
   }
@@ -7422,11 +7426,11 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const r = raids[f.k], t = T[f.k] || {}; if (!r || f.dist > numGet('sgDist') || bad.has(f.k) || (t.off || 0) > now || (r.block || 0) > now) return false;
       if (f.pop < RAID_MIN_POP || isNatar(f) || isMyAlly(f) || /WW Village/i.test(f.name || '') || plBlocked(f, now) || !vlPassive(f, now) || scoutBarred(r, f, now)) return false;
       const okRaid = t.okTs && now - t.okTs < 24 * 3600000; if (!okRaid && !(r.scoutRes === 1 && clearKnown(r, now))) return false;
-      if (!okRaid) { const known = (r.vdefX > 0 && now - (r.vdefXt || 0) < 14 * 86400000) || r.vdef != null || r.vdefMax != null; if (known ? vdefOf(r) > UNIT_ATT_R.t5 : (cnt[f.uid || f.player] || 0) > 1 && big[f.uid || f.player] === f) return false; }
+      if (!okRaid) { const known = (r.vdefX > 0 && now - (r.vdefXt || 0) < 14 * 86400000) || r.vdef != null || r.vdefMax != null; if (known ? vdefOf(r) > (sgNear(f) ? numGet('sgLeg') * UNIT_ATT_R.t1 : UNIT_ATT_R.t5) : (cnt[f.uid || f.player] || 0) > 1 && big[f.uid || f.player] === f) return false; }
       if (vlSafe(f, r, now) && vlAllowed(f).some(q => vlWorth(f, r, now, q))) return false;                                  // daug grobio – tai „Kaimai“ darbas (didesnis būrys)
       if (r.last && now < r.last + sgTrip(f.dist, 't1') * 1800000) return false;   // „Kaimai“ būrys dar kelyje
       return true;
-    }).map(f => { const t = T[f.k] || {}; return { ...f, n: Math.max(1, Math.min(SG_N_MAX, t.n || 1)), sc: ((t.g || 0) + SG_EST * Math.min(2, Math.max(0.3, f.pop / 100))) / ((t.s || 0) + 1) / (sgTrip(f.dist, 't5') + 0.15) }; }).sort((a, b) => b.sc - a.sc);
+    }).map(f => { const t = T[f.k] || {}; return { ...f, n: Math.max(1, Math.min(SG_N_MAX, t.n || 1)), sc: ((t.g || 0) + SG_EST * Math.min(2, Math.max(0.3, f.pop / 100))) / ((t.s || 0) + 1) / (sgTrip(f.dist, sgNear(f) ? 't1' : 't5') + 0.15) }; }).sort((a, b) => b.sc - a.sc);
   }
   function sgChore() {
     if (!sgOn() || protNow() || !VL_ON || !goldOn() || !raidVilOn() || !MILITARY_ROLES.includes(ROLE) || Date.now() < (vget('sgNext', 0) || 0) || attackInMin() < 30) return false;
@@ -7484,10 +7488,10 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     sgReview(av.ei >= 10);
     const lim = sgLim(DID), C = sgCands(v, now), top = C.slice(0, lim), pos = new Map(top.map((f, i) => [f.k, i])), have = new Map(rows.map(r => [r.k, r]));
     let ei = Math.max(0, Math.min(av.ei, av.cap - rows.filter(r => r.busy && r.u === 't5').reduce((a, r) => a + r.n, 0))), leg = av.leg; const ei0 = ei, leg0 = leg, plan = new Map(), lg = numGet('sgLeg');
-    for (const f of top) {                                                 // geriausi pirmi: EI, kai jų nebėra – legionieriai į artimus
+    for (const f of top) {                                                 // geriausi pirmi: arti – legionieriai, toliau – EI
       const r = have.get(f.k); if (r && r.busy) continue;
-      if (ei >= 1) { const n = Math.min(f.n, ei); ei -= n; plan.set(f.k, { u: 't5', n, f }); }
-      else if (lg && f.dist <= SG_LEG_DIST) { const n = Math.max(lg, f.n * 2); if (leg >= n) { leg -= n; plan.set(f.k, { u: 't1', n, f }); } }
+      if (!sgNear(f)) { if (ei >= 1) { const n = Math.min(f.n, ei); ei -= n; plan.set(f.k, { u: 't5', n, f }); } }
+      else { const n = Math.max(lg, f.n * 2); if (leg >= n) { leg -= n; plan.set(f.k, { u: 't1', n, f }); } }
     }
     const inC = new Set(C.map(f => f.k)), T = jget('sgT', {}) || {}, R0 = jget('raids', {}) || {}, news = [...plan.values()].filter(p => !have.has(p.f.k));
     const gone = rows.filter(r => !r.busy && ((T[r.k] || {}).off > now || ((R0[r.k] || {}).block || 0) > now || !inC.has(r.k) && !(T[r.k] || {}).okTs));
@@ -7503,7 +7507,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       }
     } catch (e) { actLog('⚠ „Nuolatiniai“ klaida: ' + (e && e.message), 'w'); return finishChore(); }
     const go = rows.filter(r => plan.has(r.k)).length + add, c = sgCalc(DID);
-    vset('sgOut', { ts: Date.now(), need: top.length, n: rows.filter(r => r.busy && r.u === 't5').reduce((a, r) => a + r.n, 0) + (ei0 - ei) });
+    vset('sgOut', { ts: Date.now(), need: top.filter(f => !sgNear(f)).length, n: rows.filter(r => r.busy && r.u === 't5').reduce((a, r) => a + r.n, 0) + (ei0 - ei) });
     actLog(`„Nuolatiniai“: grįžo ${L.nw}${L.dead ? ', žuvo ' + L.dead : ''}; siunčiama ${go} (EI ${ei0 - ei}, legionierių ${leg0 - leg}), nauji ${add}, tinkamų ${C.length}, riba ${lim}; ${sgVerdict(c).s}`, 'b');
     if (add < news.length && add === SG_ADD) vset('sgNext', Math.min(vget('sgNext', 0) || 0, Date.now() + 10 * 60000));
     if (!go) return finishChore();
@@ -10857,6 +10861,30 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
   const trainResPct = () => ROLE === 'RESOURCE_START' ? Math.min(1, numGet('offTrainShare') / 100 * roiShareK(DID)) : TRAIN_RES_PCT;
   // dorf1: rezervas papildomas pagal praėjusį laiką ir valandinę gamybą (#production); grąžina [mediena, molis, geležis, grūdai]
+  // v24.00 (gyvai 2026-12-24 Xx: Sandėlis → 15 kainuoja ~5 000, kaime 8 000, bet rezervas kariams 11 000 – pastatų linija stovėjo valandų valandas, o kariai resursus vis suvalgydavo)
+  //  Linija laisva ir norimas pastatas nepastatomas > bldFirstMin min. → rezervas jam nebegalioja, o jo kaina atidedama nuo karių, kol pastatysim.
+  function bldFirst(d, fields, builds, free, have, caps) {
+    const now = Date.now(), mn = numGet('bldFirstMin'), I = vget('laneIdle', null) || {}, tres = trainReserve(), out = [], sum = [0, 0, 0, 0], names = [];
+    const prod = ((vget('trainRes', null) || {}).prod) || [];
+    for (const lane of ['building', 'field']) {
+      const a = d[lane]; if (!free[lane] || !a || !a.gid || d.ordered) { I[lane] = 0; continue; }
+      const cur = lane === 'field' ? fields.find(f => +f.slot === +a.slot) : builds.find(b => +b.slot === +a.slot), cost = bCost(a.gid, a.kind === 'new' || !cur ? 1 : cur.lvl + (cur.uc ? 1 : 0) + 1);
+      if (!cost || !cost.some((c, i) => have[i] - (lane === 'field' && a.gid === 4 ? 0 : tres[i]) < c)) { I[lane] = 0; continue; }   // perkama iškart
+      if (!I[lane]) I[lane] = now; if (!mn || now - I[lane] < mn * 60000) continue;
+      if (cost.some((c, i) => c > (i < 3 ? caps.w : caps.g))) continue;     // sandėlis per mažas – laukti beprasmiška
+      const all = sum.map((v, i) => v + cost[i]), wait = Math.max(...all.map((c, i) => c <= have[i] ? 0 : prod[i] > 0 ? (c - have[i]) / prod[i] : prod.length ? 99 : 1));
+      if (wait > 4) continue;                                                // per brangu – kariai per ilgai stovėtų be darbo
+      out.push(lane); names.push(a.desc); all.forEach((v, i) => { sum[i] = v; });
+    }
+    vset('laneIdle', I); const old = vget('bldHold', null);
+    if (out.length) { vset('bldHold', { ts: now, cost: sum, desc: names.join(' + ') }); if (!old || now - old.ts > 3 * 3600000 || old.desc !== names.join(' + ')) actLog(`pirma statyba, tada kariai: ${names.join(' + ')} (linija stovi > ${mn} min.), atidedama ${sum.join('/')}`, 'b'); }
+    else if (old) vset('bldHold', null);
+    return out;
+  }
+  const bldKeep = plan => {                                                 // kiek resursų kariai turi palikti statybai; puolimas, naktis ir avarinis – kariai pirmi
+    const h = vget('bldHold', null); if (!h || !numGet('bldFirstMin') || Date.now() - h.ts > 90 * 60000 || plan.stage || plan.dump || plan.exact || plan.unit === 't10' || nightArmyNow() || preNightNow() || emergOn() || attackInMin() < 60 || !GM_getValue('buildOn', true)) return null;
+    return h.cost;
+  };
   function trainReserve() {
     const now = Date.now();
     let r = vget('trainRes', null) || { r: [0, 0, 0, 0], ts: now };
@@ -11464,6 +11492,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (cost.length < 4 || cost.some(c => !c)) { setStatus('kariai: kainos neperskaičiau – netreniruoju'); return finishChore(); }
     if (plan.unit === 't10') stSet({ ...stGet(), cost });
     const have = [1, 2, 3, 4].map(i => num(document.getElementById('l' + i)));
+    { const kb = bldKeep(plan); if (kb) kb.forEach((v, i) => { have[i] = Math.max(0, have[i] - v); }); }   // v24.00: ilgai laukiančios statybos kaina – ne kariams
     const fcEl = document.getElementById('stockBarFreeCrop');
     const fc = fcEl ? parseInt(clean(fcEl.textContent).replace(/[^\d-]/g, ''), 10) : 0;
     let n;
@@ -13242,9 +13271,10 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       if (oa.fieldWait && !oa.field) { d.field = null; d.resWait = `UŽSAKYMAS laukia resursų: ${oa.fieldWait}`; }            // užsakymas – pirmenybė: kol jo neįperkam, plano laukų nekeliam
       if (oa.buildingWait && !oa.building) { d.building = null; d.resWait = `UŽSAKYMAS laukia resursų: ${oa.buildingWait}`; } }
     if (Date.now() < (vget('fBlockedUntil', 0) || 0)) d.field = null;       // v23.07: laukų linija – „mygtuko nėra“ → pauzė (kaip pastatų linijai)
+    const bHold = bldFirst(d, fields, builds, free, have, caps);            // v24.00: ilgai stovinti linija – pirma statyba, tada kariai
     { const tres = trainReserve();                                          // rezervas kariams – statybos jo neliečia
       if (tres.some(v => v >= 1)) for (const lane of ['field', 'building']) {
-        const a = d[lane]; if (!a) continue;
+        const a = d[lane]; if (!a || bHold.includes(lane)) continue;
         if (lane === 'field' && a.gid === 4) continue;      // grūdų laukai rezervo neliečiami: be grūdų nėra ir kariams (gyvai: grūdai 47 < rezervas 198 – grūdų laukas niekada nebūtų pakeltas)
         const cur = lane === 'field' ? fields.find(f => +f.slot === +a.slot) : builds.find(b => +b.slot === +a.slot);
         const cost = bCost(a.gid, a.kind === 'new' || !cur ? 1 : cur.lvl + (cur.uc ? 1 : 0) + 1);
