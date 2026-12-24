@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.96
+// @version      23.97
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '23.96';
+var AB_VER = '23.97';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -3755,7 +3755,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (now >= breakEnd && now >= sessEnd) {
       const len = Math.random() < LONG_BREAK_CHANCE ? rand(...LONG_BREAK) : rand(...BREAK);
       breakEnd = now + len * 60000;
-      GM_setValue('breakEnd', breakEnd);
+      GM_setValue('breakEnd', breakEnd); GM_setValue('preBreakTs', 0);     // v23.97: ratas prieš pertrauką baigtas. Gyvai 2026-12-24 10:02–10:33 ėjo TRYS pertraukos iš eilės: žyma dar 30 min. galiojo, todėl po pertraukos nauja sesija iškart „baigdavosi“
       GM_setValue('sessEnd', breakEnd + rand(...WORK) * 60000);
       log(`PERTRAUKA ${len} min. (iki ${hhmm(breakEnd)})${len >= LONG_BREAK[0] ? ' – ilga' : ''}; kitą sesiją baigsiu apie ${hhmm(GM_getValue('sessEnd', 0))}`);
     }
