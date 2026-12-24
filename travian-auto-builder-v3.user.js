@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      23.98
+// @version      23.99
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '23.98';
+var AB_VER = '23.99';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -6218,7 +6218,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (attackInMin() < 30) return false;
     // žaidėjų fermos yra – EI joms; bet jei EI jau ≥ 12 min. nieko nesiunčiam į fermas (taikiniai tik žvalgomi / neapsimoka) – EI eina į oazes
     if (Date.now() - (GM_getValue('raidNoTargetTs', 0) || 0) > 30 * 60000 && Date.now() - (GM_getValue('raidEiTs', 0) || 0) < 12 * 60000) return false;
-    const ei = homeTroops(RE_EI);
+    const ei = sgFree(homeTroops(RE_EI));
     if (ei < EI_MIN_SEND) return false;
     { const h = eiHoldNow(); if (h && ei < h.n + EO_MIN_TROOPS) { setStatus(`EI kaupiami reidui į ${h.k}: ${ei}/${h.n}`); return false; } }
     vset('eiOaNext', Date.now() + rand(4, 8) * 60000);
@@ -6245,7 +6245,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const rb = rbOn() && !!vget('rbSh', null);                            // v23.92: dalį skiria planuotojas
     const imp = homeTroops(/(?:Imperion\S*|Imperian\S*)/), legH = homeTroops(/Legionier\S*|Legionnaire\S*/), leg = defHome() ? 0 : rb ? rbAvail('A', 't1', legH) : emptyRaidIdle() ? legH : listOn ? Math.max(0, legH - need('leg')) : 0;
     // v23.82: ir laisvi EI (be „Kaimai“ rezervo ir be kaupiamų reidui) – kai tuščių oazių nėra kur siųsti; ar verta – sprendžia pelnas (≥ 10 %)
-    const eiH0 = homeTroops(RE_EI), eiH = emptyRaidIdle() ? eiH0 : listOn ? Math.max(0, eiH0 - need('ei')) : 0, hold = eiHoldNow(), eiArmy = hold && (rb ? eiH0 : eiH) < hold.n + EO_MIN_TROOPS ? 0 : rb ? rbAvail('A', 't5', eiH0) : Math.max(0, eiH - vlEiReserve(eiH));
+    const eiH0 = sgFree(homeTroops(RE_EI)), eiH = emptyRaidIdle() ? eiH0 : listOn ? Math.max(0, eiH0 - need('ei')) : 0, hold = eiHoldNow(), eiArmy = hold && (rb ? eiH0 : eiH) < hold.n + EO_MIN_TROOPS ? 0 : rb ? rbAvail('A', 't5', eiH0) : Math.max(0, eiH - vlEiReserve(eiH));
     if (leg + imp + eiArmy < LEG_ARMY_MIN) return false;              // v23.62: ir lange – nuo LEG_ARMY_MIN (dydį lemia pelnas)
     vset('legArmyNext', Date.now() + (protBurst() ? rand(3, 6) : rand(10, 18)) * 60000);   // v23.40: apsaugos pabaigos langas – dažniau
     const v = villageXY(); if (!v) return false;
@@ -6257,7 +6257,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (!MILITARY_ROLES.includes(ROLE) || !raidOasOn()) return false;
     if (!EMPTY_OASIS_RAID || Date.now() < (vget('eoNext', 0) || 0)) return false;
     if (attackInMin() < 30 || burstHoldEmpty()) return false;
-    const leg = defHome() || !emptyOn() ? 0 : rbAvail('E', 't1', homeTroops(/Legionier|Legionnaire/)), ei0 = homeTroops(RE_EI);   // (tuščių oazių reidai išjungti – legionieriai tik gyvūnams)  puolimas artėja – legionieriai lieka ginti
+    const leg = defHome() || !emptyOn() ? 0 : rbAvail('E', 't1', homeTroops(/Legionier|Legionnaire/)), ei0 = sgFree(homeTroops(RE_EI));   // (tuščių oazių reidai išjungti – legionieriai tik gyvūnams)  puolimas artėja – legionieriai lieka ginti
     const hold = eiHoldNow(), ei = hold && ei0 < hold.n + EO_MIN_TROOPS ? 0 : rbAvail('E', 't5', ei0);     // kaupiami reidui – EI į oazes nesiunčiami
     if (ei < EI_MIN_SMALL && leg < legSmall()) return false;
     vset('eoNext', Date.now() + rand(...EO_EVERY) * 60000);
@@ -6892,7 +6892,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (!EMPTY_OASIS_RAID || Date.now() < (vget('flNext', 0) || 0)) return false;
     if (attackInMin() < 30 || burstHoldEmpty()) return false;
     if (defHome()) { setStatus(underAttack() ? 'puolimas artėja – legionierių sąrašas nesiunčiamas, gynėjai laukia' : 'gynėjai reiduose išjungti – legionierių sąrašas nesiunčiamas'); return false; }
-    const leg = rbAvail('E', 't1', homeTroops(/Legionier|Legionnaire/)), ei = homeTroops(RE_EI);
+    const leg = rbAvail('E', 't1', homeTroops(/Legionier|Legionnaire/)), ei = sgFree(homeTroops(RE_EI));
     // Tuščias oazes plėšia LEGIONIERIAI; EI – žaidėjų kaimams (raidChore). EI į oazes – tik jei FL_USE_EI.
     const useEI = FL_USE_EI && ei >= FL_EI.t5 && leg < LEG_MIN_SMALL;
     // v23.73: MIŠRUS – artimiausios oazės legionieriams, tolimesnės EI; „Kaimai“ EI dalis lieka jiems
@@ -7400,6 +7400,14 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (c.payH <= numGet('sgPayH')) return { k: '+', s: `VERTA investuoti daugiau: karių kaina grįžta per ${h}` };
     return { k: '0', s: `verta tik stovintiems kariams: naujų karių kaina grįžtų per ${h}` };
   }
+  // v23.99: EI REZERVAS nuolatiniams reidams – oazių būriai jo nepaima (gyvai 2026-12-24 Xx: visi 13 EI išėjo į vieną oazę, o 74 kaimams liko 0). Dydį lemia skaičiuoklė; „Kaimai“ (turtingi) gali imti visus.
+  function sgReserve(home) {
+    if (!sgOn() || !goldOn() || !raidVilOn() || protNow() || !MILITARY_ROLES.includes(ROLE)) return 0;
+    const own = Math.max(home, (((jget('troopCnts', {}) || {})[DID] || {}).c || {}).t5 || 0), q = sgVerdict(sgCalc(DID)).k, x = vget('sgOut', null), sh = { '+': numGet('sgShare'), '?': 30, '0': 20, '-': 0 }[q];
+    const want = Math.min(Math.ceil(own * Math.min(sh, numGet('sgShare')) / 100), x ? x.need : 20), out = x && Date.now() - x.ts < 45 * 60000 ? x.n : 0;
+    return Math.max(0, Math.min(home, want - out));
+  }
+  const sgFree = ei => { try { return Math.max(0, ei - sgReserve(ei)); } catch (e) { er(e); return ei; } };
   function sgReview(idle) {                                                // kas 3 val.: didinti ar mažinti kaimų skaičių
     const now = Date.now(), L = vget('sgLim', null) || { lim: SG_START, ts: now }; if (!vget('sgLim', null)) { vset('sgLim', L); return; }
     if (now - L.ts < SG_REVIEW_H * 3600000) return; const c = sgCalc(DID), v = sgVerdict(c), was = L.lim; L.ts = now; if (c.n < 20) return vset('sgLim', L);
@@ -7425,8 +7433,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const v = vget('xy', null); if (!v) return false;
     const e1 = numGet('sgEvMin'), e2 = numGet('sgEvMax'); vset('sgNext', Date.now() + rand(Math.min(e1, e2), Math.max(e1, e2)) * 60000);
     const hold = eiHoldNow(), home = homeTroops(RE_EI), ei = Math.max(0, home - vlEiReserve(home) - (hold ? hold.n : 0)), leg = defHome() || !numGet('sgLeg') ? 0 : Math.floor(homeTroops(RE_LEGION) / 2);
-    if (ei < 1 && leg < numGet('sgLeg') || (ei < 1 && !numGet('sgLeg'))) return false;
-    if (!vget('sgHas', false) && sgCands(v, Date.now()).length < 3) return false;
+    if (ei < 1 && leg < numGet('sgLeg') || (ei < 1 && !numGet('sgLeg'))) { vset('sgNext', Date.now() + rand(4, 7) * 60000); return false; }   // v23.99: karių nėra namie – tikrinam netrukus, ne po 20–30 min.
+    if (!vget('sgHas', false) && sgCands(v, Date.now()).length < 3) { vset('sgOut', { ts: Date.now(), need: 0, n: 0 }); return false; }   // tinkamų kaimų nėra – EI rezervo nelaikom
     const own = Math.max(home, (((jget('troopCnts', {}) || {})[DID] || {}).c || {}).t5 || 0);
     GM_setValue('sgAvail', { ei, leg, cap: Math.max(1, Math.floor(own * numGet('sgShare') / 100)) });
     startChore('sgRun', '/build.php?gid=16&tt=99'); return true;
@@ -7495,6 +7503,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       }
     } catch (e) { actLog('⚠ „Nuolatiniai“ klaida: ' + (e && e.message), 'w'); return finishChore(); }
     const go = rows.filter(r => plan.has(r.k)).length + add, c = sgCalc(DID);
+    vset('sgOut', { ts: Date.now(), need: top.length, n: rows.filter(r => r.busy && r.u === 't5').reduce((a, r) => a + r.n, 0) + (ei0 - ei) });
     actLog(`„Nuolatiniai“: grįžo ${L.nw}${L.dead ? ', žuvo ' + L.dead : ''}; siunčiama ${go} (EI ${ei0 - ei}, legionierių ${leg0 - leg}), nauji ${add}, tinkamų ${C.length}, riba ${lim}; ${sgVerdict(c).s}`, 'b');
     if (add < news.length && add === SG_ADD) vset('sgNext', Math.min(vget('sgNext', 0) || 0, Date.now() + 10 * 60000));
     if (!go) return finishChore();
