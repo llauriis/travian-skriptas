@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.01
+// @version      24.02
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.01';
+var AB_VER = '24.02';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -3132,7 +3132,7 @@ var AB_SKIP = (function () {
     const mkT = (nm, on, set) => { const b = document.createElement('button'), p = () => { b.textContent = `${nm}: ${on() ? 'ĮJUNGTA' : 'IŠJUNGTA'}`; b.style.background = on() ? '#486' : '#777'; }; b.style.cssText = bLog.style.cssText; b.onclick = () => { set(!on()); log(nm + ':', on() ? 'ĮJUNGTA' : 'IŠJUNGTA'); p(); }; p(); return b; };
     const bUp = mkT('Automatinis atnaujinimas', updOn, v => RAW.set('__updOff', !v)), bRoiT = mkT('Atsipirkimo planuotojas', roiOn, v => GM_setValue('roiPlan', v)), bSm = mkT('Reidai pagal pilnumą', smartOn, v => GM_setValue('smartTime', v)), bRb = mkT('Reidų planuotojas', rbOn, v => GM_setValue('rbOn', v)), bHu = mkT('Neaktyvių medžioklė', huntOn, v => GM_setValue('huntOn', v)), bDg = mkT('Klaidų siuntimas', diagOn, v => GM_setValue('diagOn', v)), bRep = mkT('Ataskaita kas 12 val.', rep12On, v => GM_setValue('rep12', v));
     const mkL = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = bLog.style.cssText; b.onclick = f; return b; };
-    const bHeal = mkT('Gydyti sužeistus (Ligoninė)', healOn, v => GM_setValue('healOn', v)), bSiege = mkT('HAMMER: taranų ir katapultų išradimai', siegeOn, v => GM_setValue('siegeRes', v));
+    const bHeal = mkT('Gydyti sužeistus (Ligoninė)', healOn, v => GM_setValue('healOn', v)), bSiege = mkT('HAMMER: mūradaužių ir katapultų išradimai', siegeOn, v => GM_setValue('siegeRes', v));
     const bSgT = mkT('Nuolatiniai reidai', sgOn, v => GM_setValue('sgOn', v)), bSgL = mkL('Ar verta investuoti (skaičiuoklė)', () => showSg());
     const bHuL = mkL('Ką tik nustoję žaisti', () => showHunt()), bUpN = mkL('Tikrinti atnaujinimą dabar', async () => { abAlert(await updCheck(true)); }), bRoi = mkL('Kas greičiau atsiperka', () => showRoi()), bRepN = mkL('Siųsti ataskaitą dabar', () => { const t = repText(12); alertPush('report', t, 'man' + Date.now(), 0); alertFlush(true); abAlert(t + (GM_getValue('ntfyTopic', '') ? '' : '\n\nĮ telefoną neišsiųsta: pulte nenustatyta pranešimų (ntfy) tema.')); });
     const bErr = document.createElement('button'); bErr.textContent = 'Klaidos (ką skriptas nutylėjo)'; bErr.style.cssText = bLog.style.cssText; bErr.onclick = () => showErrs();   // v23.87
@@ -3218,7 +3218,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const tabs = [
       ['Nustatymai', [T(bUp, 'Automatinis atnaujinimas', 'play'), T(bRep, 'Ataskaita kas 12 val.', 'play'), T(bDg, 'Klaidų siuntimas', 'play'), S(bDU, 'Dualas', [['Išj', /IŠJUNGTA/], ['Įjungta', /ĮJUNGTA/]]), L(bDC), L(bDK), L(bSet, 'Visi nustatymai'), L(bUpN), L(bRepN)]],
       ['Statybos', [T(bB, 'Statybos', 'build'), T(bNW, 'Dirbti naktį', 'moon'), T(bRoiT, 'Atsipirkimo planuotojas', 'build'), L(bOr), L(bVs), L(bRoi)]],
-      ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'), T(bHeal, 'Gydyti sužeistus (Ligoninė)', 'shield'), T(bSiege, 'HAMMER: taranų ir katapultų išradimai', 'shield'),
+      ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'), T(bHeal, 'Gydyti sužeistus (Ligoninė)', 'shield'), T(bSiege, 'HAMMER: mūradaužių ir katapultų išradimai', 'shield'),
         S(bSA, 'Kalvė', [['Išj', /auto IŠJUNGTA/i], ['Auto', /: AUTO/]]), L(b6, 'Kariai – nustatymai'), L(bWv), L(bOp)]],
       ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bAP, 'Pulti aktyvius', 'home'), T(bRb, 'Reidų planuotojas', 'coin'), T(bHu, 'Neaktyvių medžioklė', 'home'), L(bHuL, 'Ką tik nustoję žaisti'), T(bSgT, 'Nuolatiniai reidai', 'home'), L(bSgL, 'Ar verta investuoti'), T(bSm, 'Reidai pagal pilnumą', 'tree'), T(bGC, 'Aukso klubas', 'coin'),
         S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas 20–40 min.', /PILNAS/]]),
@@ -4812,7 +4812,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       { key: 'imperatoris', re: /Equites Imperatoris|Imperatoriaus raitelis/i, need: { 22: 5, 20: 5 } },
       { key: 'legati', re: /Equites Legati|Raitas legatas/i, need: { 22: 5, 20: 1 }, after: 'imperatoris' },
       { key: 'imperian', re: /\bImperian\b|Imperionas/i, need: { 22: 5, 13: 1 }, after: 'imperatoris' },
-      ...(siegeOn() ? [{ key: 'ram', u: 'u7', re: /Taran|Battering ram|Mūšos avin/i, need: { 22: 10, 21: 1 } }, { key: 'catapult', u: 'u8', re: /katapult|Fire catapult/i, need: { 22: 15, 21: 10 } }] : []),   // v24.01
+      ...(siegeOn() ? [{ key: 'ram', u: 'u7', re: /Mūradauž|Taran|Battering ram|Mūšos avin/i, need: { 22: 10, 21: 1 } }, { key: 'catapult', u: 'u8', re: /katapult|Fire catapult/i, need: { 22: 15, 21: 10 } }] : []),   // v24.01
     ],
     RESOURCE: [],                                                    // fermose nieko netyrinėjam (Pretorijonų nebėra – ginamės legionieriais)
   };
@@ -4824,7 +4824,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     legati: { name: 'Raitas legatas (žvalgas)', u: 'u4', re: /Equites Legati|Raitas legatas|Legat/i, need: { 22: 5, 20: 1 } },
     imperatoris: { name: 'Imperatoriaus raitelis', u: 'u5', re: /Equites Imperatoris|Imperatoriaus raitelis/i, need: { 22: 5, 20: 5 } },
     caesaris: { name: 'Cezario raitelis', u: 'u6', re: /Cezario raitel|Equites Caesaris/i, need: { 22: 15, 20: 10 } },
-    ram: { name: 'Taranas', u: 'u7', re: /Taran|Battering ram|Mūšos avin/i, need: { 22: 10, 21: 1 } },
+    ram: { name: 'Mūradaužys', u: 'u7', re: /Mūradauž|Taran|Battering ram|Mūšos avin/i, need: { 22: 10, 21: 1 } },
     catapult: { name: 'Ugninė katapulta', u: 'u8', re: /katapult|Fire catapult/i, need: { 22: 15, 21: 10 } },
     senator: { name: 'Senatorius', u: 'u9', re: /Senatori|Senator/i, need: { 22: 20, 16: 10 } },
   };
@@ -4869,11 +4869,12 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         if (!r.re.test(page) && !(r.u && document.querySelector('img.unit.' + r.u))) { done[r.key] = 1; resSave(done); if (r.ord) setResOrd(DID, resOrd().filter(k => k !== r.key)); log(`${r.key}: jau ištirta`); continue; }
         setStatus(`tyrimas: ${r.key} dar neprieinamas`); return finishChore();
       }
-      let box = blk;
-      for (let i = 0; i < 4 && box && !box.querySelector('button'); i++) box = box.parentElement;
+      let box = blk.closest('.research');                                    // v24.02: tik šio kario blokas – trūkstant resursų mygtuko nėra, o lipant aukščiau būtų paspaustas KITO kario „Tyrinėti“ (gyvai: šalia laisvas Pretorionas)
+      if (!box) { box = blk; for (let i = 0; i < 4 && box && !box.querySelector('button'); i++) box = box.parentElement; }
       const btn = box && [...box.querySelectorAll('button')].find(b => /green/.test(b.className) && !b.disabled && !/disabled|gold/.test(b.className) && /research|tirti|išrasti|tyrin/i.test(b.textContent));
       if (!btn) {                                                           // v24.01: trūksta resursų → tyrimo kaina atidedama nuo karių (kitaip HAMMER jos niekada nesukaups)
         const c = box ? [...(box.closest('.research') || box).querySelectorAll('.resourceWrapper .value')].slice(0, 4).map(e => parseInt(clean(e.textContent).replace(/\D/g, ''), 10) || 0) : [], hv = [1, 2, 3, 4].map(i => num(document.getElementById('l' + i))), o = vget('resHold', null);
+        if (c.length === 4) actLog(`tyrimas ${r.key}: kaina ${c.join('/')}, turiu ${hv.join('/')}`, 'b');
         vset('resHold', c.length === 4 && c.every(v => v > 0) && c.some((v, i) => hv[i] < v) ? { c, ts: Date.now(), t0: o && o.k === r.key ? o.t0 : Date.now(), k: r.key } : null);
       }
       if (!btn) { setStatus(`tyrimas: ${r.key} – dar negalima (resursai/reikalavimai arba vyksta kitas tyrimas)`); return finishChore(); }
@@ -11116,7 +11117,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   //  Puslapis (patikrinta gyvai 2026-12-25): laukai t1…t6, „(Yra: 28)“, kaina .resourceWrapper, žalias mygtukas „Išgyti“ (startTraining) – vienas visiems.
   const HEAL_SHARE = 0.5;                                                  // ne HAMMER kaimuose gydymui – ne daugiau pusės atsargų (kita – statyboms)
   function healChore() {
-    if (!healOn() || ((vget('blv', {}) || {})[46] || 0) < 1 || Date.now() < (vget('healNext', 0) || 0) || starveRisk() || settleFocus() || settlerSaving()) return false;
+    if (!healOn() || ((vget('blv', {}) || {})[46] || 0) < 1 || Date.now() < (vget('healNext', 0) || 0)) return false;
+    { const why = starveRisk() ? 'trūksta grūdų' : settleFocus() || settlerSaving() ? 'taupoma naujam kaimui' : ''; if (why) { if (Date.now() - (vget('healWhyTs', 0) || 0) > 3 * 3600000) { vset('healWhyTs', Date.now()); actLog(`Ligoninė: negydoma – ${why}`, 'w'); } return false; } }
     vset('healNext', Date.now() + rand(25, 40) * 60000);                    // apsauga, jei apsilankymas nepavyks; tikras laikas – onHeal
     startChore('heal', '/build.php?gid=46'); return true;
   }
@@ -11918,6 +11920,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     noteStock();                                                           // šio kaimo sandėlis – kitiems kaimams (kiek galima atsiųsti)
     const wHold = waveHold();                                              // v21.91: artėja bangos siuntimas – šio kaimo kariai nesiunčiami
     if (wHold && Date.now() - (vget('wHoldLog', 0) || 0) > 30 * 60000) { vset('wHoldLog', Date.now()); actLog('BANGOS: karių rezervas – reidai, oazės ir fermų sąrašai šiame kaime sustabdyti', 'w'); }
+    if (healChore()) return true;                                           // v24.02: Ligoninė PIRMA (gyvai 2026-12-25: gale eilės ji per 45 min. nė karto nebuvo pasiekta); trunka ~10 s kas ~1,5 val.
     // v23.95: REIDAI NEBADAUJA. Gyvai 2026-12-24 X kaime 1 059 legionieriai ir 115 EI stovėjo visą rytą: per 2 min. apsilankymą kuprinė, turgus ir treniravimas suvalgydavo eilę, ir skriptas išeidavo.
     //  Jei kariai namie ir reidų ratas čia nebaigtas > RAID_PASS_MIN – pirma visi reidų darbai iš eilės; ratas baigtas, kai nė vienas nebeturi ką siųsti.
     if (!wHold && raidStarved()) { if (raidFirst()) return true; vset('raidPassTs', Date.now()); }
@@ -11977,7 +11980,6 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (cpChore()) return true;
     if (celebrationChore()) return true;
     if (researchChore()) return true;
-    if (healChore()) return true;                                           // v24.01: Ligoninė
     if (helmBackChore()) return true;                // v23.13: treniravimo šalmas liko uždėtas – grąžinam nuolatinį
     if (cageOffChore()) return true;                 // v23.82: uždėti narvai – grąžinam į kuprinę (kad herojus paprastoje oazėje negaudytų silpnų)
     if (bannerBackChore()) return true;              // v23.69: gynybos vėliavėlė – grąžinam buvusį daiktą
