@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.31
+// @version      24.40
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.31';
+var AB_VER = '24.40';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -283,6 +283,11 @@ var AB_SKIP = (function () {
     sitMaxMin: { d: 8, min: 2, max: 30, g: 'Pavadavimas', l: 'Saugiklis – ilgiausias apsilankymas (min.)', h: 'dažniausiai užtrunka 1–3 min.' },
     sitNewPop: { d: 200, min: 10, max: 1000, g: 'Pavadavimas', l: 'Naujas kaimas – iki (gyventojų)', h: 'ir laukai žemesni už kitą nustatymą' },
     sitNewLvl: { d: 5, min: 1, max: 10, g: 'Pavadavimas', l: 'Naujas kaimas – laukai vidutiniškai žemiau (lygis)', h: 'kol taip – grįžtama vos atsilaisvinus eilei' },
+    auMin: { d: 1000, min: 200, max: 50000, g: 'Kaimai', l: '„Auksas“ – mažiausias kitų parneštas grobis (vienu reidu)', h: 'kaimas laikomas turtingu, jei per 8 val. kas nors tiek parnešė be nuostolių' },
+    auDist: { d: 30, min: 3, max: 100, g: 'Kaimai', l: '„Auksas“ – iki (laukelių)', h: 'toliau – daugiau kortelių skaityti ir ilgesnis kelias' },
+    auEv: { d: 25, min: 5, max: 600, g: 'Kaimai', l: '„Auksas“ – siųsti kas (min.)', h: '±20 % atsitiktinai; siunčia tik ten, kur jau prisikaupė' },
+    auMinN: { d: 10, min: 1, max: 500, g: 'Kaimai', l: '„Auksas“ – mažiausias būrys (EI)', h: 'aktyvus žaidėjas gali turėti kelis karius' },
+    auMax: { d: 100, min: 5, max: 5000, g: 'Kaimai', l: '„Auksas“ – didžiausias būrys (EI)', h: 'būrio dydis skaičiuojamas pagal tikėtiną grobį' },
     sgEvMin: { d: 20, min: 5, max: 600, g: 'Kaimai', l: '„Nuolatiniai“ – kas nuo (min.)', h: 'tuštoki neaktyvių kaimai be gynėjų, po 1 EI' },
     sgEvMax: { d: 30, min: 5, max: 600, g: 'Kaimai', l: '„Nuolatiniai“ – iki (min.)', h: 'atsitiktinai tarp „nuo“ ir „iki“' },
     sgDist: { d: 30, min: 3, max: 100, g: 'Kaimai', l: '„Nuolatiniai“ – iki (laukelių)', h: 'arčiau – dažniau spėjam pirmi' },
@@ -1312,7 +1317,7 @@ var AB_SKIP = (function () {
     const safe = f => { try { return f(); } catch (e) { return 'klaida: ' + e.message; } }, vl = safe(ownVillageList), vs = Array.isArray(vl) ? vl : [];
     const hide = t => String(t).replace(/duo[A-Za-z0-9]{30,}/g, '***').split(String(GM_getValue('rmKey', '') || '\u0000')).join('***');
     const o = { t: now, v: AB_VER, w: W, br: /Edg\//.test(navigator.userAgent) ? 'Edge' : 'Chrome', why: hbWhy(), st: GM_getValue('lastStatus', null), duo: duoPart() ? { p: duoPart(), day: duoIsDay(), take: safe(duoTakeover), link: jget('duoLink', null), rem: jget('duoRemote', null) } : 0,
-      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), rep: safe(() => repText(24)), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0) }, ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
+      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0) }, ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
       al: (jget('alerts', []) || []).slice(-25), log: (jget('actLog', []) || []).slice(-220).map(e => [Math.round((now - (e.t || 0)) / 60000), e.d, String(e.s || '').slice(0, 170), e.n || 1]) };
     try {
       const raw = new Uint8Array(await new Response(new Blob([hide(JSON.stringify(o))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
@@ -2913,7 +2918,7 @@ var AB_SKIP = (function () {
     const ids = t => [...t.querySelectorAll('img[class*="unit"], i[class*="unit"]')].map(e => /\buhero\b|\bunitHero\b/i.test(e.className) ? 'H' : +((String(e.className).match(/\bu(\d{1,2})\b/) || [])[1] || 0)).filter(Boolean);
     const a = T[0] ? rows(T[0]) : [], o = { sent: a[0] || [], dead: a[1] || [], def: [], hero: false, bad: T.length < 2 }, xy = [];
     for (const t of T.slice(1)) { const r = rows(t)[0], id = ids(t); if (!r) { o.bad = true; continue; } r.forEach((n, i) => { const u = id[i]; if (n == null) o.bad = true; else if (n > 0) { if (u === 'H' || i === 10) o.hero = true; else if (u) o.def.push([u, n]); } }); }
-    c.querySelectorAll('a[href]').forEach(q => { const h = q.getAttribute('href') || '', m = h.match(/[?&]x=(-?\d+)&(?:amp;)?y=(-?\d+)/), k = h.match(/karte\.php\?d=(\d+)/); if (m) xy.push((+m[1]) + '|' + (+m[2])); else if (k) { try { const z = dToXY(+k[1]); xy.push(z.x + '|' + z.y); } catch (e) { er(e); } } });
+    c.querySelectorAll('a[href]').forEach(q => { const h = q.getAttribute('href') || '', m = h.match(/[?&]x=(-?\d+)&(?:amp;)?y=(-?\d+)/), k = h.match(/(?:karte\.php|\/map)\?d=(\d+)/); if (m) xy.push((+m[1]) + '|' + (+m[2])); else if (k) { try { const z = dToXY(+k[1]); xy.push(z.x + '|' + z.y); } catch (e) { er(e); } } });
     const c2 = c.cloneNode(true); c2.querySelectorAll('a, h1, h2, h3, h4, .subject, .headline').forEach(e => e.remove());   // vardai (pvz. kaimas „Wall 5“) skaitymo neklaidina
     return { ...o, xy, ...cqParseB([...c2.querySelectorAll('td, th, p, li, div')].filter(e => !e.querySelector('td, th, p, li, div')).map(e => e.textContent).join('. ')) };
   }
@@ -3807,6 +3812,7 @@ var AB_SKIP = (function () {
     const bCqT = mkT('Užgrobimas', cqOn, v => GM_setValue('cqOn', v)), bCqN = mkT('Užgrobimas ir naktį', cqNight, v => GM_setValue('cqNight', v)), bCq = mkL('Užgrobimas (eilė, senatoriai)', () => showCq());   // v24.10
     const bSiT = mkT('Kelti pavaduojamo žaidėjo kaimus', sitOn, sitSet), bSi = mkL('Pavadavimas (kaimai, apsilankymai)', () => showSit());   // v24.20
     const bOxT = mkT('Oazių prijungimas', oxOn, v => GM_setValue('oxOn', v)), bOxP = mkT('Prijungti ir žaidėjų oazes (neaktyvių, silpnesnių)', oxPl, v => GM_setValue('oxPl', v)), bOxB = mkT('Po oazės karžygį grąžinti', oxBack, v => GM_setValue('oxBack', v)), bOx = mkL('Oazių prijungimas (sąrašas, eiga)', () => showOx());   // v24.30
+    const bAuT = mkT('Auksas – kitų plėšiami turtingi kaimai', auOn, v => GM_setValue('auOn', v)), bAu = mkL('Auksas (kaimų sąrašas, grobis)', () => showAu());   // v24.40
     const bSgT = mkT('Nuolatiniai reidai', sgOn, v => GM_setValue('sgOn', v)), bSgL = mkL('Ar verta investuoti (skaičiuoklė)', () => showSg());
     const bHuL = mkL('Ką tik nustoję žaisti', () => showHunt()), bUpN = mkL('Tikrinti atnaujinimą dabar', async () => { abAlert(await updCheck(true)); }), bRoi = mkL('Kas greičiau atsiperka', () => showRoi()), bRepN = mkL('Siųsti ataskaitą dabar', () => { const t = repText(12); alertPush('report', t, 'man' + Date.now(), 0); alertFlush(true); abAlert(t + (GM_getValue('ntfyTopic', '') ? '' : '\n\nĮ telefoną neišsiųsta: pulte nenustatyta pranešimų (ntfy) tema.')); });
     const bErr = document.createElement('button'); bErr.textContent = 'Klaidos (ką skriptas nutylėjo)'; bErr.style.cssText = bLog.style.cssText; bErr.onclick = () => showErrs();   // v23.87
@@ -3894,7 +3900,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       ['Statybos', [T(bB, 'Statybos', 'build'), T(bNW, 'Dirbti naktį', 'moon'), T(bRoiT, 'Atsipirkimo planuotojas', 'build'), T(bSiT, 'Kelti pavaduojamo žaidėjo kaimus', 'home'), L(bSi), L(bOr), L(bVs), L(bRoi)]],
       ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'), T(bHeal, 'Gydyti sužeistus (Ligoninė)', 'shield'), T(bSiege, 'HAMMER: mūradaužių ir katapultų išradimai', 'shield'),
         S(bSA, 'Kalvė', [['Išj', /auto IŠJUNGTA/i], ['Auto', /: AUTO/]]), L(b6, 'Kariai – nustatymai'), L(bWv), L(bOp), T(bCqT, 'Užgrobimas', 'coin'), T(bCqN, 'Užgrobimas ir naktį', 'moon'), L(bCq)]],
-      ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bAP, 'Pulti aktyvius', 'home'), T(bRb, 'Reidų planuotojas', 'coin'), T(bHu, 'Neaktyvių medžioklė', 'home'), L(bHuL, 'Ką tik nustoję žaisti'), T(bSgT, 'Nuolatiniai reidai', 'home'), L(bSgL, 'Ar verta investuoti'), T(bSm, 'Reidai pagal pilnumą', 'tree'), T(bGC, 'Aukso klubas', 'coin'),
+      ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bAP, 'Pulti aktyvius', 'home'), T(bRb, 'Reidų planuotojas', 'coin'), T(bHu, 'Neaktyvių medžioklė', 'home'), L(bHuL, 'Ką tik nustoję žaisti'), T(bAuT, 'Auksas (turtingi kaimai)', 'coin'), L(bAu, 'Aukso kaimai'), T(bSgT, 'Nuolatiniai reidai', 'home'), L(bSgL, 'Ar verta investuoti'), T(bSm, 'Reidai pagal pilnumą', 'tree'), T(bGC, 'Aukso klubas', 'coin'),
         S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas 20–40 min.', /PILNAS/]]),
         L(bQty, 'Karių kiekiai reiduose'), L(b8), L(b9), L(bExp), L(bNo), L(bRs)]],
       ['Karžygys', [T(bOxT, 'Oazių prijungimas', 'tree'), T(bOxP, 'Prijungti ir žaidėjų oazes', 'home'), T(bOxB, 'Po oazės karžygį grąžinti', 'shield'), L(bOx), T(bHS, 'Šalmai treniruojant', 'shield'), S(bHP, 'Karžygio taškai', [['Atack', /ATACK/], ['Deff', /DEFF/]]), S(b2, 'Hero resursų gamyba', [['Rankinis', /RANKINIS/], ['Auto', /AUTO/]]), L(bH), L(bK)]],
@@ -3920,7 +3926,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         Q('vlEvMax', '„Kaimai“ reidai – iki (min.)', 'atsitiktinai tarp „nuo“ ir „iki“', () => vlEvery()[1], VL_FULL_EVERY[1], 1, 1440)]).concat([b8, b9, bNo, bRs].map(itemOf))],
       ['Oazės', [b4, b7].map(itemOf).concat(['armyProfitPct', 'oaPLH', 'oaPLMin', 'animalGrow', 'armyMaxMin', 'oaWaitH', 'cageTopN'].map(N))],
       ['Oazių prijungimas', [bOxT, bOxP, bOxB, bOx].map(itemOf).concat(['oxWeak', 'oxLoss', 'oxEsc', 'oxMax'].map(N))],
-      ['Kaimai / fermos', ['sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'utilMin'].map(N).concat([bSgT, bSgL, bUt].map(itemOf))],
+      ['Kaimai / fermos', ['auMin', 'auDist', 'auEv', 'auMinN', 'auMax', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
       ['Kariai', [bPN, bNA, bD, bSA, b6, bHeal, bSiege, bWv, bOp].map(itemOf).concat([{ k: 'opt', key: 'offPref', label: 'OFF kaimai – kokius karius gaminti', h: '50/50 – resursai po lygiai EI ir legionieriams', d: 'eq', opts: OFF_PREF, get: offPref }, N('offMainPct'), N('offTrainShare'), N('offTrainPop')])],
       ['Užgrobimas', [bCqT, bCqN, bCq].map(itemOf).concat(['cqLoss', 'cqEsc', 'cqScouts', 'cqMax', 'cqDefN', 'cqRange', 'cqPop'].map(N))],
       ['Karžygys', [bHS, bHP, b2].map(itemOf).concat([
@@ -4122,7 +4128,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   //  Ryšys – per Firebase (/duo/<paskyra>): abu profiliai paskyrą atpažįsta patys (pasaulis + mažiausias kaimo ID) – nieko jungti nereikia.
   //  Nustatymai (rolės, jungikliai, užsakymai, kariai, reidai) – iš kitos dalies: mygtuku ir automatiškai pamainos pradžioje. Bangos / operacijos – NEkopijuojamos.
   const DUO_GAP_MIN = [20, 80], DUO_PUB_MIN = 5, DUO_STALE_MIN = 15;
-  const DUO_GM = ['oxOn', 'oxPl', 'oxBack', 'sitOn', 'sitName', 'cqOn', 'cqNight', 'healOn', 'siegeRes', 'sgOn', 'rbOn', 'huntOn', 'ntfyTopic', 'repHour', 'offPref', 'roiPlan', 'smartTime', 'rep12', 'buildOn', 'cagesOn', 'cropBuyOn', 'defRaid', 'emptyRaid', 'goldClub', 'helmSwap', 'heroAutoRes', 'nightArmy', 'nightWork', 'offRecv', 'preNightOn', 'richAny', 'actRaid',
+  const DUO_GM = ['auOn', 'oxOn', 'oxPl', 'oxBack', 'sitOn', 'sitName', 'cqOn', 'cqNight', 'healOn', 'siegeRes', 'sgOn', 'rbOn', 'huntOn', 'ntfyTopic', 'repHour', 'offPref', 'roiPlan', 'smartTime', 'rep12', 'buildOn', 'cagesOn', 'cropBuyOn', 'defRaid', 'emptyRaid', 'goldClub', 'helmSwap', 'heroAutoRes', 'nightArmy', 'nightWork', 'offRecv', 'preNightOn', 'richAny', 'actRaid',
     'smithAuto', 'trainOn', 'videoBoost', 'vlFull', 'raidOas', 'raidVil', 'heroResVil', 'heroPtsMode', 'oasisMode', 'mktMode', 'oasisLegMin', 'oaLegN', 'oaEiN', 'vlEiMin', 'vlLegMin', 'flEvMin', 'flEvMax', 'vlEvMin', 'vlEvMax', ...Object.keys(NUM_DEF).map(k => 'set_' + k)];   // v23.83: „Nustatymai“
   const DUO_JS = ['roleMap', 'trainCfg', 'orders', 'noAttackTags', 'noAttackPlayers', 'friendTags', 'friendAids', 'mktCfg', 'heroCfg', 'expCfg', 'wvTpl', 'opTpl'];
   function duoPart() { return +GM_getValue('duoPart', 0) || 0; }
@@ -4222,8 +4228,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // ===== v23.94: BENDRA PATIRTIS =====
   //  Abi naršyklės dalijasi tuo, ką IŠMOKO: grobis, nuostoliai, žvalgyba, kaimų augimas, kovų mokymasis, reidų planuotojas, statistika, žurnalas. Dirbanti kas ~15 min. (ir prieš atsijungdama)
   //  įrašo suspaustą kopiją po dualo kodu; kita ją sulieja. Taisyklė: kiekvieno taikinio galioja NAUJESNIS įrašas; ataskaitos sudedamos be dublikatų; bendri skaičiai – iš tos, kuri žaidė vėliausiai.
-  const KW_DICT = ['raids', 'oaLossDB', 'oaLootDB', 'oaRate', 'oaRgSeen', 'eoSent', 'flSent', 'huntSeen', 'flBad', 'repDet', 'popChk', 'oaPx', 'vBorn', 'sgT'], KW_LIST = ['stats', 'trainLog', 'lossLog', 'actLog', 'oasisHist', 'oaLossTs', 'repSeen'],
-    KW_ONE = ['oxInfo', 'oxJ', 'oxHm', 'oxBad', 'oxLog', 'sitVils', 'sitNext', 'cqQ', 'senV', 'oaLearn', 'oaGrow', 'oaRegrow', 'plDays', 'natHist', 'villStock', 'troopCnts', 'cpInfo', 'scoutsOutList'], KW_VIL = ['sgLog', 'sgLim', 'rbLog', 'rbSh', 'rbIdle', 'offSpent', 'smithLv', 'researched', 'builtAt', 'blv'], KW_EVERY = 15;
+  const KW_DICT = ['raids', 'oaLossDB', 'oaLootDB', 'oaRate', 'oaRgSeen', 'eoSent', 'flSent', 'huntSeen', 'flBad', 'repDet', 'popChk', 'oaPx', 'vBorn', 'sgT', 'auT'], KW_LIST = ['stats', 'trainLog', 'lossLog', 'actLog', 'oasisHist', 'oaLossTs', 'repSeen', 'auRepSeen'],
+    KW_ONE = ['auSeed', 'oxInfo', 'oxJ', 'oxHm', 'oxBad', 'oxLog', 'sitVils', 'sitNext', 'cqQ', 'senV', 'oaLearn', 'oaGrow', 'oaRegrow', 'plDays', 'natHist', 'villStock', 'troopCnts', 'cpInfo', 'scoutsOutList'], KW_VIL = ['auLog', 'sgLog', 'sgLim', 'rbLog', 'rbSh', 'rbIdle', 'offSpent', 'smithLv', 'researched', 'builtAt', 'blv'], KW_EVERY = 15;
   const kwStamp = (o, d = 0) => { const lim = Date.now() + 60000; if (typeof o === 'number') return o > 1.6e12 && o <= lim ? o : 0; if (!o || typeof o !== 'object' || d > 3) return 0; let m = 0; for (const k in o) { const t = kwStamp(o[k], d + 1); if (t > m) m = t; } return m; };
   const kwId = e => e && typeof e === 'object' ? (e.id != null ? 'i' + e.id : JSON.stringify([e.t || e.ts, e.d, e.s, e.k, e.v, e.x, e.y])) : String(e);
   const kwObj = x => x && typeof x === 'object' && !Array.isArray(x);
@@ -6137,7 +6143,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // Žaidėjų kaimų ataskaitų sąraše koordinačių NĖRA (tik pavadinimas) – imamos iš ataskaitos: 1-a „karte.php?d=“ nuoroda – puolėjas, 2-a – gynėjas
   async function reportCoords(href) {
     const d = await repDoc(href); if (!d) return null;
-    const ds = [...d.querySelectorAll('a[href*="karte.php?d="]')].map(a => +((a.getAttribute('href').match(/d=(\d+)/) || [])[1] || 0)).filter(Boolean);
+    const ds = [...d.querySelectorAll('a[href*="karte.php?d="], a[href*="/map?d="]')].map(a => +((a.getAttribute('href').match(/d=(\d+)/) || [])[1] || 0)).filter(Boolean);
     if (ds.length < 2) return null;
     const att = dToXY(ds[0]), def = dToXY(ds[1]), own = ownXYs();
     return { att, def, mine: own.some(o => o.x === att.x && o.y === att.y), defOwn: own.some(o => o.x === def.x && o.y === def.y) };
@@ -7710,7 +7716,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   const plBlocked = (f, now = Date.now()) => !!plBigPop(f, now) && !plAllyFarmed(f, now) && !plRichOk(f, now);
   const vlPassive = (f, now) => !plBlocked(f, now) && (f.st === 'NEAKTYVUS' || f.st === 'galbūt neaktyvus' || !!(f.allyFarm && now - f.allyFarm < 48 * 3600000) || !!(f.surrFarm && now - f.surrFarm < SURR_KEEP_H * 3600000) || !!(RAID_NATARS && isNatar(f)));
   function vlSafe(f, r, now) {
-    if (!r || (r.block || 0) > now || scoutBarred(r, f, now)) return false;
+    if (!r || (r.block || 0) > now || scoutBarred(r, f, now) || auHold(f.x + '|' + f.y)) return false;   // v24.40: „Auksas“ šį kaimą plėšia pats
     const H = isNatar(f) ? null : hotStock(r, now);                          // „karštas“ taikinys (aljansiečių / mūsų didelis grobis be gynėjų ≤ HOT_H val.) – ir aktyvaus žaidėjo kaimas
     if (H && vlWorthK({ ...r, stock: H, def: 0, defInf: 0 }, f, true)) return true;
     if (f.active) return false;                                              // aktyvūs – tik „karšti“
@@ -7840,8 +7846,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const ours = r => (st.lastRaidTs && Math.abs(r.ts - st.lastRaidTs) < 120000) || (st.last && r.ts >= st.last - 60000 && r.ts - st.last <= oneWay + 25 * 60000);
       const recent = (info.reps || []).filter(r => !ours(r) && now - r.ts < POP_FRESH_H * 3600000).sort((a, b) => b.ts - a.ts);
       const chk = jget('popChk', {}); chk[k] = { ts: now, n: recent.length }; jset('popChk', chk);
+      raids[k] = auNote(st, info.reps, now); jset('raids', raids);          // v24.40: visų reidų grobis – „Auksui“
       if (!recent.length) continue;
-      const danger = recent.find(r => r.ic >= 3 || (r.ic === 2 && !(r.got >= 2 * HOT_MIN_LOOT)));   // nuostoliai, bet grobis didelis (≥ 6000) – ne pavojus: nuostolis nežinomas, bet pelnas didelis. Maišo pilnumas nesvarbus – kiti gali siųsti 1000 raitelių, parnešti 30 000 iš 100 000 talpos
+      const danger = recent.find(r => r.ic === 3 || (r.ic === 2 && !(r.got >= 2 * HOT_MIN_LOOT)));   // nuostoliai, bet grobis didelis (≥ 6000) – ne pavojus: nuostolis nežinomas, bet pelnas didelis. Maišo pilnumas nesvarbus – kiti gali siųsti 1000 raitelių, parnešti 30 000 iš 100 000 talpos
       const full = recent.filter(r => (r.ic === 1 || r.ic === 2) && r.got > 0);
       const nw = recent[0];
       if (danger && danger.ts >= (nw.ts - 3600000)) { st.popDanger = danger.ts; raids[k] = st; jset('raids', raids); sum.push(`${k}: kitų reidai su nuostoliais – praleidžiu`); continue; }
@@ -8102,6 +8109,161 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     GM_setValue('repNext', Math.min(GM_getValue('repNext', 0) || 0, Date.now() + 20 * 60000));
     await sleep(rand(2500, 4000)); finishChore();
   }
+  // ===== v24.40: „AUKSAS“ – TURTINGI KAIMAI, KURIUOS KITI PELNINGAI PLĖŠIA (tavo sprendimas 2026-12-25) =====
+  //  Gyvai: 80 % geriausio aljanso plėšiko grobio davė 10 kaimų, 8 iš jų – AKTYVŪS žaidėjai be gynėjų. Mūsų skriptas jų neturėjo: kaimų kortelės (jose matyti visų aljanso narių reidai su grobiu)
+  //  buvo eilės gale ir per 3,5 val. neperskaitytos nė karto, o „Kaimai“ sąrašuose 196 iš 199 vietų užėmė išjungti taikiniai.
+  //  1) Kortelės skaitomos pirmumo tvarka: dar nematyti kaimai ≤ auDist laukelių, tada aukso taikiniai kas ~45 min. 2) Auksas = per 8 val. kas nors (aljansas ar mes) parnešė BE nuostolių ≥ auMin vienu reidu.
+  //  3) Atskiras sąrašas „Auksas“; būrys – pagal tikėtiną grobį; pilnas maišas → didesnis, tuščias → mažesnis. 4) EI pirmiausia čia, „Nuolatiniams“ ir oazėms – likę. Legionieriai – arti, kai EI neužtenka.
+  //  Aktyvus žaidėjas gali pasistatyti gynybą: pralaimėta → 3 d. pertrauka; nuostoliai 2 kartus iš eilės → para; kitų pralaimėjimas kortelėje → nesiunčiam.
+  const AU_NAME = /^\s*Auksas/i, AU_WIN = 8 * 3600000, AU_CARDS = 7;
+  const auOn = () => GM_getValue('auOn', true) !== false, auT = () => jget('auT', {}) || {}; let auMemo = null, auMemoT = 0;
+  function auNote(r, reps, now) {                                          // kortelės ataskaitos → r.card (≤ 12 val., iki 16 įrašų)
+    const m = new Map(((r.card || {}).a || []).map(e => [Math.floor(e[0] / 60000) + ':' + e[2], e])); for (const q of reps || []) if (q.ts && q.ic >= 1 && q.ic <= 3) { const K = Math.floor(q.ts / 60000) + ':' + (q.got || 0), o = m.get(K); if (!o || (!o[3] && q.cap)) m.set(K, [q.ts, q.ic, q.got || 0, q.cap || 0]); }   // ta pati ataskaita iš kortelės ir iš aljanso sąrašo – vieną kartą
+    r.card = { ts: now, a: [...m.values()].filter(e => now - e[0] < 12 * 3600000).sort((a, b) => b[0] - a[0]).slice(0, 16) }; return r;
+  }
+  function auInfo(r, now) {                                                // { ok, rate (res./val.), max, last, min } – ar kaimas „aukso maišas“
+    const a = ((r && r.card) || {}).a || [], w = a.filter(e => now - e[0] < AU_WIN), good = w.filter(e => (e[1] === 1 || (e[1] === 2 && e[2] >= 6000)) && e[2] > 0); if (!good.length) return null;
+    if (w.some(e => e[1] === 3) || (w[0][1] === 2 && w[0][2] < 6000)) return null;   // kažkas neseniai pralaimėjo ar paskutinis – su nuostoliais
+    const sum = good.reduce((x, e) => x + e[2], 0), max = Math.max(...good.map(e => e[2])), old = w[w.length - 1][0], span = Math.max(1, (now - old) / 3600000), full = w[0][3] > 0 && w[0][2] >= 0.95 * w[0][3], cl = good.filter(e => e[1] === 1 && e[3]).map(e => e[3]);
+    return { ok: max >= numGet('auMin') || sum >= 2 * numGet('auMin'), rate: Math.min(20000, sum / span), max, last: w[0][0], full, min: cl.length ? Math.min(...cl) : 0, n: good.length };
+  }
+  const auHold = k => { if (!auMemo || Date.now() - auMemoT > 3000) { auMemo = auT(); auMemoT = Date.now(); } const t = auMemo[k]; return !!(auOn() && t && t.in && Date.now() - t.in < 3 * 3600000 && !((t.off || 0) > Date.now())); };   // šį kaimą plėšia „Auksas“ – kiti sąrašai nesikiša
+  function auCands(v, now) {
+    const raids = jget('raids', {}) || {}, T = auT(), bad = flBadSet(), D = numGet('auDist'), out = [];
+    for (const f0 of Object.values(jget('farms', {}) || {})) {
+      const k = f0.x + '|' + f0.y, r = raids[k]; if (!r || (!r.card && !T[k])) continue; const dist = Math.hypot(f0.x - v.x, f0.y - v.y), t = T[k] || {}; if (dist > D || bad.has(k) || (t.off || 0) > now) continue;
+      const i = auInfo(r, now), own = t.okTs && now - t.okTs < 24 * 3600000 && t.rate > 0; if (!(i && i.ok) && !own) continue;
+      const f = { ...f0, k, dist, pop: ((f0.hist || []).slice(-1)[0] || [0, 0])[1] }; if ((isNatar(f) && !RAID_NATARS) || isMyAlly(f) || /WW Village/i.test(f.name || '') || scoutBarred(r, f, now) || ((r.block || 0) > now && !(i && i.last > (r.offTs || 0)))) continue;
+      const card = r.card && r.card.a[0], bad3 = card && card[1] === 3 && now - card[0] < 12 * 3600000; if (bad3) continue;
+      const u = dist <= Math.min(vlLegDist(), 12) ? 't1' : 't5', last = Math.max(i ? i.last : 0, t.ts || 0), rate = Math.max(300, i && t.rate ? (i.rate + t.rate) / 2 : i ? i.rate : t.rate), est = q => Math.min(rate * Math.max(0, now - last + sgTrip(dist, q) * 1800000) / 3600000 + (i && i.full && i.last >= (t.ts || 0) ? 0.4 * i.max : 0) + (!i || i.last <= (t.ts || 0) + 60000 ? t.left || 0 : 0), Math.max(3000, 1.5 * Math.max(i ? i.max : 0, t.max || 0)));
+      out.push({ ...f, i, t, rate: Math.round(rate), est: Math.round(est('t5')), estL: Math.round(est('t1')), near: u === 't1', min: Math.max(numGet('auMinN'), Math.min(25, Math.ceil((i ? i.min : 0) / 100))) });
+    }
+    return out.sort((a, b) => b.est / (sgTrip(b.dist, 't5') + 0.15) - a.est / (sgTrip(a.dist, 't5') + 0.15));
+  }
+  function auPlan(C, ei, leg) {                                            // kam kiek karių: geriausi pirmi; { plan: Map k→{u,n,f}, short }
+    const P = new Map(), max = numGet('auMax'); let short = 0; const s = { ei, leg };
+    for (const f of C) {
+      const n = Math.min(max, Math.max(f.min, Math.ceil(f.est * 1.15 / 100))); if (f.est < Math.max(400, f.min * 50)) { if (f.est >= 250) short += f.min; continue; }   // dar neprisikaupė
+      if (s.ei >= n || s.ei >= Math.max(f.min, n * 0.6)) { const q = Math.min(n, s.ei); s.ei -= q; P.set(f.k, { u: 't5', n: q, f }); continue; }
+      const nl = Math.min(3 * max, Math.max(2 * f.min, Math.ceil(f.estL * 1.15 / 50))); if (f.near && s.leg >= Math.max(2 * f.min, nl * 0.6)) { const q = Math.min(nl, s.leg); s.leg -= q; P.set(f.k, { u: 't1', n: q, f }); continue; }
+      short += n;
+    }
+    return { plan: P, short, ei: s.ei, leg: s.leg };
+  }
+  function auReserve(home) {                                               // EI, kurių „Auksui“ reikės per artimiausią paleidimą – oazės ir „Nuolatiniai“ jų nepaima
+    if (!auOn() || !goldOn() || !raidVilOn() || protNow() || !MILITARY_ROLES.includes(ROLE)) return 0; const x = vget('auOut', null); return x && Date.now() - x.ts < 45 * 60000 ? Math.min(home, x.short || 0) : 0;
+  }
+  const auReady = () => auOn() && !protNow() && VL_ON && goldOn() && raidVilOn() && MILITARY_ROLES.includes(ROLE);
+  // ---- kortelės ----
+  function auCardList(v, now) {
+    const farms = jget('farms', {}) || {}, raids = jget('raids', {}) || {}, chk = jget('popChk', {}) || {}, T = auT(), D = numGet('auDist'), out = [], seed = new Set(jget('auSeed', []) || []);
+    for (const f0 of Object.values(farms)) {
+      const dist = Math.hypot(f0.x - v.x, f0.y - v.y); if (dist > D) continue; const k = f0.x + '|' + f0.y, pop = ((f0.hist || []).slice(-1)[0] || [0, 0])[1], r = raids[k] || {}, c = chk[k], f = { ...f0, dist, pop }; if (pop < 60 || (isNatar(f) && !RAID_NATARS) || isMyAlly(f) || /WW Village/i.test(f.name || '')) continue;
+      const i = auInfo(r, now), age = c ? now - c.ts : Infinity, surr = (f0.surrFarm && now - f0.surrFarm < 48 * 3600000) || (r.lastLoot || 0) >= numGet('auMin'), gold = (i && i.ok) || (T[k] && T[k].rate > 0 && !((T[k].off || 0) > now));
+      const due = gold ? age > 45 * 60000 : !r.card ? age > 30 * 60000 : surr || r.card.a.length ? age > 4 * 3600000 : age > 12 * 3600000; if (!due) continue;
+      out.push({ x: f0.x, y: f0.y, sc: (gold ? 1e6 : !r.card ? (seed.has(k) ? 2e6 : 1e4) : 0) + (pop * (surr ? 3 : 1)) / (1 + dist / 8) });
+    }
+    return out.sort((a, b) => b.sc - a.sc);
+  }
+  function auCardChore() {
+    if (!auReady() || Date.now() < (vget('auCardNext', 0) || 0) || attackInMin() < 20) return false; const v = villageXY() || vget('xy', null); if (!v) return false; const L = auCardList(v, Date.now());
+    vset('auCardNext', Date.now() + (L.length > 20 ? rand(5, 9) : rand(10, 16)) * 60000); if (!L.length) return false;
+    jset('popTargets', L.slice(0, AU_CARDS).map(c => ({ x: c.x, y: c.y }))); startChore('popIntel', `/karte.php?x=${L[0].x}&y=${L[0].y}`); return true;
+  }
+  // ---- ALJANSO DIDELI REIDAI (gyvai 2026-12-25) ----
+  //  /alliance/reports rodo ataskaitas TIK su filtru (žaidimas jį įsimena; išjungus visus – „Nėra jokių ataskaitų“, todėl skriptas čia ilgai nieko nematė).
+  //  filter=1 – pergalė be nuostolių, own=1 – be smulkių (iki 100 karių): lieka ~10 didelių reidų per valandą. Ataskaitoje – kaimas (/map?d=…) ir tikslus grobis.
+  const AU_REP_N = 8, AU_REP_PG = 4, auRepUrl = pg => '/alliance/reports?filter=1&own=1&page=' + pg;
+  function auRepChore() {
+    if (!auReady() || !GM_getValue('myAlly', '') || Date.now() < (GM_getValue('auRepNext', 0) || 0) || attackInMin() < 15) return false;
+    const q = (jget('auRepQ', []) || []).filter(e => Date.now() - e[1] < AU_WIN), old = !jget('auRepSeen', null); jset('auRepQ', q); GM_setValue('auRepNext', Date.now() + (old || q.length > AU_REP_N ? rand(4, 7) : rand(14, 22)) * 60000);
+    GM_setValue('auRepRun', { n: 0, pg: 1, got: 0, ts: Date.now() }); startChore('auRep', auRepUrl(1)); return true;
+  }
+  function auRepRows(d, now) {                                             // sąrašo puslapis → [href, ts, taikinys]; more – ar verta skaityti kitą puslapį
+    const seen = new Set(jget('auRepSeen', []) || []), out = []; let n = 0, fresh = 0, old = false;
+    for (const tr of d.querySelectorAll('tr')) { const a = [...tr.querySelectorAll('a[href]')].find(x => /report\?id=/.test(x.getAttribute('href') || '')); if (!a) continue; n++; const ts = reportTs(clean(tr.textContent)); if (!ts || now - ts > AU_WIN) { old = true; continue; }
+      const href = a.getAttribute('href'), id = (href.match(/id=(\d+)/) || [])[1], tx = clean(a.textContent).replace(/\s+/g, ' ').trim(); if (!id || seen.has(id)) continue; fresh++; if (/Gamta|Nature/i.test(tx)) continue; if (!/reid|raid/i.test(tx)) continue; out.push([href, ts, tx.slice(0, 80), id]); }
+    return { rows: out, more: n >= 10 && fresh > 0 && !old, n };
+  }
+  function auRepSave(d, e, now) {                                          // atidaryta ataskaita → kaimo kortelė (r.card)
+    const box = d.querySelector('.role.defender') || d, a = [...box.querySelectorAll('a[href]')].map(x => (x.getAttribute('href') || '').match(/\/(?:map|karte\.php)\?d=(\d+)/)).find(Boolean); if (!a) return null; const { x, y } = dToXY(+a[1]), k = x + '|' + y;
+    const nv = q => parseInt(clean(q.textContent).replace(/\D/g, ''), 10) || 0, g = [...d.querySelectorAll('th')].find(q => /^(Grobis|Bounty)$/i.test(clean(q.textContent).trim())), box2 = g ? g.closest('tr') : d, loot = [...box2.querySelectorAll('.resourceWrapper .value')].slice(0, 4).reduce((s, q) => s + nv(q), 0);
+    const cy = [...box2.querySelectorAll('[class*=carry]')].map(q => clean((q.getAttribute('title') || q.getAttribute('alt') || '') + ' ' + (q.parentElement || q).textContent).match(/(\d[\d\s.]*)\/\s*(\d[\d\s.]*)/)).find(Boolean), cap = cy ? +cy[2].replace(/\D/g, '') : 0;
+    const raids = jget('raids', {}) || {}, st = raids[k] || { good: 0, bad: 0 }; auNote(st, [{ ts: e[1], ic: 1, got: loot, cap }], now); if (loot > 0 && e[1] > (st.allyClean || 0)) st.allyClean = e[1]; raids[k] = st; jset('raids', raids);
+    if (loot > 0) { const farms = jget('farms', {}) || {}, id = Object.keys(farms).find(q => farms[q] && farms[q].x === x && farms[q].y === y); if (id && !isMyAlly(farms[id])) { farms[id].allyFarm = now; jset('farms', farms); } }
+    return { k, loot };
+  }
+  async function onAuRep() {
+    const run = GM_getValue('auRepRun', null) || { n: 0, pg: 1, got: 0 }, path = PATHN(location.pathname), now = Date.now(); GM_setValue('choreTs', now); await sleep(rand(1800, 3600)); let q = jget('auRepQ', []) || [];
+    if (/\/alliance/.test(path)) { const L = auRepRows(document, now), have = new Set(q.map(e => e[3])); q = q.concat(L.rows.filter(e => !have.has(e[3]))).sort((a, b) => b[1] - a[1]).slice(0, 60); if (!jget('auRepSeen', null)) jset('auRepSeen', []); jset('auRepQ', q);
+      if (L.more && run.pg < AU_REP_PG) { run.pg++; GM_setValue('auRepRun', run); GM_setValue('choreTs', Date.now()); GM_setValue('navTs', Date.now()); return later(rand(1, 3), () => navTo(auRepUrl(run.pg))); } }
+    else { const id = (location.search.match(/id=(\d+)/) || [])[1], e = q.find(x => x[3] === id); if (e) { try { const s = auRepSave(document, e, now); if (s) { run.got++; run.s = (run.s || []).concat(`${s.k} ${s.loot}`).slice(-10); } } catch (x) { er(x); } } q = q.filter(x => x[3] !== id); jset('auRepQ', q); if (id) jset('auRepSeen', (jget('auRepSeen', []) || []).filter(x => x !== id).concat(id).slice(-800)); }
+    const nx = q[0]; if (nx && run.n < AU_REP_N) { run.n++; GM_setValue('auRepRun', run); GM_setValue('choreTs', Date.now()); GM_setValue('navTs', Date.now()); return later(rand(2, 4), () => navTo(nx[0])); }
+    if (run.got) actLog(`Aljanso dideli reidai: perskaityta ${run.got} – ${(run.s || []).join(', ')}${q.length ? `; dar laukia ${q.length}` : ''}`, 'b'); else setStatus('aljanso dideli reidai: naujų nėra'); finishChore();
+  }
+  // ---- siuntimas ----
+  function auChore() {
+    if (!auReady() || Date.now() < (vget('auNext', 0) || 0) || attackInMin() < 30) return false; const v = vget('xy', null); if (!v) return false; const now = Date.now(); vset('auNext', now + numGet('auEv') * (0.8 + 0.4 * Math.random()) * 60000);
+    const C = auCands(v, now); if (!C.length && !vget('auHas', false)) return false;
+    const hold = eiHoldNow(), ei = Math.max(0, homeTroops(RE_EI) - (hold ? hold.n : 0)), leg = defHome() ? 0 : Math.floor(homeTroops(RE_LEGION) * 0.8), p = auPlan(C, ei, leg); if (!p.plan.size) { vset('auOut', { ts: now, short: p.short }); if (C.length) vset('auNext', now + rand(4, 7) * 60000); return false; }
+    GM_setValue('auAvail', { ei, leg }); startChore('auRun', '/build.php?gid=16&tt=99'); return true;
+  }
+  function auLearn(rows, v, now) {                                         // kiekvieno grįžusio reido rezultatas – vieną kartą
+    const T = auT(), st = jget('stats', []) || [], ids = new Set(st.map(e => repIdOf('?id=' + e.id))), raids = jget('raids', {}) || {}; let nw = 0, sum = 0, dead = 0;
+    for (const sl of rows) {
+      const t = T[sl.k] || {}; if (!sl.href || t.last === sl.href) continue; const ts = scSlotTs(sl.tt) || now, cost = ROM_COST[sl.u] || 400, cap = sl.n * (sl.u === 't1' ? 50 : 100), l = sl.lost ? sl.n * cost : sl.losses ? cost : 0, prev = Math.max(t.ts || 0, ...((((raids[sl.k] || {}).card || {}).a || []).filter(e => e[0] < ts - 60000).map(e => e[0])), 0);
+      t.last = sl.href; t.s = (t.s || 0) + 1; t.g = (t.g || 0) + sl.loot; t.l = (t.l || 0) + l; t.ts = ts; t.max = Math.max((t.max || 0) * 0.9, sl.loot); nw++; sum += sl.loot;
+      const full = sl.bounty === 'full' || sl.loot >= 0.95 * cap, h = prev ? Math.max(0.25, (ts - prev) / 3600000) : 1, rt = Math.min(20000, sl.loot / h * (full ? 1.4 : 1)); t.rate = Math.round(t.rate ? t.rate * 0.6 + rt * 0.4 : rt); t.left = full ? Math.round(cap * 0.5) : 0;   // pilnas maišas – kažkiek dar liko
+      if (sl.lost) { t.off = now + 72 * 3600000; t.okTs = 0; t.run = 0; dead++; const r = raids[sl.k] || {}; r.offTs = now; raids[sl.k] = r; jset('raids', raids); }
+      else if (sl.losses) { t.run = (t.run || 0) + 1; t.okTs = now; if (t.run >= 2 && sl.loot < 5 * cost) { t.off = now + 24 * 3600000; t.run = 0; } } else { t.run = 0; t.okTs = now; }
+      if (!sl.loot) { t.e = (t.e || 0) + 1; if (t.e >= 4) { t.off = now + 8 * 3600000; t.e = 0; t.rate = 0; } } else t.e = 0; T[sl.k] = t;
+      const id = (sl.href.match(/id=([^&]+)/) || [])[1], num = repIdOf(sl.href); if (id && num && !ids.has(num) && now - ts < 30 * 3600000) { st.push({ id, ts, v: ownVillageName(), k: 'kaimai', loot: sl.loot, lost: l, bonus: 0, ...(l ? { pend: 1, h: sl.href } : {}) }); ids.add(num); }
+    }
+    for (const k of Object.keys(T)) if (now - Math.max(T[k].ts || 0, T[k].in || 0, T[k].off || 0) > 7 * 86400000) delete T[k];
+    if (nw) { jset('auT', T); jset('stats', st.slice(-1500)); const G = (vget('auLog', []) || []).filter(e => now - e[0] < 26 * 3600000); G.push([now, nw, sum, dead]); vset('auLog', G.slice(-300)); } return { nw, sum, dead };
+  }
+  async function onAuRun() {
+    GM_setValue('chore', ''); await sleep(rand(2500, 4500)); await waitFor(() => document.querySelector('.farmListWrapper'), 12000);
+    const now = Date.now(), v = villageXY() || vget('xy', null), w = flFindList(AU_NAME); if (!v) return finishChore();
+    if (!w) {
+      vset('auHas', false); if (now - (vget('auCreateTs', 0) || 0) < 30 * 60000) { setStatus('„Auksas“: sąrašo sukurti nepavyko – bandysiu vėliau'); return finishChore(); } vset('auCreateTs', now);
+      try { const id = await flCreate('Auksas', { t5: 10 }); if (id) { vset('auHas', true); actLog('Sukurtas fermų sąrašas „Auksas“ – turtingi kaimai, kuriuos kiti pelningai plėšia', 'b'); } } catch (e) { actLog('⚠ „Auksas“ sukurti nepavyko: ' + (e && e.message), 'w'); return finishChore(); }
+      GM_setValue('chore', 'auRun'); GM_setValue('choreTs', Date.now()); GM_setValue('navTs', Date.now()); return later(rand(2, 5), () => location.reload());
+    }
+    const fid = flListId(w); if (!fid) return finishChore(); vset('auHas', true); let rows = sgRows(w); const L = auLearn(rows, v, now), av = GM_getValue('auAvail', null) || { ei: 0, leg: 0 }, have = new Map(rows.map(r => [r.k, r]));
+    const all = new Set([...document.querySelectorAll('.farmListWrapper')].filter(q => q !== w && AU_NAME.test(clean((q.querySelector('.farmListName') || {}).textContent || '').trim())).flatMap(q => sgRows(q).filter(r => r.busy || !r.disabled).map(r => r.k)));   // kitas mūsų kaimas jau siunčia
+    const C = auCands(v, now).filter(f => !all.has(f.k)), P = auPlan(C.filter(f => !(have.get(f.k) || {}).busy), av.ei, av.leg), plan = P.plan, inC = new Set(C.map(f => f.k)), T = auT();
+    const gone = rows.filter(r => !r.busy && !inC.has(r.k) && ((T[r.k] || {}).off > now || now - ((T[r.k] || {}).ts || 0) > 48 * 3600000)), news = [...plan.values()].filter(p => !have.has(p.f.k)); { const over = rows.length - gone.length + news.length - 100; if (over > 0) gone.push(...rows.filter(r => !r.busy && !gone.includes(r) && !plan.has(r.k)).slice(0, over)); }
+    let add = 0, bad = 0;
+    try {
+      if (gone.length) { await flApi('DELETE', '/api/v1/farm-list/slot', { slots: gone.map(r => r.id), abandoned: false }); rows = rows.filter(r => !gone.includes(r)); await sleep(rand(1200, 2500)); }
+      const upd = []; for (const r of rows) { const p = plan.get(r.k), on = !!p; if (on ? (r.disabled || r.u !== p.u || r.n !== p.n) : !r.disabled) upd.push({ id: r.id, listId: fid, x: r.x, y: r.y, ...(on ? { units: unitsFull({ [p.u]: p.n }) } : {}), active: on }); }
+      if (upd.length) { await flApi('PUT', '/api/v1/farm-list/slot?force', { slots: upd }); await sleep(rand(1200, 2500)); }
+      for (const p of news) { if (rows.length + add >= 100) break; if (add || bad) await sleep(rand(1200, 2800)); if (await flAddOne({ listId: fid, x: p.f.x, y: p.f.y, units: unitsFull({ [p.u]: p.n }), active: true, abandoned: false })) add++; else { plan.delete(p.f.k); if (++bad >= 6 && !add) break; } }
+    } catch (e) { actLog('⚠ „Auksas“ klaida: ' + (e && e.message), 'w'); return finishChore(); }
+    { const T2 = auT(); for (const k of plan.keys()) T2[k] = { ...(T2[k] || {}), in: Date.now() }; jset('auT', T2); }
+    vset('auOut', { ts: Date.now(), short: P.short }); const go = rows.filter(r => plan.has(r.k)).length + add;
+    actLog(`„Auksas“: grįžo ${L.nw}${L.nw ? ' (grobis ' + L.sum + ')' : ''}${L.dead ? ', pralaimėta ' + L.dead : ''}; siunčiama ${go}: ${[...plan.values()].slice(0, 6).map(p => `${p.f.k} ${p.n}${p.u === 't5' ? ' EI' : ' leg.'}`).join(', ')}${plan.size > 6 ? '…' : ''}; aukso kaimų ${C.length}${P.short ? `, dar trūksta ${P.short} EI` : ''}`, 'b');
+    if (!go) return finishChore();
+    GM_setValue('chore', 'auStart'); GM_setValue('choreTs', Date.now()); GM_setValue('navTs', Date.now()); later(rand(2, 5), () => location.reload());
+  }
+  async function onAuStart() {
+    GM_setValue('chore', ''); await sleep(rand(2000, 4000)); const w = await waitFor(() => flFindList(AU_NAME), 12000), btn = w && [...w.querySelectorAll('button.startFarmList')].find(b => b.offsetParent && !b.disabled && !/disabled/.test(b.className));
+    if (!btn) { setStatus('„Auksas“: mygtuko „Pradžia“ nėra'); return finishChore(); } const tx = clean(btn.textContent).trim(); hClick(btn); actLog('sąrašas „Auksas“ paleistas: ' + tx, 'b'); await sleep(rand(2500, 4000)); finishChore();
+  }
+  function auDiag() {                                                      // diagnostikai
+    const now = Date.now(), raids = jget('raids', {}) || {}, T = auT(), G = Object.entries(raids).map(([k, r]) => ({ k, i: auInfo(r, now) })).filter(e => e.i && e.i.ok).sort((a, b) => b.i.rate - a.i.rate), own = ownVillageList().filter(v => v.x != null && MILITARY_ROLES.includes(roleOf(v.did)));
+    return { on: auOn(), cards: Object.values(raids).filter(r => r.card).length, rep: [(jget('auRepSeen', []) || []).length, (jget('auRepQ', []) || []).length, Math.round(((GM_getValue('auRepNext', 0) || 0) - now) / 60000)], left: own.map(v => [v.did, auCardList(v, now).length]), gold: G.length, top: G.slice(0, 12).map(e => [e.k, Math.round(e.i.rate), e.i.max, e.i.n]), out: own.map(v => [v.did, vgetOf(v.did, 'auOut', null), (vgetOf(v.did, 'auLog', []) || []).filter(e => now - e[0] < 86400000).reduce((a, e) => [a[0] + e[1], a[1] + e[2], a[2] + e[3]], [0, 0, 0])]), T: Object.entries(T).slice(0, 12).map(([k, t]) => [k, t.s || 0, t.g || 0, t.rate || 0, (t.off || 0) > now ? 1 : 0]) };
+  }
+  function showAu() {
+    const old = document.getElementById('abAu'); if (old) { old.remove(); return; } const now = Date.now(), esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), raids = jget('raids', {}) || {}, T = auT(), own = ownVillageList().filter(v => v.x != null), D = numGet('auDist'), F = Object.values(jget('farms', {}) || {}), near = F.filter(f => own.some(o => Math.hypot(f.x - o.x, f.y - o.y) <= D));
+    const L = near.map(f => { const k = f.x + '|' + f.y, i = auInfo(raids[k], now), t = T[k] || {}; return { k, f, i, t, d: Math.min(...own.map(o => Math.hypot(f.x - o.x, f.y - o.y))) }; }).filter(e => !isMyAlly(e.f) && ((e.i && e.i.ok) || e.t.s)).sort((a, b) => Math.max(b.i ? b.i.rate : 0, b.t.rate || 0) - Math.max(a.i ? a.i.rate : 0, a.t.rate || 0)), S = own.map(o => (vgetOf(o.did, 'auLog', []) || []).filter(e => now - e[0] < 24 * 3600000)).flat(), c = { mine: S.reduce((a, e) => a + e[2], 0), n: S.reduce((a, e) => a + e[1], 0) };
+    const box = document.createElement('div'); box.id = 'abAu'; box.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #b80;border-radius:8px;padding:10px;max-height:80vh;overflow:auto;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4);width:640px;max-width:96vw';
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><b>Auksas – turtingi kaimai (${L.length})</b><button data-x style="border:0;border-radius:4px;padding:4px 8px;color:#fff;background:#b80;cursor:pointer">✕</button></div><div style="color:#555;margin:6px 0">Kaimai, iš kurių aljansas ar mes parnešėm grobį be nuostolių. Kortelės perskaitytos: <b>${near.filter(f => (raids[f.x + '|' + f.y] || {}).card).length}</b> iš ${near.length} (≤ ${D} laukelių). Mūsų „Aukso“ reidai per 24 val.: <b>${c.n}</b>, grobis <b>${c.mine.toLocaleString('lt-LT')}</b>.</div>
+      <table style="border-collapse:collapse;width:100%"><tr style="background:#f0e0b8"><th align=left>Kaimas</th><th align=left>Žaidėjas</th><th>Gyv.</th><th>Atst.</th><th>~Per val.</th><th>Geriausias reidas</th><th>Mūsų reidai / grobis</th><th></th></tr>${L.slice(0, 120).map(e => `<tr style="border-top:1px solid #eadfc4"><td><a href="/karte.php?x=${e.f.x}&y=${e.f.y}">${e.k}</a></td><td>${esc(e.f.player)}${e.f.ally ? ` [${esc(e.f.ally)}]` : ''}</td><td align=center>${((e.f.hist || []).slice(-1)[0] || [0, '?'])[1]}</td><td align=center>${e.d.toFixed(1)}</td><td align=center>${Math.round(Math.max(e.i ? e.i.rate : 0, e.t.rate || 0))}</td><td align=center>${Math.round(Math.max(e.i ? e.i.max : 0, e.t.max || 0))}</td><td align=center>${e.t.s ? `${e.t.s} / ${e.t.g}` : '–'}</td><td>${(e.t.off || 0) > now ? 'pertrauka iki ' + new Date(e.t.off).toLocaleString('lt-LT', { dateStyle: 'short', timeStyle: 'short' }) : ''}</td></tr>`).join('')}</table><div style="margin-top:10px"><b>Patikrinti pirmiausia</b> (koordinatės, pvz. 76|5 82|6):<br><textarea data-s rows="2" style="width:100%;box-sizing:border-box">${esc((jget('auSeed', []) || []).join(' '))}</textarea><button data-sv style="border:0;border-radius:4px;padding:4px 8px;color:#fff;background:#b80;cursor:pointer">Išsaugoti</button></div>`;
+    box.querySelector('[data-sv]').onclick = () => { const L2 = [...new Set([...box.querySelector('[data-s]').value.replace(/[−–]/g, '-').matchAll(/(-?\d{1,3})\s*[|\/,;]\s*(-?\d{1,3})/g)].map(m => +m[1] + '|' + +m[2]))].slice(0, 200); jset('auSeed', L2); for (const v of own) GM_setValue('auCardNext@' + v.did, 0); actLog(`„Auksas“: ${L2.length} kaimų bus patikrinti pirmiausia`, 'b'); box.remove(); showAu(); };
+    document.body.appendChild(box); box.querySelector('[data-x]').onclick = () => box.remove();
+  }
   // ===== v23.98: „NUOLATINIAI“ (tavo idėja 2026-12-24) =====
   //  Žvalgyti neaktyvių kaimai BE gynėjų, kuriuose per mažai dideliam būriui. Resursai ten nesusikaupia, nes juos nuolat plėšia kiti – laimi tas, kas atvyksta dažniau.
   //  Po 1 EI kas 20–30 min.; pilnas maišas → būrys didėja, mažai grobio → mažėja; žuvo → kaimas 7 d. nebeliečiamas; 8 reidai be naudos → vietą gauna kitas kaimas.
@@ -8134,7 +8296,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const want = Math.min(Math.ceil(own * Math.min(sh, numGet('sgShare')) / 100), x ? x.need : 20), out = x && Date.now() - x.ts < 45 * 60000 ? x.n : 0;
     return Math.max(0, Math.min(home, want - out));
   }
-  const sgFree = ei => { try { return Math.max(0, ei - sgReserve(ei)); } catch (e) { er(e); return ei; } };
+  const sgFree = ei => { try { const a = auReserve(ei); return Math.max(0, ei - a - sgReserve(ei - a)); } catch (e) { er(e); return ei; } };
   function sgReview(idle) {                                                // kas 3 val.: didinti ar mažinti kaimų skaičių
     const now = Date.now(), L = vget('sgLim', null) || { lim: SG_START, ts: now }; if (!vget('sgLim', null)) { vset('sgLim', L); return; }
     if (now - L.ts < SG_REVIEW_H * 3600000) return; const c = sgCalc(DID), v = sgVerdict(c), was = L.lim; L.ts = now; if (c.m < 20) return vset('sgLim', L);
@@ -8146,7 +8308,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const all = Object.values(jget('farms', {}) || {}).map(f => ({ ...f, ...farmStatus(f), k: f.x + '|' + f.y, dist: Math.hypot(f.x - v.x, f.y - v.y), pop: ((f.hist || [])[(f.hist || []).length - 1] || [0, 0])[1] }));
     for (const f of all) { const p = f.uid || f.player; if (!p) continue; cnt[p] = (cnt[p] || 0) + 1; if (!big[p] || f.pop > big[p].pop) big[p] = f; }
     return all.filter(f => {
-      const r = raids[f.k], t = T[f.k] || {}; if (!r || f.dist > numGet('sgDist') || bad.has(f.k) || (t.off || 0) > now || (r.block || 0) > now) return false;
+      const r = raids[f.k], t = T[f.k] || {}; if (!r || f.dist > numGet('sgDist') || bad.has(f.k) || auHold(f.k) || (t.off || 0) > now || (r.block || 0) > now) return false;
       if (f.pop < RAID_MIN_POP || isNatar(f) || isMyAlly(f) || /WW Village/i.test(f.name || '') || plBlocked(f, now) || !vlPassive(f, now) || scoutBarred(r, f, now)) return false;
       const okRaid = t.okTs && now - t.okTs < 24 * 3600000; if (!okRaid && !(r.scoutRes === 1 && clearKnown(r, now))) return false;
       if (!okRaid) { const known = (r.vdefX > 0 && now - (r.vdefXt || 0) < 14 * 86400000) || r.vdef != null || r.vdefMax != null; if (known ? vdefOf(r) > (sgNear(f) ? numGet('sgLeg') * UNIT_ATT_R.t1 : UNIT_ATT_R.t5) : (cnt[f.uid || f.player] || 0) > 1 && big[f.uid || f.player] === f) return false; }
@@ -8159,7 +8321,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (!sgOn() || protNow() || !VL_ON || !goldOn() || !raidVilOn() || !MILITARY_ROLES.includes(ROLE) || Date.now() < (vget('sgNext', 0) || 0) || attackInMin() < 30) return false;
     const v = vget('xy', null); if (!v) return false;
     const e1 = numGet('sgEvMin'), e2 = numGet('sgEvMax'); vset('sgNext', Date.now() + rand(Math.min(e1, e2), Math.max(e1, e2)) * 60000);
-    const hold = eiHoldNow(), home = homeTroops(RE_EI), ei = Math.max(0, home - vlEiReserve(home) - (hold ? hold.n : 0)), leg = defHome() || !numGet('sgLeg') ? 0 : Math.floor(homeTroops(RE_LEGION) / 2);
+    const hold = eiHoldNow(), home = homeTroops(RE_EI), ei = Math.max(0, home - vlEiReserve(home) - auReserve(home) - (hold ? hold.n : 0)), leg = defHome() || !numGet('sgLeg') ? 0 : Math.floor(homeTroops(RE_LEGION) / 2);
     if (ei < 1 && leg < numGet('sgLeg') || (ei < 1 && !numGet('sgLeg'))) { vset('sgNext', Date.now() + rand(4, 7) * 60000); return false; }   // v23.99: karių nėra namie – tikrinam netrukus, ne po 20–30 min.
     if (!vget('sgHas', false) && sgCands(v, Date.now()).length < 3) { vset('sgOut', { ts: Date.now(), need: 0, n: 0 }); return false; }   // tinkamų kaimų nėra – EI rezervo nelaikom
     const own = Math.max(home, (((jget('troopCnts', {}) || {})[DID] || {}).c || {}).t5 || 0);
@@ -10272,6 +10434,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (!ALLY_INTEL || !MILITARY_ROLES.includes(ROLE) || Date.now() < (GM_getValue('allyRepNext', 0) || 0)) return;
     GM_setValue('allyRepNext', Date.now() + rand(...ALLY_REP_EVERY) * 60000);
     try { surroundScan(); } catch (e) { log('Apylinkių ataskaitų klaida:', e && e.message); }
+    if (auOn()) return;                                                   // v24.40: aljanso ataskaitas skaito auRepChore (tik dideli reidai, su grobiu)
     try {
       const seen = jget('allyRepSeen', []), raids = jget('raids', {}), farms = jget('farms', {});
       const rOrigA = Object.fromEntries(Object.entries(raids).map(([k, v]) => [k, JSON.stringify(v)]));
@@ -10279,7 +10442,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       let details = 0, added = 0, intel = 0;
       // Sąraše (patikrinta): „Žaidėjas užpuolė reidu / atakavo / ištyrė Taikinys – laikas“. „Gamta“ – oazės, „Natars“ – natarai: praleidžiam
       for (let pg = 1; pg <= ALLY_REP_PAGES && details < 15; pg++) {
-        const d = navDoc('/alliance/reports?page=' + pg, 45);             // aljanso ataskaitų sąrašas – ATIDAROMAS
+        const d = navDoc('/alliance/reports?filter=1,2,3&own=0&page=' + pg, 45);             // aljanso ataskaitų sąrašas – ATIDAROMAS
         if (!d) break;
         const rows = [...d.querySelectorAll('table tbody tr')];
         if (!rows.length) break;
@@ -10297,7 +10460,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
           if (!dd2) continue;                                               // dar neatidaryta – eilėje; nežymim perskaityta
           seen.push(key);
           const defBox = dd2.querySelector('.role.defender') || dd2;
-          const tl = [...defBox.querySelectorAll('a[href*="karte.php?d="]')].map(x => +((x.getAttribute('href').match(/d=(\d+)/) || [])[1] || 0)).find(Boolean);
+          const tl = [...defBox.querySelectorAll('a[href*="karte.php?d="], a[href*="/map?d="]')].map(x => +((x.getAttribute('href').match(/d=(\d+)/) || [])[1] || 0)).find(Boolean);
           if (!tl) continue;
           const { x: tx, y: ty } = dToXY(tl), k = tx + '|' + ty;
                     const [dd, pr] = [await reportDefenders(href), await reportProfit(href)];
@@ -12594,6 +12757,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     return homeTroops(RE_EI) >= 10 || (!defHome() && homeTroops(RE_LEGION) >= 20);
   }
   function raidFirst() {
+    try { if (auChore()) return true; } catch (e) { er(e); }
     const L = [() => vlChore(), () => goldOn() ? farmListChore() : emptyOasisChore(), () => legArmyChore(), () => vlFastChore(), () => raidChore(), () => goldOn() && eiIdleOasisChore(), () => scChore(), () => sgChore()], st = (vget('raidRR', 0) || 0) % L.length;
     for (let i = 0; i < L.length; i++) { const j = (st + i) % L.length; let r = false; try { r = L[j](); } catch (e) { er(e); } if (r) { vset('raidRR', j + 1); return true; } }
     return false;
@@ -12667,6 +12831,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (helmBackChore()) return true;                // v23.13: treniravimo šalmas liko uždėtas – grąžinam nuolatinį
     if (cageOffChore()) return true;                 // v23.82: uždėti narvai – grąžinam į kuprinę (kad herojus paprastoje oazėje negaudytų silpnų)
     if (bannerBackChore()) return true;              // v23.69: gynybos vėliavėlė – grąžinam buvusį daiktą
+    if (!wHold && auChore()) return true;                                  // v24.40: „Auksas“ – pirmas ima EI
+    if (!wHold && auRepChore()) return true;                               // v24.40: aljanso dideli reidai
+    if (!wHold && auCardChore()) return true;                              // v24.40: kaimų kortelės (kitų reidai ir grobis)
     if (!wHold && vlChore()) return true;           // Aukso klubo sąrašas „Kaimai“ – saugūs taikiniai vienu paspaudimu
     if (!wHold && vlFastChore()) return true;       // v22.96: „Kaimai greiti“ – turtingi taikiniai kas 30–40 min.
     if (!wHold && sgChore()) return true;                                  // v23.98: „Nuolatiniai“
@@ -14443,6 +14610,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   else if (path.includes('build') && chorePending('vlFastRun')) flPre(onVlFastRun)();
   else if (path.includes('build') && chorePending('vlFastStart')) flPre(onVlFastStart)();
   else if (path.includes('build') && chorePending('scRun')) flPre(onScRun)();
+  else if (path.includes('build') && chorePending('auRun')) flPre(onAuRun)();
+  else if (path.includes('build') && chorePending('auStart')) flPre(onAuStart)();
   else if (path.includes('build') && chorePending('sgRun')) flPre(onSgRun)();
   else if (path.includes('build') && chorePending('sgStart')) flPre(onSgStart)();
   else if (path.includes('build') && chorePending('scStart')) flPre(onScStart)();
@@ -14462,6 +14631,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   else if (path.includes('karte') && chorePending('popIntel')) onPopIntel();
   else if (path.includes('karte') && chorePending('mapCheck')) onMapCheck();
   else if (path.includes('karte')) onMap();
+  else if (/report|alliance/.test(path) && chorePending('auRep')) onAuRep();
   else if (/dorf2|statistics|report|alliance/.test(path)) onWander();
 })(NS.get, NS.set, NS.del, NS.list);
 })();
