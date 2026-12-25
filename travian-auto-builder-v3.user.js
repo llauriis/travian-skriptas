@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.20
+// @version      24.21
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.20';
+var AB_VER = '24.21';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -274,12 +274,11 @@ var AB_SKIP = (function () {
     cqDefN: { d: 200, min: 0, max: 5000, g: 'Užgrobimas', l: 'Gynėjų į užimtą kaimą', h: 'iš artimiausio tavo kaimo; 0 – nesiųsti' },
     cqRange: { d: 40, min: 5, max: 200, g: 'Užgrobimas', l: 'Siūlomi kaimai – iki atstumo (lauk.)', h: 'nuo artimiausio tavo kaimo' },
     cqPop: { d: 150, min: 10, max: 1500, g: 'Užgrobimas', l: 'Siūlomi kaimai – nuo gyventojų', h: '' },
-    sitPerDay: { d: 4, min: 1, max: 24, g: 'Pavadavimas', l: 'Kiek kartų per dieną aplankyti', h: 'kai naujo kaimo nėra' },
-    sitMaxMin: { d: 10, min: 2, max: 30, g: 'Pavadavimas', l: 'Apsilankymas – iki (min.)', h: 'tada grįžta į tavo paskyrą' },
+    sitGap: { d: 15, min: 3, max: 240, g: 'Pavadavimas', l: 'Naujas kaimas – grįžti ne dažniau kaip kas (min.)', h: 'grįžta, kai atsilaisvina eilė; mažiau – greičiau auga, bet daugiau tavo laiko' },
+    sitPerDay: { d: 4, min: 1, max: 24, g: 'Pavadavimas', l: 'Kiti kaimai – daugiausia kartų per dieną', h: 'grįžta, kai atsilaisvina eilė, bet ne dažniau' },
+    sitMaxMin: { d: 8, min: 2, max: 30, g: 'Pavadavimas', l: 'Saugiklis – ilgiausias apsilankymas (min.)', h: 'dažniausiai užtrunka 1–3 min.' },
     sitNewPop: { d: 200, min: 10, max: 1000, g: 'Pavadavimas', l: 'Naujas kaimas – iki (gyventojų)', h: 'ir laukai žemesni už kitą nustatymą' },
-    sitNewLvl: { d: 5, min: 1, max: 10, g: 'Pavadavimas', l: 'Naujas kaimas – laukai vidutiniškai žemiau (lygis)', h: 'kol taip – skriptas ten būna ilgiau ir dažniau' },
-    sitNewMaxMin: { d: 25, min: 5, max: 40, g: 'Pavadavimas', l: 'Kai yra naujas kaimas – būti iki (min.)', h: 'laukia trumpų statybų vietoje' },
-    sitNewEvery: { d: 2, min: 0.5, max: 12, step: 0.5, g: 'Pavadavimas', l: 'Kai yra naujas kaimas – lankyti kas (val.)', h: '' },
+    sitNewLvl: { d: 5, min: 1, max: 10, g: 'Pavadavimas', l: 'Naujas kaimas – laukai vidutiniškai žemiau (lygis)', h: 'kol taip – grįžtama vos atsilaisvinus eilei' },
     sgEvMin: { d: 20, min: 5, max: 600, g: 'Kaimai', l: '„Nuolatiniai“ – kas nuo (min.)', h: 'tuštoki neaktyvių kaimai be gynėjų, po 1 EI' },
     sgEvMax: { d: 30, min: 5, max: 600, g: 'Kaimai', l: '„Nuolatiniai“ – iki (min.)', h: 'atsitiktinai tarp „nuo“ ir „iki“' },
     sgDist: { d: 30, min: 3, max: 100, g: 'Kaimai', l: '„Nuolatiniai“ – iki (laukelių)', h: 'arčiau – dažniau spėjam pirmi' },
@@ -3075,13 +3074,14 @@ var AB_SKIP = (function () {
   // Žaidimas leidžia perjungti avatarą (meniu „Perjungti avatarą“ → Travian.Login.Switch). Skriptas nueina ten per SAVO pertrauką, užpildo statybų eiles ir grįžta.
   //  • Pavaduojamoje paskyroje visa skripto atmintis ATSKIRA (raktai „pasaulis~vardas::“), todėl duomenys nesusimaišo; veikia TIK sitMain – jokių reidų, karių, turgaus, aukso, žinučių, griovimo.
   //  • Jei į pavaduojamą paskyrą perjungi pats – skriptas ten nieko nedaro (anksčiau būtų elgęsis kaip tavo paskyroje).
+  //  • v24.21 (tavo pastaba 2026-12-25): kaime nebūna – užpildo eilę (su Travian Plus – ir papildomą vietą), išeina ir grįžta, kai to kaimo eilė atsilaisvina (naujas kaimas – bet ne dažniau kaip kas sitGap min.; kiti – ne dažniau kaip sitPerDay kartų per dieną).
   //  • Neina: kai tave puola, naktį, per bangas / užgrobimo smūgį, kai žaidi pats, avariniu režimu. Laiko riba; nepavyksta grįžti – kitas būdas ir įspėjimas.
   const sitOn = () => GM_getValue('sitOn', false) === true, sitTab = (() => { try { let t = sessionStorage.getItem('abSitTab'); if (!t) { t = Math.random().toString(36).slice(2); sessionStorage.setItem('abSitTab', t); } return t; } catch (e) { return ''; } })(), SIT_T0 = Date.now();
   const sitV = () => RAW.get(SITK, null) || {}, sitPut = o => { const v = { ...sitV(), ...o }; RAW.set(SITK, v); return v; };
   const sitAway = () => { if (SIT || lobbyHost) return false; const v = sitV(); return !!v.act && Date.now() < (v.until || 0) + 15 * 60000 && (v.t0 > SIT_T0 || v.st === 'eina'); };   // ši naršyklė dabar pavaduojamoje paskyroje – senas puslapis nieko nedaro
   function withOwn(fn) { const a = [GM_getValue, GM_setValue, GM_deleteValue, GM_listValues]; GM_getValue = OWN.get; GM_setValue = OWN.set; GM_deleteValue = OWN.del; GM_listValues = OWN.list; try { return fn(); } finally { [GM_getValue, GM_setValue, GM_deleteValue, GM_listValues] = a; } }   // tik sinchroninėms funkcijoms
   const SIT_M = { lauk: 'Laukai, sandėlis, klėtis', def: 'Kaip mano DEF kaimas', skip: 'Nelankyti' };
-  const sitVils = () => jget('sitVils', {}) || {}, sitNextAt = () => (jget('sitNext', null) || {}).at || 0;
+  const sitVils = () => jget('sitVils', {}) || {}, sitNextAt = () => (jget('sitNext', null) || {}).at || 0, sitNextNw = () => !!(jget('sitNext', null) || {}).nw;
   const sitName = () => String(GM_getValue('sitName', '') || '').trim() || ((jget('sitList', []) || []).length === 1 ? jget('sitList', [])[0] : '');
   function sitWhy() {                                                      // null – galima eiti; kitaip – kodėl dar ne
     const now = Date.now(), man = now - (GM_getValue('sitMan', 0) || 0) < 10 * 60000;
@@ -3095,7 +3095,7 @@ var AB_SKIP = (function () {
     if (!man && humanRecent(5 * 60000)) return 'dabar žaidi pats';
     return null;
   }
-  const sitDue = brk => { const w = sitWhy(); if (w !== null) return false; if (Date.now() - (GM_getValue('sitMan', 0) || 0) < 10 * 60000) return true; return brk ? (GM_getValue('breakEnd', 0) || 0) - Date.now() > 3 * 60000 : Date.now() - sitNextAt() > 90 * 60000; };   // per pertrauką; jei pertraukų nėra – pavėlavus 90 min.
+  const sitDue = brk => { const w = sitWhy(); if (w !== null) return false; if (Date.now() - (GM_getValue('sitMan', 0) || 0) < 10 * 60000) return true; return brk ? (GM_getValue('breakEnd', 0) || 0) - Date.now() > 90000 : sitNextNw() || Date.now() - sitNextAt() > 90 * 60000; };   // naujas kaimas – iškart, kai atsilaisvina eilė (tarp savo darbų); kiti – per pertrauką, pavėlavus 90 min. – ir be jos
   // ta pati užklausa, kurią siunčia pats žaidimas paspaudus „Perjungti avatarą“; savo žaidėjo ID – iš karžygio paveikslėlio adreso (…<ID>.<n>.png), atsarginis – ownPlayer
   const sitQ = async (q = 'query{account{sittings{sittingId player{id name}loggedIn loginIsPossible loginImpossibleError}}}') => { const j = await (await gameFetch('/api/v1/graphql', 'POST', { query: q })).json(); if (!j || !j.data) throw new Error('žaidimas neatsakė apie pavadavimą'); return j.data; };
   const sitUid = () => { for (const i of document.querySelectorAll('img[src]')) { const m = (i.getAttribute('src') || '').match(/[0-9a-f]{20,}\.(\d+)\.\d+\.png/i); if (m) return +m[1]; } return 0; };
@@ -3121,20 +3121,21 @@ var AB_SKIP = (function () {
       if (!S) { sitFail(nm ? `tavo pavaduojamų sąraše nėra „${nm}“` : 'pasirink, kurį žaidėją pavaduoti (Nustatymai → Pavadavimas)'); return back(); }
       if (!S.loginIsPossible) { sitFail(clean(S.loginImpossibleError || 'žaidimas dabar neleidžia prisijungti')); return back(); }
       RAW.set(AVK, { ...(RAW.get(AVK, null) || {}), own: me.name, ownId: me.id });
-      sitPut({ act: 1, st: 'eina', name: S.player.name, uid: S.player.id, own: me.id, ownName: me.name, t0: Date.now(), until: Date.now() + numGet('sitMaxMin') * 60000, tab: sitTab, ret: 0, left: null, late: 0, hasNew: 0, hops: 0, n: 0, facts: null, how: '', bag: {}, vils: {}, acts: [], note: '', man: 0 });
+      sitPut({ act: 1, st: 'eina', name: S.player.name, uid: S.player.id, own: me.id, ownName: me.name, t0: Date.now(), until: Date.now() + numGet('sitMaxMin') * 60000, tab: sitTab, ret: 0, left: null, late: 0, hasNew: 0, all: Date.now() - (GM_getValue('sitMan', 0) || 0) < 10 * 60000 ? 1 : 0, hops: 0, n: 0, waits: 0, plus: false, facts: null, how: '', bag: {}, vils: {}, acts: [], note: '', man: 0 });
       GM_setValue('sitMan', 0); setStatus(`pavadavimas: einu pas ${S.player.name}`);
       const how = await sitSwitch(S.player.id, S.player.name); sitPut({ in: how });
       setTimeout(() => { if (sitV().st === 'eina') { sitFail('paspaudžiau, bet paskyra nepersijungė'); back(); } }, 45000);   // vis dar senas puslapis
     } catch (e) { er(e); sitFail(e && e.message); back(); }
   }
   function sitBack() {                                                     // SAVO puslapis užsikrovė: apsilankymas baigtas (arba nepavyko)
-    const v = sitV(); if (!v.act) return; if (v.man) { sitPut({ act: 0, st: '', man: 0 }); actLog(`Grįžau iš ${v.name} paskyros${v.note ? ' – ' + v.note : ''}`); return; }
+    const v = sitV(); if (!v.act) return; if (v.man) { sitPut({ act: 0, st: '', man: 0 }); jset('sitNext', { ...(jget('sitNext', null) || {}), at: Math.max(sitNextAt(), Date.now() + numGet('sitGap') * 60000) }); actLog(`Grįžau iš ${v.name} paskyros${v.note ? ' – ' + v.note : ''}`); return; }
     if (v.st === 'eina') { if (v.tab === sitTab || Date.now() - v.t0 > 120000) sitFail('paskyra nepersijungė'); return; }
-    const nw = !!v.hasNew, ev = nw ? numGet('sitNewEvery') : 17 / numGet('sitPerDay'), at = Date.now() + ev * (0.8 + 0.45 * Math.random()) * 3600000, min = Math.round((Date.now() - v.t0) / 60000);
-    const all = sitVils(); for (const [d, x] of Object.entries(v.vils || {})) all[d] = { ...(all[d] || {}), ...x, mode: (all[d] || {}).mode }; jset('sitVils', all);
-    const lg = jget('sitLog', []) || []; lg.push({ t: v.t0, min, n: v.n || 0, nw, how: v.how || '', a: (v.acts || []).slice(-14), f: v.facts || null, w: v.note || '' }); jset('sitLog', lg.slice(-20));
-    jset('sitNext', { at }); GM_setValue('sitFails', 0); sitPut({ act: 0, st: '' });
-    actLog(`Pavadavimas: ${v.name} – pradėta statybų ${v.n || 0} per ${min} min.${nw ? ', yra augantis naujas kaimas' : ''}; kitas apsilankymas ~${hhmm(at)}`, 'b');
+    const nw = !!v.hasNew, now = Date.now(), min = Math.max(1, Math.round((now - v.t0) / 60000)), day = () => 17 / numGet('sitPerDay') * (0.8 + 0.4 * Math.random()) * 3600000;
+    const all = sitVils(); for (const [d, x] of Object.entries(v.vils || {})) all[d] = { ...(all[d] || {}), ...x, mode: (all[d] || {}).mode, at: x.nw ? Math.max(x.at || now + 30 * 60000, now + numGet('sitGap') * 60000) : Math.max(x.at || 0, now + day()) };   // naujas – kai atsilaisvins eilė ar užteks resursų; kiti – ne dažniau nei sitPerDay
+    jset('sitVils', all); const nx = Object.values(all).filter(x => x.mode !== 'skip' && x.at).sort((a, b) => a.at - b.at)[0], at = Math.max(nx ? nx.at : now + day(), now + numGet('sitGap') * 60000) + rand(5, 70) * 1000;
+    const lg = jget('sitLog', []) || []; lg.push({ t: v.t0, min, n: v.n || 0, nw, plus: !!v.plus, how: v.how || '', a: (v.acts || []).slice(-14), f: v.facts || null, w: v.note || '' }); jset('sitLog', lg.slice(-20));
+    jset('sitNext', { at, nw: !!(nx && nx.nw) }); GM_setValue('sitFails', 0); sitPut({ act: 0, st: '' });
+    actLog(`Pavadavimas: ${v.name} – pradėta statybų ${v.n || 0} per ${min} min.; kitas apsilankymas ~${hhmm(at)}${nx ? ` („${nx.n}“)` : ''}`, 'b');
   }
 
   // ---- PAVADUOJAMOS paskyros pusė ----
@@ -3176,8 +3177,8 @@ var AB_SKIP = (function () {
     } catch (e) { er(e); }
     setTimeout(() => { navTo('/dorf1.php'); }, 40000);                    // vis dar čia – po perkrovimo bandoma kitu būdu
   }
-  function sitNextVil() {
-    const v = sitV(), left = (v.left || []).slice(); if (Date.now() > v.t0 + numGetOwn('sitMaxMin') * 60000) { for (let i = left.length - 1; i >= 0; i--) if (sitKnown(left[i]) && !sitIsNew(left[i])) left.splice(i, 1); }   // įprastiems kaimams – trumpa riba; likęs laikas – naujam
+  function sitNextVil(at) {
+    const v = sitV(), left = (v.left || []).slice(); if (at && v.vils && v.vils[DID]) sitPut({ vils: { ...v.vils, [DID]: { ...v.vils[DID], at } } });
     if (!left.length) return sitGoHome(''); const d = left.shift(); sitPut({ left });
     setStatus('kitas kaimas'); later(rand(...VILLAGE_GAP), () => navTo(`/dorf1.php?newdid=${d}`));
   }
@@ -3185,25 +3186,28 @@ var AB_SKIP = (function () {
   async function sitVillage() {
     let v = sitV(); const now = Date.now(), vs = allVillages(), cfg = withOwn(sitVils);
     if (DID === 'x' || !vs.length) { if ((v.hops || 0) > 5) return sitGoHome('kaimų sąrašas nenusiskaito'); sitPut({ hops: (v.hops || 0) + 1 }); return later(rand(5, 10), () => navTo('/dorf1.php')); }
-    if (!v.left) { const go = vs.filter(d => (cfg[d] || {}).mode !== 'skip'); go.sort((a, b) => (sitIsNew(a) ? 1 : 0) - (sitIsNew(b) ? 1 : 0)); v = sitPut({ left: go.filter(d => d !== DID), st: 'ten', ...(go.some(d => !sitKnown(d)) ? { until: Math.max(v.until, v.t0 + numGetOwn('sitNewMaxMin') * 60000) } : {}) }); if (!go.includes(DID)) return sitNextVil(); if (sitIsNew(DID) && go.length > 1) { sitPut({ left: v.left.concat([DID]) }); return sitNextVil(); } }
+    if (!v.left) {                                                         // tik kaimai, kuriuose jau galima statyti (ir dar nematyti); naujas – pirmas
+      const can = vs.filter(d => (cfg[d] || {}).mode !== 'skip'), due = can.filter(d => !sitKnown(d) || !(cfg[d] || {}).at || cfg[d].at <= now + (sitIsNew(d) ? 3 : 30) * 60000), go = v.all || !due.length ? can : due; go.sort((a, b) => (sitIsNew(b) ? 1 : 0) - (sitIsNew(a) ? 1 : 0));
+      v = sitPut({ left: go.filter(d => d !== DID), st: 'ten', plus: plusOn(), ...(go.some(d => !sitKnown(d)) ? { until: v.t0 + Math.max(numGetOwn('sitMaxMin'), 3 + 2 * go.length) * 60000 } : {}) }); if (!go.includes(DID)) return sitNextVil();
+    }
     const fields = readFields(document), name = clean((document.querySelector('#sidebarBoxVillageList .listEntry.village.active .name') || {}).textContent || '').trim() || DID, pop = villagePop();
     if (fields.length !== 18) return sitGoHome('laukai nenusiskaito');
-    const avg = fields.reduce((a, f) => a + effLvl(f), 0) / 18, nw = avg < numGetOwn('sitNewLvl') && (pop > 0 ? pop <= numGetOwn('sitNewPop') : avg < 3), max = numGetOwn('sitMaxMin'), nMax = Math.max(max, numGetOwn('sitNewMaxMin'));
-    v = sitPut({ hops: (v.hops || 0) + 1, vils: { ...(v.vils || {}), [DID]: { n: name, pop, avg: Math.round(avg * 10) / 10, nw, ts: now } }, ...(nw && !v.hasNew ? { hasNew: 1, until: v.t0 + nMax * 60000 } : {}) });
+    const avg = fields.reduce((a, f) => a + effLvl(f), 0) / 18, nw = avg < numGetOwn('sitNewLvl') && (pop > 0 ? pop <= numGetOwn('sitNewPop') : avg < 3);
+    v = sitPut({ hops: (v.hops || 0) + 1, vils: { ...(v.vils || {}), [DID]: { n: name, pop, avg: Math.round(avg * 10) / 10, nw, ts: now } }, ...(nw ? { hasNew: 1 } : {}) });
     if (v.hops > 160) return sitGoHome('per daug žingsnių');
-    if (((cfg[DID] || {}).mode || 'lauk') === 'skip' || (!nw && now > v.t0 + max * 60000)) return sitNextVil();
+    if (((cfg[DID] || {}).mode || 'lauk') === 'skip') return sitNextVil();
     // centras – tik atidarant; pasikeitus eilei – iš naujo
     const e = navGet('/dorf2.php', 30), qb = qBuildCount(), qLen = document.querySelectorAll('.buildingList ul li').length;
     if (!(e && e.builds && e.builds.length && e.uc === qb) && now - (vget('d2Visit', 0) || 0) > 25000) { vset('d2Visit', now); setStatus('žiūriu centrą'); navGo('/dorf2.php'); return; }
-    if (!e || !e.builds || !e.builds.length) return sitNextVil();
-    const have = [1, 2, 3, 4].map(i => num(document.getElementById('l' + i))), cE = document.querySelectorAll('.capacity'), caps = { w: num(cE[0]), g: num(cE[1]) }; if (!caps.w || !caps.g) return sitNextVil();
+    if (!e || !e.builds || !e.builds.length) return sitNextVil(now + 30 * 60000);
+    const have = [1, 2, 3, 4].map(i => num(document.getElementById('l' + i))), cE = document.querySelectorAll('.capacity'), caps = { w: num(cE[0]), g: num(cE[1]) }; if (!caps.w || !caps.g) return sitNextVil(now + 30 * 60000);
     const builds = e.builds.map(b => { const c = b.gid > 0 && !b.uc ? bCost(b.gid, b.lvl + 1) : null; return c ? { ...b, good: b.lvl < 20 && c.every((x, i) => have[i] >= x) } : { ...b }; });
     const roman = sitTribe() === 1, one = qLen < 1 + (plusOn() ? 1 : 0), free = roman ? laneFree(fields, builds, qLen, qb) : { field: one, building: one };
     if (now < (vget('blockedUntil', 0) || 0)) free.building = false; if (now < (vget('fBlockedUntil', 0) || 0)) free.field = false;
-    let d = { field: null, building: null, need: [] };
+    let d = { field: null, building: null, need: [] }; const H = nw ? 4 : Math.min(12, 17 / numGetOwn('sitPerDay') * 1.3), dm = (cfg[DID] || {}).mode === 'def';
     if (free.field || free.building) {
-      if (((cfg[DID] || {}).mode) === 'def') { const x = decide(fields, builds, have, caps, { ...free }, false); d = { field: x.field || null, building: x.building || null, need: [], urgent: false }; for (const k of ['field', 'building']) { const a = d[k]; if (!a) continue; const cur = (k === 'field' ? fields : builds).find(z => +z.slot === +a.slot), c = bCost(a.gid, a.kind === 'new' || !cur ? 1 : cur.lvl + 1); if (c && c.some((y, i) => have[i] < y)) { d.need.push(c); d[k] = null; } } }
-      else d = sitPick(fields, builds, have, caps, free, nw ? numGetOwn('sitNewEvery') * 1.3 + 1 : Math.min(12, 17 / numGetOwn('sitPerDay') * 1.3));
+      if (dm) { const x = decide(fields, builds, have, caps, { ...free }, false); d = { field: x.field || null, building: x.building || null, need: [], urgent: false }; for (const k of ['field', 'building']) { const a = d[k]; if (!a) continue; const cur = (k === 'field' ? fields : builds).find(z => +z.slot === +a.slot), c = bCost(a.gid, a.kind === 'new' || !cur ? 1 : cur.lvl + 1); if (c && c.some((y, i) => have[i] < y)) { d.need.push(c); d[k] = null; } } }
+      else d = sitPick(fields, builds, have, caps, free, H);
     }
     const a = d.urgent ? d.building : d.field || d.building;
     if (a) {
@@ -3213,13 +3217,16 @@ var AB_SKIP = (function () {
     }
     // herojaus kuprinė – kai eilė laisva, o resursų trūksta (pirmiausia naujam kaimui)
     const bag = jget('heroBag', null), bagN = bag ? bag.r.reduce((x, y) => x + y, 0) : -1, bn = (v.bag || {})[DID] || 0, bagE = bag && now - bag.ts < 3 * 3600000 && (bagN < 100 || (bn > 1 && v.bagS === bagN));   // tuščia arba imti nepavyksta – nebekartojam
-    if (d.need.length && !bagE && bn < (nw ? 12 : 1) && (nw || !v.hasNew)) {
+    if (d.need.length && !bagE && bn < (nw ? 4 : 1) && (nw || !v.hasNew)) {
       const sum = [0, 1, 2, 3].map(i => Math.max(0, Math.min(d.need.slice(0, 4).reduce((s, c) => s + c[i], 0), (i < 3 ? caps.w : caps.g) * 0.95) - have[i]));
       if (sum.reduce((x, y) => x + y, 0) >= 50) { sitPut({ bag: { ...(v.bag || {}), [DID]: bn + 1 }, bagS: bagN }); jset('bagNeedPlan', { did: DID, need: sum, want: sum, part: true, desc: name, ts: now }); return startChore('heroResNeed', '/hero/inventory'); }
     }
-    // naujas kaimas: trumpos statybos palaukiam čia pat
-    const m = minTimer(); if (nw && isFinite(m) && m <= 240 && now + (m + 15) * 1000 < v.until) { setStatus(`naujas kaimas „${name}“: laukiu, kol baigsis statyba (${m} s)`); return later(m + rand(2, 7), () => navTo('/dorf1.php')); }
-    setStatus(qLen ? 'eilė užpildyta' : 'resursų dabar neužtenka'); return sitNextVil();
+    // eilė užpildyta (arba trūksta resursų) → apskaičiuojam, kada čia vėl bus ką daryti, ir einam
+    const prod = [...document.querySelectorAll('#production .num')].map(x => parseInt(clean(x.textContent).replace(/[^\d-]/g, ''), 10) || 0), bg = nw && !bagE ? (bag ? bag.r : [1e9, 1e9, 1e9, 1e9]) : [0, 0, 0, 0], tr = (L, B = [0, 0, 0, 0]) => L.length ? now + Math.min(...L.map(c => Math.max(...c.map((x, i) => x <= have[i] + B[i] && x <= (i < 3 ? caps.w : caps.g) ? 0 : x > (i < 3 ? caps.w : caps.g) || !(prod[i] > 0) ? Infinity : (x - have[i]) / prod[i] * 3600000)))) : Infinity;
+    const m = minTimer(), qAt = isFinite(m) ? now + m * 1000 : Infinity, full = dm ? { field: 1 } : sitPick(fields, builds, have, caps, { field: true, building: true }, H), rAll = full.field || full.building ? now : tr(full.need, bg);   // bg – ko trūks, paims iš herojaus kuprinės
+    let at = Math.min(tr(d.need), Math.max(qAt, isFinite(rAll) ? rAll : qAt)); if (!isFinite(at)) at = now + 6 * 3600000; at = Math.max(at, now + 60000);
+    if (nw && isFinite(m) && m <= 20 && (v.waits || 0) < 3) { sitPut({ waits: (v.waits || 0) + 1 }); setStatus(`statyba baigsis po ${m} s – palaukiu`); return later(m + rand(1, 3), () => navTo('/dorf1.php')); }
+    setStatus(`„${name}“: ${qLen ? `eilė užpildyta (${qLen}${plusOn() ? ', su Plus' : ''})` : 'resursų dabar neužtenka'} – vėl galėsiu statyti ${hhmm(at)}`); return sitNextVil(at);
   }
   function sitLeave(note) { const x = sitV(); sitPut({ act: 1, st: 'grizta', tab: sitTab, ret: 0, until: Date.now() + 10 * 60000, note, ...(x.act ? {} : { man: 1, name: SIT.name, t0: Date.now(), own: 0, ownName: '' }) }); location.href = '/dorf1.php'; }
   function sitPanel() {
@@ -3264,11 +3271,11 @@ var AB_SKIP = (function () {
     const L = jget('sitList', []) || [], nm = sitName(), V = Object.entries(sitVils()), w = sitWhy(), lg = (jget('sitLog', []) || []).slice(-8).reverse();
     box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Pavadavimas – pavaduojamo žaidėjo kaimų kėlimas</b><button data-x style="${B}#467">✕</button></div>
       <div><button data-on style="${B}${sitOn() ? '#486' : '#777'}">Kelti${nm ? ' ' + esc(nm) : ''} kaimus: ${sitOn() ? 'ĮJUNGTA' : 'IŠJUNGTA'}</button> <button data-now style="${B}#a63">Aplankyti dabar</button></div>
-      <div style="margin:6px 0">Žaidėjas: ${L.length ? `<select data-nm>${L.map(n => `<option${n === nm ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : `<input data-nm value="${esc(nm)}" placeholder="žaidėjo vardas" style="width:140px">`} · ${sitOn() ? (w === null ? 'eisiu per artimiausią pertrauką' : esc(w)) : 'neinu'}</div>
+      <div style="margin:6px 0">Žaidėjas: ${L.length ? `<select data-nm>${L.map(n => `<option${n === nm ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>` : `<input data-nm value="${esc(nm)}" placeholder="žaidėjo vardas" style="width:140px">`} · ${sitOn() ? (w === null ? (sitNextNw() ? 'eisiu netrukus' : 'eisiu per artimiausią pertrauką') : esc(w)) : 'neinu'}</div>
       <div style="color:#486;min-height:14px">${esc(typeof msg === 'string' ? msg : '')}</div>
-      <div style="color:#555;margin-bottom:6px">Skriptas ten TIK stato. Aukso neleidžia, karių, resursų ir žinučių nesiunčia, nieko negriauna. Eina per savo pertrauką, todėl tavo kaimai nestovi.</div>
-      <table style="border-collapse:collapse;width:100%">${V.length ? '<tr><th align=left>Kaimas</th><th>Gyv.</th><th>Laukai vid.</th><th>Planas</th></tr>' + V.map(([d, x]) => `<tr style="border-top:1px solid #eee"><td>${esc(x.n)}${x.nw ? ' <b style="color:#a63">naujas</b>' : ''}</td><td align=center>${x.pop || '?'}</td><td align=center>${x.avg}</td><td><select data-m="${esc(d)}">${Object.entries(SIT_M).map(([k, t]) => `<option value="${k}"${(x.mode || 'lauk') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></td></tr>`).join('') : '<tr><td style="color:#777">Kaimai atsiras po pirmo apsilankymo.</td></tr>'}</table>
-      <div style="margin-top:8px"><b>Apsilankymai</b>${lg.length ? lg.map(e => `<div style="border-top:1px solid #eee;padding:3px 0"><b>${new Date(e.t).toLocaleDateString('lt-LT', { month: '2-digit', day: '2-digit' })} ${hhmm(e.t)}</b> – ${e.min} min., pradėta statybų: ${e.n}${e.w ? ` (${esc(e.w)})` : ''}<div style="color:#777;font-size:11px">${(e.a || []).map(esc).join('; ')}</div></div>`).join('') : '<div style="color:#777">Dar nebuvo.</div>'}</div>`;
+      <div style="color:#555;margin-bottom:6px">Skriptas ten TIK stato. Aukso neleidžia, karių, resursų ir žinučių nesiunčia, nieko negriauna. Užpildo eilę (su Travian Plus – ir papildomą vietą), išeina ir grįžta, kai eilė atsilaisvina.</div>
+      <table style="border-collapse:collapse;width:100%">${V.length ? '<tr><th align=left>Kaimas</th><th>Gyv.</th><th>Laukai vid.</th><th>Vėl statys</th><th>Planas</th></tr>' + V.map(([d, x]) => `<tr style="border-top:1px solid #eee"><td>${esc(x.n)}${x.nw ? ' <b style="color:#a63">naujas</b>' : ''}</td><td align=center>${x.pop || '?'}</td><td align=center>${x.avg}</td><td align=center>${x.mode !== 'skip' && x.at ? hhmm(x.at) : '–'}</td><td><select data-m="${esc(d)}">${Object.entries(SIT_M).map(([k, t]) => `<option value="${k}"${(x.mode || 'lauk') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></td></tr>`).join('') : '<tr><td style="color:#777">Kaimai atsiras po pirmo apsilankymo.</td></tr>'}</table>
+      <div style="margin-top:8px"><b>Apsilankymai</b>${lg.length ? lg.map(e => `<div style="border-top:1px solid #eee;padding:3px 0"><b>${new Date(e.t).toLocaleDateString('lt-LT', { month: '2-digit', day: '2-digit' })} ${hhmm(e.t)}</b> – ${e.min} min., pradėta statybų: ${e.n}${e.plus ? ' (yra Plus)' : ''}${e.w ? ` (${esc(e.w)})` : ''}<div style="color:#777;font-size:11px">${(e.a || []).map(esc).join('; ')}</div></div>`).join('') : '<div style="color:#777">Dar nebuvo.</div>'}</div>`;
     document.body.appendChild(box); const $ = s => box.querySelector(s);
     $('[data-x]').onclick = () => box.remove();
     $('[data-on]').onclick = () => { sitSet(!sitOn()); showSit(sitOn() ? 'Įjungta' : 'Išjungta'); };
@@ -3746,7 +3753,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         HC('oasisMaxLoss', 'Didžiausias sveikatos nuostolis kovoje (%)', 'prognozuojamas', OASIS_MAX_LOSS), HC('advMin', 'Nuotykiai – nuo sveikatos (%)', '', HERO_MIN_HEALTH),
         HC('adv', 'Nuotykiai', 'karžygys eina į nuotykius', HERO_ADVENTURES, true), HC('clear', 'Karžygys valo gynėjus', 'eina su kariais į valymą', HERO_CLEAR, true)]).concat([bH, bK].map(itemOf))],
       ['Statybos', [bB, bNW, bRoiT, bRoi, bOr, bVs].map(itemOf).concat(['bldFirstMin', 'hospDefLvl'].map(N))],
-      ['Pavadavimas', [bSiT, bSi].map(itemOf).concat(['sitPerDay', 'sitMaxMin', 'sitNewPop', 'sitNewLvl', 'sitNewMaxMin', 'sitNewEvery'].map(N))],
+      ['Pavadavimas', [bSiT, bSi].map(itemOf).concat(['sitGap', 'sitPerDay', 'sitMaxMin', 'sitNewPop', 'sitNewLvl'].map(N))],
       ['Dualas', [bDU, bDC, bDK].map(itemOf)],
       ['Skriptas', [bUp, bUpN, bDg, bRep].map(itemOf).concat([N('repHour')], [bRepN].map(itemOf))],
       ['Ekonomika', [b3, bCB, bMM, bMk, bHm, bN, b5].map(itemOf).concat([N('supMaxDist')])],
@@ -4232,6 +4239,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (!live) { jset('quiet', null); if (Date.now() < q.until + 10 * 60000 && !GM_getValue('chore', '')) { later(rand(3, 9), () => navTo('/dorf1.php')); return true; } return false; }
     const left = Math.max(3, (q.until - Date.now()) / 1000);
     if (onBreakNow() && sitDue(true)) { setStatus('pertrauka – einu pas pavaduojamą žaidėją'); later(rand(6, 25), sitGo); return true; }   // v24.20
+    if (onBreakNow() && sitOn()) { const iv = setInterval(() => { if (sitDue(true)) { clearInterval(iv); sitGo(); } }, 60000); }   // v24.21: eilė atsilaisvino pertraukos viduryje
     setStatus(q.why + (left > 60 ? ` · laukiu ramiame puslapyje iki ${hhmm(q.until)}` : ''));
     const back = () => { if (!enabled()) return; if (humanRecent(120000)) return later(60, back); GM_setValue('quiet', ''); GM_setValue('navTs', Date.now()); navTo(q.url); };
     later(left, back);
