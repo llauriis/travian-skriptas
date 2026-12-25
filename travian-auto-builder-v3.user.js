@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.60
+// @version      24.61
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.60';
+var AB_VER = '24.61';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -14708,7 +14708,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   } else if (!path.includes('dorf1')) {
     // Puslapį atidarė žmogus (ne skriptas): jei 3+ min. niekas nejuda ir darbo nėra – grįžtu į dorf1, kad botas nestovėtų
     let act = Date.now();
-    ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { act = Date.now(); }, { passive: true }));
+    ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => document.addEventListener(ev, e => { if (e.isTrusted && ev !== 'scroll') act = Date.now(); }, { passive: true }));
     const back = () => {
       if (!enabled()) return;
       const choreLive = !!GM_getValue('chore', '') && Date.now() - (GM_getValue('choreTs', 0) || 0) < 120000;   // pasenęs (nebaigtas) darbas negali laikyti puslapio amžinai
@@ -14723,21 +14723,23 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   if (path.includes('dorf1')) { GM_setValue('offSince', 0); }
   else if (!/^lobby\./.test(location.hostname)) {
     let actW = 0;
-    ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => document.addEventListener(ev, e => { if (e.isTrusted && Date.now() - actW > 5000) { actW = Date.now(); GM_setValue('lastAct', actW); } }, { passive: true, capture: true }));
-    const stuckChk = () => {
+    ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => document.addEventListener(ev, e => { if (e.isTrusted && ev !== 'scroll' && Date.now() - actW > 5000) { actW = Date.now(); GM_setValue('lastAct', actW); } }, { passive: true, capture: true }));
+    const stuckChk = first => {
       try {
         if (!enabled() || inPause() || onBreakNow()) return;
         const t = Date.now(), choreLive = !!GM_getValue('chore', '') && t - (GM_getValue('choreTs', 0) || 0) < 120000;
         let off = GM_getValue('offSince', 0) || 0;
         if (!off || choreLive || t - (GM_getValue('offSeen', 0) || 0) > 5 * 60000) off = t;       // nepertraukiamas buvimas ne dorf1 be darbo
         GM_setValue('offSince', off); GM_setValue('offSeen', t);
+        // v24.61: Susibūrimo vietą žaidimas perkrauna kaskart, kai grįžta būrys (gyvai 2026-12-26 00:54–01:06 – 14 kartų), ir kiekvienas perkrovimas nutraukia „grįžtu į dorf1“. Puslapis persikrovė, darbo nėra, žmogaus nėra – grįžtam iškart.
+        if (first === true && !choreLive && t - off > 25000 && t - (GM_getValue('lastAct', 0) || 0) > 3 * 60000) { later(rand(1, 3), () => { if (enabled() && !humanRecent(60000) && !(GM_getValue('chore', '') && Date.now() - (GM_getValue('choreTs', 0) || 0) < 120000)) { log('Sargas: žaidimas perkrovė puslapį be darbo – grįžtu į dorf1'); GM_setValue('navTs', Date.now()); navTo('/dorf1.php'); } }); }
         if (!choreLive && t - off > STUCK_OFF_MS && t - (GM_getValue('lastAct', 0) || 0) > 3 * 60000) {
           GM_setValue('offSince', 0); log('Sargas: >' + Math.round(STUCK_OFF_MS / 60000) + ' min. ne dorf1 be darbo (puslapis nuolat persikrauna) – grįžtu'); actLog('užstrigo ne dorf1 (' + path + ') – grįžtu į dorf1');
           navTo('/dorf1.php');
         }
       } catch (e) { er(e); }
     };
-    stuckChk(); setInterval(stuckChk, 30000);
+    stuckChk(true); setInterval(() => stuckChk(), 30000);
   }
   // Atidarytame puslapyje kartais paslenkam ir „pavartom“ pelę (nebalansuojantys įvykiai neskaičiuojami kaip žmogaus veikla sargui)
   if (!/^lobby\./.test(location.hostname)) {
