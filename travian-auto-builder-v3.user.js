@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.21
+// @version      24.30
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.21';
+var AB_VER = '24.30';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -274,6 +274,10 @@ var AB_SKIP = (function () {
     cqDefN: { d: 200, min: 0, max: 5000, g: 'Užgrobimas', l: 'Gynėjų į užimtą kaimą', h: 'iš artimiausio tavo kaimo; 0 – nesiųsti' },
     cqRange: { d: 40, min: 5, max: 200, g: 'Užgrobimas', l: 'Siūlomi kaimai – iki atstumo (lauk.)', h: 'nuo artimiausio tavo kaimo' },
     cqPop: { d: 150, min: 10, max: 1500, g: 'Užgrobimas', l: 'Siūlomi kaimai – nuo gyventojų', h: '' },
+    oxWeak: { d: 60, min: 5, max: 150, g: 'Oazės', l: 'Oazių prijungimas – silpnesnis žaidėjas iki (% tavo gyventojų)', h: 'aktyvių, bet mažesnių žaidėjų oazės; neaktyvių – visada' },
+    oxLoss: { d: 20, min: 1, max: 60, g: 'Oazės', l: 'Oazių prijungimas – didžiausi nuostoliai smūgyje (%)', h: 'skaičiuojama daugiau – nepuola' },
+    oxEsc: { d: 30, min: 0, max: 1000, g: 'Oazės', l: 'Oazių prijungimas – mažiausiai karių su karžygiu', h: '' },
+    oxMax: { d: 6, min: 1, max: 20, g: 'Oazės', l: 'Oazių prijungimas – daugiausia smūgių į vieną oazę', h: 'tada renkasi kitą ir praneša' },
     sitGap: { d: 15, min: 3, max: 240, g: 'Pavadavimas', l: 'Naujas kaimas – grįžti ne dažniau kaip kas (min.)', h: 'grįžta, kai atsilaisvina eilė; mažiau – greičiau auga, bet daugiau tavo laiko' },
     sitPerDay: { d: 4, min: 1, max: 24, g: 'Pavadavimas', l: 'Kiti kaimai – daugiausia kartų per dieną', h: 'grįžta, kai atsilaisvina eilė, bet ne dažniau' },
     sitMaxMin: { d: 8, min: 2, max: 30, g: 'Pavadavimas', l: 'Saugiklis – ilgiausias apsilankymas (min.)', h: 'dažniausiai užtrunka 1–3 min.' },
@@ -572,6 +576,7 @@ var AB_SKIP = (function () {
     HOSPITAL:     { gid: 46, cat: 2 },   // v22.83: Ligoninė (reikia Gyvenamojo 10 ir Akademijos 15) – visuose OFF ir HAMMER kaimuose
   };
   // v24.01: gydymas ir HAMMER apgulos išradimai – jungikliai „Nustatymuose“ (Kariai)
+  const oxOn = () => GM_getValue('oxOn', true) !== false;                // v24.30: oazių prijungimas (Karžygio namai plane)
   const healOn = () => GM_getValue('healOn', true) !== false, siegeOn = () => GM_getValue('siegeRes', true) !== false, hospDef = numGet('hospDefLvl');
   const HOSPITAL_LVL = 10;               // v22.83: iki kokio lygio kelti Ligoninę OFF / HAMMER kaimuose (1 lygis – anksti, likę – plano gale)
   // 1 lygio kaina (mediena, molis, geležis, grūdai) ir daugiklis lygiui – „pigaus užpildo“ palyginimui su laukiamu pastatu
@@ -627,7 +632,7 @@ var AB_SKIP = (function () {
   const ROLE_CAPS = {
     HAMMER: { SAWMILL: 0, BRICKYARD: 0, IRON_FOUNDRY: 0, EMBASSY: 0 },   // v21.68: Ambasada – tik resursiniuose (dev) kaimuose; off / hammer kaimuose neužimam vietos     // Hammer kaime gamybos bonus pastatų (be Malūno ir Kepyklos) nestatom – nei pagal planą, nei kaip užpildo
     // v22.04: GALUTINIS DEF kaimas pagal vartotoją (2026-11-24 19:51); niekas (planas, užpildai, „pilnas“ taisyklės) aukščiau nekelia. Gyvenamasis – RES_MAIN_MAX (11)
-    RESOURCE: { WAREHOUSE: 19, GRANARY: 19, SMITHY: 10, HERO_MANSION: 10, EMBASSY: 1, BARRACKS: 10, ACADEMY: hospDef > 0 ? 15 : 10, HOSPITAL: hospDef, RALLY: 10, TOWN_HALL: 10, RESIDENCE: 10, MARKET: 17, WALL: 13,   // v22.37: Kalvė 10 (legionieriai tobulinami iki 10); v22.35: pagal kaimą A – Turgus 17, Siena 13, Gyvenamasis 12
+    RESOURCE: { WAREHOUSE: 19, GRANARY: 19, SMITHY: 10, HERO_MANSION: oxOn() ? 15 : 10, EMBASSY: 1, BARRACKS: 10, ACADEMY: hospDef > 0 ? 15 : 10, HOSPITAL: hospDef, RALLY: 10, TOWN_HALL: 10, RESIDENCE: 10, MARKET: 17, WALL: 13,   // v22.37: Kalvė 10 (legionieriai tobulinami iki 10); v22.35: pagal kaimą A – Turgus 17, Siena 13, Gyvenamasis 12
                 SAWMILL: 5, BRICKYARD: 5, IRON_FOUNDRY: 5, GRAIN_MILL: 5, BAKERY: 5, STABLE: 0, WORKSHOP: 0, PALACE: 0, TRADE_OFFICE: 0, HORSE_TROUGH: 0 },
     RESOURCE_START: { EMBASSY: 0, STABLE: 7, SMITHY: 5, HORSE_TROUGH: 0, ACADEMY: 15, WALL: 15, RALLY: 10, TOWN_HALL: 1, BARRACKS: 10, MARKET: 15 },
   };
@@ -641,6 +646,8 @@ var AB_SKIP = (function () {
   const CROP_SKIP_WHEN_FULL = true, CROP_FULL_FILL = 0.75;
   const FILLER_MAX_LVL = 10;        // tik iki tokio lygio (pigūs)          // jei laisvų grūdų (+/val.) mažiau – skubiai kelti grūdų lauką, nepaisant plano
   // Bendra pirmo kaimo dalis po 2 kaimo (Unofficial Travian „Developing your first villages“ + karinis kaimas)
+  // v24.30: Karžygio namai – 1 lygis (oazių sąrašui pamatyti), 10 – jei šalia yra tinkama oazė, 15 – tik pastatytame kaime, kai pirma vieta užimta ir dar stovi laisva oazė (žr. oxStep)
+  const OX10 = oxOn() ? [{ b: 'HERO_MANSION', l: 1, ox: 1 }, { b: 'HERO_MANSION', l: 10, ox: 10 }] : [], OX15 = oxOn() ? [{ b: 'HERO_MANSION', l: 15, ox: 15 }] : [];
   const POST_SETTLE = [
     { f: 5 },
     { f: 6 }, { b: 'GRAIN_MILL', l: 2 }, { b: 'MAIN', l: 14 },
@@ -651,6 +658,7 @@ var AB_SKIP = (function () {
     { f: 10, only: [1], count: 1 }, { f: 10, only: [2], count: 1 }, { f: 10, only: [3], count: 1 }, { f: 10, only: [4], count: 1 },
     { b: 'SAWMILL', l: 3, gate: [1] }, { b: 'BRICKYARD', l: 3, gate: [2] }, { b: 'IRON_FOUNDRY', l: 3, gate: [3] }, { b: 'GRAIN_MILL', l: 5 }, { f: 10, only: [4], count: 1, needs: [[8, 5]] }, { b: 'BAKERY', l: 3, gate: [4], needs: [[8, 5], [15, 5]] },
     { f: 9 },
+    ...OX10,
     { b: 'MAIN', l: 20 },
     { f: 10 },
     { b: 'SAWMILL', l: 5, gate: [1] }, { b: 'BRICKYARD', l: 5, gate: [2] }, { b: 'IRON_FOUNDRY', l: 5, gate: [3] }, { f: 10, only: [4], count: 1, needs: [[8, 5]] }, { b: 'BAKERY', l: 5, gate: [4], needs: [[8, 5], [15, 5]] },
@@ -710,7 +718,7 @@ var AB_SKIP = (function () {
     { b: 'ACADEMY', l: 15 }, { b: 'HOSPITAL', l: 1 },                 // v22.83: Ligoninė – kiekviename OFF kaime
     { f: 7 },
     ...POST_SETTLE,
-    { b: 'HOSPITAL', l: HOSPITAL_LVL },
+    { b: 'HOSPITAL', l: HOSPITAL_LVL }, ...OX15,
   ];
   const PLAN_START = PLAN_START_X3;      // patikrintas planas – visiems serveriams (senasis x2 planas paliktas tik kaip atsarginis)
 
@@ -790,10 +798,11 @@ var AB_SKIP = (function () {
     { b: 'SMITHY', l: 1 },                                                             // Imperionas: Akademija 5 + Kalvė 1
     { f: 5, only: [4], count: 1 }, { b: 'GRAIN_MILL', l: 5 }, { b: 'BAKERY', l: 5, gate: [4], needs: [[8, 5]] }, { b: 'BARRACKS', l: 10 }, { b: 'SMITHY', l: 10 }, { b: 'RALLY', l: 5 },
     { b: 'ACADEMY', l: 15 }, { b: 'HOSPITAL', l: 1 },                 // v22.83: Ligoninė – kiekviename HAMMER kaime
+    ...OX10,
     ...(siegeOn() ? [{ b: 'WORKSHOP', l: 10 }] : []),                  // v24.01: taranams – Dirbtuvės 1, Ugninėms katapultoms – Dirbtuvės 10 ir Akademija 15
     { b: 'GRANARY', l: 15 }, { b: 'BARRACKS', l: 20 }, { b: 'SMITHY', l: 20 }, { b: 'MAIN', l: 20 },
     { b: 'RALLY', l: 10 }, { b: 'WALL', l: 15 }, { b: 'WAREHOUSE', l: 20 }, { b: 'GRANARY', l: 20 }, { b: 'MARKET', l: 15 },
-    { b: 'HOSPITAL', l: HOSPITAL_LVL },
+    { b: 'HOSPITAL', l: HOSPITAL_LVL }, ...OX15,
   ];
   // 3+ kaimai – RESURSINIAI (tavo gidas, su žaidimo reikalavimais, kurių gide nebuvo):
   //  Rotušei reikia Akademijos 10 (Akademijai – Kareivinių 3, joms – Susibūrimo vietos 1); Prekybos kontorai – Turgaus 20 IR Arklidės 10
@@ -823,7 +832,7 @@ var AB_SKIP = (function () {
     { b: 'RALLY', l: 10 }, { b: 'BARRACKS', l: 10 }, { b: 'EMBASSY', l: 1 },   // v22.31: DEF kareivinės iki 10 (buvo 8)
     { b: 'SMITHY', l: 5 }, { b: 'HERO_MANSION', l: 10 }, { b: 'MAIN', l: 12 },
     { b: 'WAREHOUSE', l: 19 }, { b: 'GRANARY', l: 19 }, { b: 'WALL', l: 13 }, { b: 'MARKET', l: 17 }, { b: 'SMITHY', l: 10 },   // v22.35: galutinis DEF kaimas = kaimas A (2026-11-29), tik Sandėlis 19; v22.37: Kalvė 10
-    ...(hospDef > 0 ? [{ b: 'ACADEMY', l: 15 }, { b: 'HOSPITAL', l: hospDef }] : []),   // v24.01 (tavo taisyklė 2026-12-25): Ligoninė ir DEF kaimuose – plano GALE
+    ...(hospDef > 0 ? [{ b: 'ACADEMY', l: 15 }, { b: 'HOSPITAL', l: hospDef }] : []), ...OX15,   // v24.01 (tavo taisyklė 2026-12-25): Ligoninė ir DEF kaimuose – plano GALE
   ];
   const PLAN_RESOURCE_OLD = [
     { b: 'MAIN', l: 10 },
@@ -862,7 +871,7 @@ var AB_SKIP = (function () {
   function abAlert(m) { if (rmHooked()) { RM_HOOK.toasts.push(String(m).slice(0, 400)); return; } return window.alert(m); }
   // Atidarytas skripto langas (Kariai, Fermos, Vietos) – skriptas laukia, kol uždarysi (bet ne ilgiau 10 min.), kad neperkrautų puslapio
   const uiOpen = () => {
-    const el = document.querySelector('#abTrain, #abFarms, #abSites, #abMkt, #abHero, #abStats, #abOrd, #abWv, #abOp, #abCq, #abSit, [data-rmwin]');   // v23.19: + telefonu atidarytas langas
+    const el = document.querySelector('#abTrain, #abFarms, #abSites, #abMkt, #abHero, #abStats, #abOrd, #abWv, #abOp, #abCq, #abSit, #abOx, [data-rmwin]');   // v23.19: + telefonu atidarytas langas
     if (!el) return false;
     if (!el.dataset.t) el.dataset.t = String(Date.now());
     return Date.now() - +el.dataset.t < 10 * 60000;
@@ -949,7 +958,7 @@ var AB_SKIP = (function () {
   let statusEl, paintStatus = () => {}, paintHmRef = () => {};
   function setStatus(t) { try { GM_setValue('lastStatus', { t: String(t).slice(0, 220), ts: Date.now(), r: ROLE, d: DID }); } catch (e) { er(e); } if (statusEl) paintStatus(); log(ROLE, DID, t); actLog(t); try { vset('lastSt', { t: String(t).slice(0, 220), ts: Date.now() }); } catch (e) { er(e); } }
   // ---- v23.37: ĮSPĖJIMAI – matomi pulte; jei nustatyta ntfy tema – ir push į telefoną (sugrupuoti, ne dažniau kaip kas ~45 s) ----
-  const ALERT_T = { report: 'Ataskaita', upd: 'Atnaujinimas', duo: 'Dualas', oasis: 'Oazės', prot: 'Apsauga baigėsi', wave: 'Bangos', stuck: 'Skriptas stovi', self: 'Savitikra', sit: 'Pavadavimas', cq: 'Užgrobimas', inc: 'PUOLIMAS', test: 'Bandymas' };
+  const ALERT_T = { report: 'Ataskaita', upd: 'Atnaujinimas', duo: 'Dualas', oasis: 'Oazės', prot: 'Apsauga baigėsi', wave: 'Bangos', stuck: 'Skriptas stovi', self: 'Savitikra', sit: 'Pavadavimas', ox: 'Oazės prijungimas', cq: 'Užgrobimas', inc: 'PUOLIMAS', test: 'Bandymas' };
   function alertPush(kind, text, key, ttlMin = 60) {
     try {
       const now = Date.now(), seen = jget('alertSeen', {}) || {}, k = kind + ':' + String(key || text).slice(0, 90);
@@ -1293,7 +1302,7 @@ var AB_SKIP = (function () {
     const safe = f => { try { return f(); } catch (e) { return 'klaida: ' + e.message; } }, vl = safe(ownVillageList), vs = Array.isArray(vl) ? vl : [];
     const hide = t => String(t).replace(/duo[A-Za-z0-9]{30,}/g, '***').split(String(GM_getValue('rmKey', '') || '\u0000')).join('***');
     const o = { t: now, v: AB_VER, w: W, br: /Edg\//.test(navigator.userAgent) ? 'Edge' : 'Chrome', why: hbWhy(), st: GM_getValue('lastStatus', null), duo: duoPart() ? { p: duoPart(), day: duoIsDay(), take: safe(duoTakeover), link: jget('duoLink', null), rem: jget('duoRemote', null) } : 0,
-      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), rep: safe(() => repText(24)), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
+      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), rep: safe(() => repText(24)), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0) }, ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
       al: (jget('alerts', []) || []).slice(-25), log: (jget('actLog', []) || []).slice(-220).map(e => [Math.round((now - (e.t || 0)) / 60000), e.d, String(e.s || '').slice(0, 170), e.n || 1]) };
     try {
       const raw = new Uint8Array(await new Response(new Blob([hide(JSON.stringify(o))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
@@ -1700,6 +1709,7 @@ var AB_SKIP = (function () {
     }
     if (!sendN) throw new Error('trūksta karių: bangoje 0 karių (ALL – namie nėra nė vieno)');
     if (!fm.querySelector(`input[name=eventType][value="${TT}"]`)) throw new Error('šios siuntimo rūšies forma nesiūlo');
+    if (l.redeploy && fm.querySelector('input[name=redeployHero]')) fd.set('redeployHero', '1');   // v24.30: „pakeisti karžygio gyvenvietę“ (patikrinta gyvai)
     fd.set('eventType', String(TT)); fd.set('x', String(TX)); fd.set('y', String(TY)); fd.set('villagename', '');
     const okb = fm.querySelector('button[name=ok]'); fd.set('ok', (okb && okb.value) || 'ok');
     const u1 = new URL(fm.getAttribute('action') || '/building', location.origin + '/'); u1.searchParams.set('newdid', l.did);
@@ -3285,6 +3295,159 @@ var AB_SKIP = (function () {
   }
   function sitSet(v) { GM_setValue('sitOn', !!v); if (v) { jset('sitNext', { at: Date.now() }); GM_setValue('sitFails', 0); if (!(jget('sitList', []) || []).length) sitQ().then(q => { jset('sitList', ((q.account || {}).sittings || []).map(x => x.player.name)); if (document.getElementById('abSit')) showSit(''); }).catch(er); } actLog('Nustatymas: Pavadavimas ' + (v ? 'ĮJUNGTA' : 'IŠJUNGTA')); }
 
+  // ===== v24.30: OAZIŲ PRIJUNGIMAS (tavo taisyklės 2026-12-25) =====
+  //  Karžygio namai 10 / 15 / 20 → 1 / 2 / 3 oazės ≤ 3 laukelių atstumu. Pulti turi KARŽYGIS iš to kaimo, kuriam oazė skirta – todėl jis persiunčiamas (varnelė „pakeisti gyvenvietę“) ir po darbo grąžinamas.
+  //  Kurias: laisvas, neaktyvių ir silpnesnių žaidėjų; pirmiausia grūdai, tada – daugiausia resursų per val. Savų, draugų, „nepulti“, TOP aljansų – niekada.
+  //  Namai: iki 10 – plane; iki 15 – tik plano gale, kai kaimas pastatytas ir šalia dar stovi laisva oazė. Ar oazė mūsų – žiūrima Karžygio namuose (patikrinta gyvai: #oasesOwned / #oasesSurround).
+  //  Oazes valyti kaip ir anksčiau gali kariai be karžygio; kol karžygis užimtas čia – jis nesiunčiamas nei į nuotykius, nei su armija (oxHold).
+  const oxPl = () => GM_getValue('oxPl', true) !== false, oxBack = () => GM_getValue('oxBack', true) !== false;
+  const oxInfo = did => (jget('oxInfo', {}) || {})[did] || null, oxJ = () => { const j = jget('oxJ', null); return j && j.st ? j : null; }, oxSet = o => { const j = o === null ? { st: '', ts: Date.now() } : { ...(oxJ() || {}), ...o }; jset('oxJ', j); return j; }, oxHm = () => (jget('oxHm', null) || {}).d || '', oxHmSet = d => jset('oxHm', { d: String(d || ''), ts: Date.now() });
+  const oxHold = () => { const j = oxJ(); return !!(oxOn() && j && j.hold && Date.now() - j.hold < 20 * 3600000); };
+  const oxSay = (m, k = 'b') => { actLog('OAZĖ: ' + m, k); jset('oxLog', (jget('oxLog', []) || []).concat([[Date.now(), m]]).slice(-25)); };
+  const oxSlots = l => (l >= 20 ? 3 : l >= 15 ? 2 : l >= 10 ? 1 : 0), oxKey = o => o.x + '|' + o.y, oxBad = o => ((jget('oxBad', {}) || {})[oxKey(o)] || {}).till > Date.now();
+  const oxBan = (o, h, why) => { const b = jget('oxBad', {}) || {}; for (const k of Object.keys(b)) if (b[k].till < Date.now()) delete b[k]; b[oxKey(o)] = { till: Date.now() + h * 3600000, why }; jset('oxBad', b); };
+  function oxParse(d) {                                                    // Karžygio namų puslapis → lygis, prijungtos ir prieinamos oazės
+    const b = d.querySelector('#build') || d, lvl = +((String(b.className || '').match(/level(\d+)/) || [])[1] || 0), N = e => clean((e || {}).textContent || '').replace(/\s+/g, ' ').trim();
+    if (!d.getElementById('oasesOwned') && !d.getElementById('oasesSurround')) return null;
+    const row = tr => { const a = tr.querySelector('.coords a, a[href*="x="]'), m = a && (a.getAttribute('href') || '').match(/x=(-?\d+)&(?:amp;)?y=(-?\d+)/), t = N(tr.querySelector('.coords') || tr).match(/\(\s*([-−]?\d+)\s*\|\s*([-−]?\d+)\s*\)/), xy = m || t; if (!xy) return null;
+      const res = [0, 0, 0, 0]; tr.querySelectorAll('.res .inlineIcon, .res i').forEach(e => { const i = e.matches('i') ? e : e.querySelector('i'), r = i && String(i.className).match(/\br([1-4])\b/); if (!r) return; const v = parseInt(N((i.closest('.inlineIcon') || i.parentElement)), 10); if (v) res[+r[1] - 1] = v; });
+      const pl = tr.querySelector('.nam a[href*="/profile/"]'); return { x: +String(xy[1]).replace('−', '-'), y: +String(xy[2]).replace('−', '-'), res, uid: pl ? +((pl.getAttribute('href') || '').match(/profile\/(\d+)/) || [])[1] || 0 : 0, pl: pl ? N(pl) : '', vil: pl ? N(tr.querySelector('.vil')) : '' }; };
+    return { lvl, own: [...d.querySelectorAll('#oasesOwned tbody tr')].map(row).filter(Boolean), av: [...d.querySelectorAll('#oasesSurround tbody tr')].map(row).filter(Boolean) };
+  }
+  function oxSave(did, p) { const a = jget('oxInfo', {}) || {}, vs = allVillages(); a[did] = { ...p, ts: Date.now() }; if (vs.length) for (const k of Object.keys(a)) if (!vs.includes(k)) delete a[k]; jset('oxInfo', a); }
+  function oxWho(o) {                                                      // null – galima; kitaip – kodėl ne
+    if (!o.uid) return null; if (o.pl && o.pl === (RAW.get(AVK, null) || {}).own) return 'tavo'; if (!oxPl()) return 'žaidėjo (išjungta)';
+    const F = Object.values(jget('farms', {}) || {}).filter(f => f.uid === o.uid), f0 = F[0] || { player: o.pl, uid: o.uid };
+    if (F.some(isMyAlly) || isMyAlly(f0)) return 'draugo'; if (!F.length) return 'žaidėjas nežinomas'; if (F.some(f => plBlocked(f))) return 'stiprus žaidėjas ar aljansas';
+    const st = F.map(f => farmStatus(f).st); if (st.some(s => s === 'NEAKTYVUS' || s === 'galbūt neaktyvus') && !st.includes('aktyvus')) return null;
+    const pop = F.reduce((a, f) => a + ((((f.hist || []).slice(-1)[0]) || [0, 0])[1] || 0), 0), me = ownVillageList().reduce((a, v) => a + popOf(v.did), 0);
+    return pop > 0 && me > 0 && pop <= me * numGet('oxWeak') / 100 ? null : `stipresnis (${pop} gyv.)`;
+  }
+  const oxBase = did => { const b = [0, 0, 0, 0]; for (const f of vgetOf(did, 'fldList', []) || []) if (f.gid >= 1 && f.gid <= 4) b[f.gid - 1] += (FIELD_PROD[Math.min(f.lvl || 0, 20)] || 0) * WSPEED; return b; };   // bazinė gamyba per val. (priedas skaičiuojamas nuo jos)
+  function oxBest(did) {                                                   // tinkamos oazės, geriausia pirma: grūdai, tada visa nauda; žaidėjo oazė – tik jei daug geresnė (×0,6)
+    const i = oxInfo(did); if (!i) return []; const b = oxBase(did), got = new Set(Object.values(jget('oxInfo', {}) || {}).flatMap(q => (q.own || []).map(oxKey)));   // kitam savo kaimui jau prijungta
+    return i.av.filter(o => !got.has(oxKey(o)) && !oxBad(o) && oxWho(o) === null).map(o => { const k = o.uid ? 0.6 : 1, g = o.res.map((p, r) => b[r] * p / 100); return { ...o, crop: Math.round(g[3] * k), gain: Math.round(g.reduce((a, v) => a + v, 0)), sc: Math.round(g.reduce((a, v) => a + v, 0) * k), pct: o.res[3] * k }; }).sort((a, b2) => b2.crop - a.crop || b2.pct - a.pct || b2.sc - a.sc || (a.uid ? 1 : 0) - (b2.uid ? 1 : 0));
+  }
+  function oxStep(l) {                                                     // ar plane kelti Karžygio namus (10 – yra ką imti; 15 – yra LAISVA oazė, o vieta jau užimta)
+    if (!oxOn()) return false; const i = oxInfo(DID); if (l <= 1) return true; if (!i) return false; const free = i.av.filter(o => !o.uid).length;
+    if (l <= 10) return i.own.length > 0 || oxBest(DID).length > 0; return i.own.length >= 1 && free > 0;
+  }
+  function oxChore() {                                                     // nueiti į Karžygio namus ir perskaityti oazes
+    if (!oxOn() || Date.now() < (vget('oxNext', 0) || 0) || !(((vget('blv', {}) || {})[37] || 0) > 0)) return false;
+    const i = oxInfo(DID), need = i && oxSlots(i.lvl) > i.own.length; vset('oxNext', Date.now() + (need ? rand(150, 240) : rand(600, 840)) * 60000); startChore('oxScan', '/build.php?gid=37'); return true;
+  }
+  async function onOxScan() {
+    GM_setValue('chore', ''); await sleep(rand(2000, 4500)); const p = oxParse(document);
+    if (!p) { setStatus('Karžygio namų oazių sąrašo nerasta'); return finishChore(); }
+    oxSave(DID, p); const b = oxBest(DID); log('Oazės šalia:', p.av.length, 'prijungta', p.own.length, 'lygis', p.lvl); setStatus(`Karžygio namai ${p.lvl}: prijungta ${p.own.length}/${oxSlots(p.lvl)}, tinkamų oazių ${b.length}`); finishChore();
+  }
+  // ---- variklis ----
+  const oxDef = u => (ANIMALS['u' + u] ? ANIMALS['u' + u].d : [UNIT_DEF_INF[u] || 70, UNIT_DEF_CAV[u] || 70]);
+  function oxFight(tr, def, hero, dHero, owned) {                          // paprastas puolimas: { A, D, loss, win }
+    let AI = 0, AC = HERO_MOUNTED ? hero : 0, dI = 0, dC = 0; if (!HERO_MOUNTED) AI += hero; for (const [u, n] of Object.entries(tr)) { if (!CQ_ATT[u]) continue; if (CQ_CAV[u]) AC += n * CQ_ATT[u]; else AI += n * CQ_ATT[u]; }
+    for (const [u, n] of def) { const d = oxDef(u); dI += n * d[0]; dC += n * d[1]; } if (dHero) { dI += 2500; dC += 2500; }
+    const A = AI + AC, D = (10 + (A ? (dI * AI + dC * AC) / A : dI)) * (owned ? 1.2 : 1.1); return { A, D, win: A > D, loss: A > D ? Math.pow(D / A, 1.5) : 1 };
+  }
+  function oxArmy(av, def, hero, dHero, owned) {                           // mažiausias būrys, kuris laimi pigiai
+    const U = ['t5', 't6', 't3', ...(GM_getValue('defRaid', true) !== false ? ['t1'] : [])].filter(u => (av[u] || 0) > 0), esc = numGet('oxEsc'), lim = numGet('oxLoss') / 100; let ok = null;
+    for (const q of [0.05, 0.1, 0.2, 0.35, 0.5, 0.75, 1]) { const m = {}; let n = 0; for (const u of U) { const k = Math.floor(av[u] * q); if (k > 0) { m[u] = k; n += k; } } if (n < esc && q < 1) continue; const f = oxFight(m, def, hero, dHero, owned); if (f.win && f.loss <= lim) { ok = { tr: m, n, f }; if (f.loss <= 0.04) break; } }
+    return ok;
+  }
+  async function oxTile(x, y) {
+    const r = await gameFetch('/api/v1/map/tile-details', 'POST', { x, y }), d = document.createElement('div'); d.innerHTML = ((await r.json()) || {}).html || ''; const h = clean((d.querySelector('h1') || {}).textContent || ''), pl = d.querySelector('a[href*="/profile/"]'), al = d.querySelector('a[href*="/alliance/"]'), an = [], ti = d.querySelector('#troop_info');
+    if (ti && !pl) for (const tr of ti.querySelectorAll('tr')) { const i = tr.querySelector('[class*="u3"], [class*="u40"]'), m = i && String(i.className).match(/\bu(3\d|40)\b/), n = parseInt(clean((tr.querySelector('td:nth-child(2), .val') || {}).textContent || '').replace(/\D/g, ''), 10) || 0; if (m && n) an.push([+m[1], n]); }
+    return { ok: /oaz|oasis|oase/i.test(h), free: !pl, uid: +(((pl && pl.getAttribute('href')) || '').match(/profile\/(\d+)/) || [])[1] || 0, player: clean((pl || {}).textContent || '').trim(), ally: clean((al || {}).textContent || '').trim(), an };
+  }
+  async function oxHero() {                                                // karžygis: namų kaimas, ar namie, sveikata (iš žaidimo; patikrinta gyvai)
+    const j = await (await gameFetch('/api/v1/hero/v2/screen/attributes', 'GET')).json(); heroHomeFromApi(j); const s = (j && j.heroState) || {}, t = s.status || {}, home = String((s.homeVillage || {}).id || ''), hp = Math.round((j.hero || {}).health || 0); if (!home) throw new Error('karžygio būsenos neperskaičiau');
+    return { home, hp, dead: !!s.isRegenerating || hp <= 0, at: !!(t.inVillage && String(t.inVillage.id) === home && !t.onWayTo) };
+  }
+  const oxPick = home => {                                                 // kuriam kaimui dabar imti oazę: pirma – kur karžygis gyvena, tada didžiausia nauda
+    const L = ownVillageList().map(v => { const i = oxInfo(v.did); if (!i || Date.now() - i.ts > 26 * 3600000 || oxSlots(i.lvl) <= i.own.length) return null; const t = oxBest(v.did)[0]; return t ? { v, t } : null; }).filter(Boolean);
+    return L.sort((a, b) => (b.v.did === home) - (a.v.did === home) || b.t.crop - a.t.crop || b.t.sc - a.t.sc)[0] || null;
+  };
+  async function oxSend(did, to, troops, type, redeploy) { const pr = await wavePrep({ x: to.x, y: to.y, type, cat1: 99, cat2: 0 }, { did, troops, redeploy }); if (redeploy && !/(?:^|&)redeployHero=1(?:&|$)/.test(pr.body)) throw new Error('forma nesiūlo pakeisti karžygio gyvenvietės'); const r = await waveFire(pr); if (!r.ok) throw new Error('neišsiųsta (' + r.status + ')'); return Date.now() + pr.dur * 1000; }
+  async function oxLook(did) { const p = oxParse(await cqDoc(`/build.php?newdid=${did}&gid=37`)); if (!p) throw new Error('Karžygio namų neperskaičiau'); oxSave(did, p); return p; }
+  const oxEnd = (why, k) => { const j = oxJ() || {}; oxSet(null); if (why) oxSay(why, k); GM_setValue('oxIdle', Date.now() + rand(4, 9) * 60000); return j; };
+  async function oxStepRun() {
+    const now = Date.now(), vs = ownVillageList(), V = d => vs.find(v => v.did === String(d)); let j = oxJ(); const nx = m => oxSet({ next: Date.now() + m * 60000 });
+    if (!j) {
+      if (now < (GM_getValue('oxIdle', 0) || 0)) return; GM_setValue('oxIdle', now + rand(8, 15) * 60000);
+      const home = String(GM_getValue('heroHomeDid', '') || ''), p = oxPick(home), h0 = oxHm();
+      if (!p) { if (h0 && h0 !== home && V(h0) && oxBack()) { const h = await oxHero(); if (h.home === h0) { oxHmSet(''); return; } oxSet({ st: 'grizta', did: h0, hold: now, t0: now, next: 0 }); } else if (h0 === home) oxHmSet(''); return; }
+      oxSet({ st: 'tikrina', did: p.v.did, x: p.t.x, y: p.t.y, uid: p.t.uid, pl: p.t.pl, res: p.t.res, gain: p.t.gain, t0: now, tries: 0, next: 0 }); oxSay(`renkuosi ${p.t.x}|${p.t.y} kaimui „${p.v.name}“ (${p.t.res.map((r, i) => r ? `${resName[i]} +${r} %` : '').filter(Boolean).join(', ')}${p.t.uid ? `, dabar ${p.t.pl}` : ', laisva'}; ~+${p.t.gain}/val.)`); return;
+    }
+    if (now < (j.next || 0)) return; const v = V(j.did), T = { x: j.x, y: j.y }, nm = `${j.x}|${j.y}`; if (!v) return oxEnd('kaimo nebėra', 'w');
+    if (now - j.t0 > 24 * 3600000) { if (j.st !== 'grizta') oxBan(T, 24, 'per ilgai'); return oxEnd(`${j.st === 'grizta' ? 'karžygio grąžinti' : nm + ' užimti'} per parą nepavyko – atleidžiu karžygį`, 'w'); }
+    if (j.st === 'grizta') {
+      const h = await oxHero(); if (h.home === j.did) { if (!h.at) return nx(5); oxHmSet(''); return oxEnd(`karžygis grįžo gyventi į „${v.name}“`); }
+      if (!h.at || h.dead) return nx(4); const at = await oxSend(h.home, v, { t11: 1 }, 5, true); oxSay(`karžygis grįžta gyventi į „${v.name}“, bus ${hhmm(at)}`); return oxSet({ next: at + 60000 });
+    }
+    if (Object.values(jget('incoming', {}) || {}).some(a => a > now && a < now + 4 * 3600000)) { oxSet({ why: 'artėja puolimas – laukiu' }); return nx(10); }
+    if (j.st === 'tikrina' || j.st === 'zvalgo') {
+      const t = await oxTile(j.x, j.y); if (!t.ok) { oxBan(T, 72, 'ne oazė'); return oxEnd(nm + ': čia ne oazė', 'w'); }
+      const w = oxWho({ ...T, uid: t.uid, pl: t.player }) || (t.uid && isMyAlly({ player: t.player, ally: t.ally }) ? 'draugo' : null); if (w) { oxBan(T, 48, w); return oxEnd(`${nm} netinka – ${w}`, 'w'); }
+      if (t.free) return oxSet({ st: 'herojus', uid: 0, pl: '', def: t.an, dH: false, hold: now, why: '', next: 0 });
+      if (!j.spy) {                                                         // žaidėjo oazė – pirma žvalgai
+        for (const q of [v, ...vs.filter(z => z.did !== v.did && z.x != null && Math.hypot(z.x - j.x, z.y - j.y) < 25)].slice(0, 4)) { let av; try { av = await waveAvail(q.did); } catch (e) { continue; } const n = Math.min(av.t4 || 0, numGet('cqScouts')); if (n < 1) continue;
+          const pr = await wavePrep({ x: j.x, y: j.y, type: 4, cat1: 99, cat2: 0 }, { did: q.did, troops: { t4: n } }), b = new URLSearchParams(pr.body); b.delete('troops[0][scoutTarget]'); b.set('troops[0][scoutTarget]', '1'); pr.body = b.toString(); const r = await waveFire(pr); if (!r.ok) throw new Error('žvalgai neišsiųsti');
+          const at = Date.now() + pr.dur * 1000; oxSay(`${nm}: žvalgai (${n}) iš „${q.name}“, bus ${hhmm(at)}`); return oxSet({ st: 'zvalgo', spy: at, next: at + 90000 }); }
+        oxBan(T, 12, 'nėra žvalgų'); return oxEnd(`${nm}: žaidėjo oazė, o laisvų žvalgų nėra – renkuosi kitą`, 'w');
+      }
+      const r = (await cqReports('scouting', T, j.spy, j.spy + 120000)).pop(); if (!r || r.bad) { if (!r && (j.spyW || 0) < 4) { oxSet({ spyW: (j.spyW || 0) + 1 }); return nx(3); } oxBan(T, 24, 'gynėjų nematyti'); return oxEnd(`${nm}: gynėjų nepamačiau – renkuosi kitą`, 'w'); }
+      oxSay(`${nm}: gynėjų ${r.def.reduce((a, q) => a + q[1], 0)}${r.hero ? ' + karžygys' : ''}`); return oxSet({ st: 'herojus', uid: t.uid, pl: t.player, def: r.def, dH: !!r.hero, hold: now, why: '', next: 0 });
+    }
+    if (j.st === 'herojus') {
+      const h = await oxHero(); if (h.dead) { oxSet({ why: 'karžygis žuvęs' }); return nx(30); } if (!h.at) { oxSet({ why: 'laukiu, kol karžygis grįš' }); return nx(3); }
+      const min = Math.max(30, hc().oasisMin); if (h.hp < min) { oxSet({ why: `karžygio sveikata ${h.hp} % < ${min} %` }); return nx(20); }
+      if (h.home !== j.did) {
+        const av0 = await waveAvail(j.did), a0 = oxArmy(av0, j.def, GM_getValue('heroAttack', 0) || 0, j.dH, !!j.uid); if (!a0) { oxBan(T, 8, 'trūksta karių'); return oxEnd(`${nm}: „${v.name}“ neturi pakankamai karių namie – karžygio nesiunčiu, bandysiu vėliau`, 'w'); }   // netempiam karžygio veltui
+        if (!oxHm()) oxHmSet(h.home); const at = await oxSend(h.home, v, { t11: 1 }, 5, true); oxSay(`karžygis persikelia iš „${(V(h.home) || {}).name || h.home}“ į „${v.name}“, bus ${hhmm(at)}`); alertPush('ox', `karžygis keliauja į „${v.name}“ užimti oazės ${nm}, bus ${hhmm(at)}`, 'oxmove' + j.did, 60); return oxSet({ why: '', next: at + 60000 });
+      }
+      const t = await oxTile(j.x, j.y); if (t.uid !== (j.uid || 0)) return oxSet({ st: 'tikrina', spy: null, next: 0 }); const def = t.free ? t.an : j.def, av = await waveAvail(j.did), a = oxArmy(av, def, GM_getValue('heroAttack', 0) || 0, j.dH, !!j.uid);
+      if (!(av.t11 > 0)) { oxSet({ why: 'karžygio šiame kaime dar nėra' }); return nx(3); }
+      if (!a) { const w = (j.weak || 0) + 1; oxSet({ weak: w, why: 'namie per mažai karių saugiam smūgiui' }); if (w >= 12) { oxBan(T, 12, 'trūksta karių'); return oxEnd(`${nm}: per silpna armija – renkuosi kitą`, 'w'); } return nx(15); }
+      let at; try { at = await oxSend(j.did, T, { ...a.tr, t11: 1 }, 3); } catch (e) { if (!/forma nesiūlo|patvirtinimo žingsnio/.test(e.message)) throw e; at = await oxSend(j.did, T, { ...a.tr, t11: 1 }, 4); }
+      heroAttackSent(); oxSay(`${nm}: karžygis ir ${a.n} karių iš „${v.name}“, atvyks ${hhmm(at)} (nuostoliai ~${Math.round(a.f.loss * 100)} %)`); return oxSet({ st: 'smugis', sent: a.tr, land: at, dur: at - now, tries: (j.tries || 0) + 1, weak: 0, why: '', next: at + 45000 });
+    }
+    if (j.st === 'smugis') {
+      const p = await oxLook(j.did), got = p.own.find(o => o.x === j.x && o.y === j.y);
+      if (got) { GM_setValue('oxIdle', 0); alertPush('ox', `Oazė ${nm} prijungta prie „${v.name}“ (${j.res.map((r, i) => r ? `${resName[i]} +${r} %` : '').filter(Boolean).join(', ')})`, 'oxgot' + nm, 60); oxEnd(`✔ ${nm} prijungta prie „${v.name}“`); GM_setValue('oxIdle', 0); return; }
+      const r = await cqReports('offensive', T, j.land, j.land + 120000).then(a => a.pop()).catch(() => null), S = r ? r.sent.slice(0, 10).reduce((a, b) => a + b, 0) : 0, D = r ? r.dead.slice(0, 10).reduce((a, b) => a + b, 0) : 0;
+      if (S && D / S >= 0.5) { oxBan(T, 48, 'dideli nuostoliai'); return oxEnd(`${nm}: žuvo ${D} iš ${S} – nebepuolu`, 'w'); }
+      if (j.tries >= numGet('oxMax')) { oxBan(T, 48, 'neprijungta'); alertPush('ox', `Oazės ${nm} per ${j.tries} smūgius prijungti nepavyko`, 'oxfail' + nm, 60); return oxEnd(`${nm}: po ${j.tries} smūgių dar ne mūsų – renkuosi kitą`, 'w'); }
+      oxSay(`${nm}: dar neprijungta (smūgis ${j.tries})${r && r.loy != null ? `, lojalumas ${r.loy}` : ''} – kartosiu`); return oxSet({ st: 'herojus', next: j.land + j.dur + 30000 });
+    }
+    return oxEnd('nežinoma būsena', 'w');
+  }
+  async function oxTick(force) {
+    if (!oxOn() || cqBusy || lobbyHost || !enabled() || waveBusy() || duoGate() === true || inPause()) return false; const now = Date.now(), j = oxJ();
+    if (!force && GM_getValue('chore', '') && now - (GM_getValue('choreTs', 0) || 0) < 120000) return false;
+    if (j ? now < (j.next || 0) : now < (GM_getValue('oxIdle', 0) || 0)) return false; if (wavesActive() && (!j || !j.hold)) return false;   // bangos svarbiau
+    if (now - (GM_getValue('cqLock', 0) || 0) < 90000) return false; GM_setValue('cqLock', now); cqBusy = true;
+    try { await oxStepRun(); const k = oxJ(); if (k && k.errN) oxSet({ errN: 0 }); } catch (e) { const k = oxJ(); if (k) { const n = (k.errN || 0) + 1; oxSet({ errN: n, why: 'klaida: ' + e.message, next: Date.now() + Math.min(30, 4 * n) * 60000 }); actLog(`OAZĖ ${k.x || ''}|${k.y || ''}: ${e.message} – bandysiu vėliau`, 'w'); if (n >= 6) { if (k.x != null) oxBan(k, 24, e.message); alertPush('ox', 'sustojau: ' + e.message, 'oxerr', 120); oxEnd(''); } } else er(e); }
+    finally { if (oxJ() || j) { try { await fetch(`/dorf1.php?newdid=${DID}`, { credentials: 'include' }); } catch (e) { er(e); } } GM_setValue('cqLock', 0); cqBusy = false; }
+    return true;
+  }
+  // ---- langas ----
+  const OX_ST = { tikrina: 'tikrinu oazę', zvalgo: 'laukiu žvalgų', herojus: 'ruošiu karžygį', smugis: 'karžygis puola', grizta: 'karžygis grįžta namo' };
+  function showOx(msg) {
+    const old = document.getElementById('abOx'); if (old) { old.remove(); if (typeof msg !== 'string') return; }
+    const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'), B = 'border:0;border-radius:4px;padding:4px 8px;color:#fff;cursor:pointer;font-weight:bold;background:', rs = r => r.map((p, i) => p ? `${resName[i]} +${p} %` : '').filter(Boolean).join(', ');
+    const box = document.createElement('div'); box.id = 'abOx'; box.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #584;border-radius:8px;padding:10px;max-height:80vh;overflow:auto;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4);width:580px;max-width:96vw';
+    const j = oxJ(), vs = ownVillageList(), nm = d => (vs.find(v => v.did === String(d)) || {}).name || d;
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Oazių prijungimas</b><button data-x style="${B}#584">✕</button></div>
+      <div><button data-on style="${B}${oxOn() ? '#486' : '#777'}">Oazių prijungimas: ${oxOn() ? 'ĮJUNGTA' : 'IŠJUNGTA'}</button> <button data-pl style="${B}${oxPl() ? '#46a' : '#777'}">Ir neaktyvių / silpnesnių žaidėjų: ${oxPl() ? 'TAIP' : 'NE'}</button> <button data-bk style="${B}${oxBack() ? '#46a' : '#777'}">Karžygį grąžinti: ${oxBack() ? 'TAIP' : 'NE'}</button></div>
+      <div style="color:#486;min-height:14px;margin:4px 0">${esc(typeof msg === 'string' ? msg : '')}</div>
+      <div style="margin-bottom:6px"><b>Dabar:</b> ${j ? `${esc(OX_ST[j.st] || j.st)} – ${j.x != null ? `${j.x}|${j.y} → ` : ''}„${esc(nm(j.did))}“${j.why ? ` (${esc(j.why)})` : ''}${j.next > Date.now() ? `, toliau ${hhmm(j.next)}` : ''} <button data-stop style="${B}#a44;padding:2px 6px">Atšaukti</button>` : 'nieko – laukiu Karžygio namų 10 lygio arba laisvos vietos'}</div>
+      ${vs.map(v => { const i = oxInfo(v.did), b = oxBest(v.did).slice(0, 4); return `<div style="border-top:1px solid #ddd;padding:5px 0"><b>${esc(v.name)}</b> – ${i ? `Karžygio namai ${i.lvl}, prijungta ${i.own.length}/${oxSlots(i.lvl)}${i.own.length ? ` (${i.own.map(o => `${o.x}|${o.y} ${rs(o.res)}`).map(esc).join('; ')})` : ''}` : 'dar neskaityta (reikia Karžygio namų)'}${b.length ? `<div style="color:#555">${b.map((o, k) => `${k ? '' : '→ '}${o.x}|${o.y}: ${esc(rs(o.res))}${o.gain ? ` (~+${o.gain}/val.)` : ''}, ${o.uid ? 'žaidėjo ' + esc(o.pl) : 'laisva'} <button data-ban="${oxKey(o)}" style="border:1px solid #ccc;background:#fff;border-radius:4px;cursor:pointer;font-size:10px">neimti</button>`).join('<br>')}</div>` : ''}</div>`; }).join('')}
+      <div style="margin-top:8px"><b>Žurnalas</b>${(jget('oxLog', []) || []).slice(-10).reverse().map(e => `<div style="border-top:1px solid #eee;padding:2px 0">${hhmm(e[0])} ${esc(e[1])}</div>`).join('') || '<div style="color:#777">Dar nieko.</div>'}</div>`;
+    document.body.appendChild(box); const $ = s => box.querySelector(s), tg = (k, f) => () => { GM_setValue(k, !f()); actLog(`Nustatymas: ${k === 'oxOn' ? 'Oazių prijungimas' : k === 'oxPl' ? 'Žaidėjų oazės' : 'Karžygį grąžinti'} ${f() ? 'ĮJUNGTA' : 'IŠJUNGTA'}`); showOx('Išsaugota'); };
+    $('[data-x]').onclick = () => box.remove(); $('[data-on]').onclick = tg('oxOn', oxOn); $('[data-pl]').onclick = tg('oxPl', oxPl); $('[data-bk]').onclick = tg('oxBack', oxBack);
+    if ($('[data-stop]')) $('[data-stop]').onclick = () => { if (j && j.x != null) oxBan(j, 24, 'atšaukei'); oxEnd('atšaukei', 'w'); showOx('Atšaukta'); };
+    box.querySelectorAll('[data-ban]').forEach(b => { b.onclick = () => { const [x, y] = b.dataset.ban.split('|'); oxBan({ x: +x, y: +y }, 24 * 60, 'pažymėjai „neimti“'); showOx('Neimsiu ' + b.dataset.ban); }; });
+  }
+
   // v23.21: telefono Operacijos forma – atsakymai į <db>/p/<raktas>/opq
   async function rmOpCmd(c) {
     const out = { cid: c.cid || '', ts: Date.now(), kind: c.c, ok: true, msg: '', data: null };
@@ -3633,6 +3796,7 @@ var AB_SKIP = (function () {
     const bHeal = mkT('Gydyti sužeistus (Ligoninė)', healOn, v => GM_setValue('healOn', v)), bSiege = mkT('HAMMER: mūradaužių ir katapultų išradimai', siegeOn, v => GM_setValue('siegeRes', v));
     const bCqT = mkT('Užgrobimas', cqOn, v => GM_setValue('cqOn', v)), bCqN = mkT('Užgrobimas ir naktį', cqNight, v => GM_setValue('cqNight', v)), bCq = mkL('Užgrobimas (eilė, senatoriai)', () => showCq());   // v24.10
     const bSiT = mkT('Kelti pavaduojamo žaidėjo kaimus', sitOn, sitSet), bSi = mkL('Pavadavimas (kaimai, apsilankymai)', () => showSit());   // v24.20
+    const bOxT = mkT('Oazių prijungimas', oxOn, v => GM_setValue('oxOn', v)), bOxP = mkT('Prijungti ir žaidėjų oazes (neaktyvių, silpnesnių)', oxPl, v => GM_setValue('oxPl', v)), bOxB = mkT('Po oazės karžygį grąžinti', oxBack, v => GM_setValue('oxBack', v)), bOx = mkL('Oazių prijungimas (sąrašas, eiga)', () => showOx());   // v24.30
     const bSgT = mkT('Nuolatiniai reidai', sgOn, v => GM_setValue('sgOn', v)), bSgL = mkL('Ar verta investuoti (skaičiuoklė)', () => showSg());
     const bHuL = mkL('Ką tik nustoję žaisti', () => showHunt()), bUpN = mkL('Tikrinti atnaujinimą dabar', async () => { abAlert(await updCheck(true)); }), bRoi = mkL('Kas greičiau atsiperka', () => showRoi()), bRepN = mkL('Siųsti ataskaitą dabar', () => { const t = repText(12); alertPush('report', t, 'man' + Date.now(), 0); alertFlush(true); abAlert(t + (GM_getValue('ntfyTopic', '') ? '' : '\n\nĮ telefoną neišsiųsta: pulte nenustatyta pranešimų (ntfy) tema.')); });
     const bErr = document.createElement('button'); bErr.textContent = 'Klaidos (ką skriptas nutylėjo)'; bErr.style.cssText = bLog.style.cssText; bErr.onclick = () => showErrs();   // v23.87
@@ -3723,7 +3887,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bAP, 'Pulti aktyvius', 'home'), T(bRb, 'Reidų planuotojas', 'coin'), T(bHu, 'Neaktyvių medžioklė', 'home'), L(bHuL, 'Ką tik nustoję žaisti'), T(bSgT, 'Nuolatiniai reidai', 'home'), L(bSgL, 'Ar verta investuoti'), T(bSm, 'Reidai pagal pilnumą', 'tree'), T(bGC, 'Aukso klubas', 'coin'),
         S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas 20–40 min.', /PILNAS/]]),
         L(bQty, 'Karių kiekiai reiduose'), L(b8), L(b9), L(bExp), L(bNo), L(bRs)]],
-      ['Karžygys', [T(bHS, 'Šalmai treniruojant', 'shield'), S(bHP, 'Karžygio taškai', [['Atack', /ATACK/], ['Deff', /DEFF/]]), S(b2, 'Hero resursų gamyba', [['Rankinis', /RANKINIS/], ['Auto', /AUTO/]]), L(bH), L(bK)]],
+      ['Karžygys', [T(bOxT, 'Oazių prijungimas', 'tree'), T(bOxP, 'Prijungti ir žaidėjų oazes', 'home'), T(bOxB, 'Po oazės karžygį grąžinti', 'shield'), L(bOx), T(bHS, 'Šalmai treniruojant', 'shield'), S(bHP, 'Karžygio taškai', [['Atack', /ATACK/], ['Deff', /DEFF/]]), S(b2, 'Hero resursų gamyba', [['Rankinis', /RANKINIS/], ['Auto', /AUTO/]]), L(bH), L(bK)]],
       ['Ekonomika', [T(b3, 'Reklamos pagreitis', 'play'), T(bCB, 'Grūdų pirkimas turguje', 'cart'), S(bMM, 'Turgavietė', [['Išj', /: IŠJUNGTA/], ['Tik siuntimai', /TIK SIUNTIMAI/], ['Įj', /: ĮJUNGTA/]]), L(bMk), L(bHm), L(bN), L(b5)]],
       ['Žurnalai', [L(bSt), L(bE), L(bLog), L(bTm), L(bUt), L(bTr), L(bRm), L(bErr)]],
     ];
@@ -3745,6 +3909,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         Q('vlEvMin', '„Kaimai“ reidai – kas nuo (min.)', 'fermų sąrašas „Kaimai“', () => vlEvery()[0], VL_FULL_EVERY[0], 1, 1440),
         Q('vlEvMax', '„Kaimai“ reidai – iki (min.)', 'atsitiktinai tarp „nuo“ ir „iki“', () => vlEvery()[1], VL_FULL_EVERY[1], 1, 1440)]).concat([b8, b9, bNo, bRs].map(itemOf))],
       ['Oazės', [b4, b7].map(itemOf).concat(['armyProfitPct', 'oaPLH', 'oaPLMin', 'animalGrow', 'armyMaxMin', 'oaWaitH', 'cageTopN'].map(N))],
+      ['Oazių prijungimas', [bOxT, bOxP, bOxB, bOx].map(itemOf).concat(['oxWeak', 'oxLoss', 'oxEsc', 'oxMax'].map(N))],
       ['Kaimai / fermos', ['sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'utilMin'].map(N).concat([bSgT, bSgL, bUt].map(itemOf))],
       ['Kariai', [bPN, bNA, bD, bSA, b6, bHeal, bSiege, bWv, bOp].map(itemOf).concat([{ k: 'opt', key: 'offPref', label: 'OFF kaimai – kokius karius gaminti', h: '50/50 – resursai po lygiai EI ir legionieriams', d: 'eq', opts: OFF_PREF, get: offPref }, N('offMainPct'), N('offTrainShare'), N('offTrainPop')])],
       ['Užgrobimas', [bCqT, bCqN, bCq].map(itemOf).concat(['cqLoss', 'cqEsc', 'cqScouts', 'cqMax', 'cqDefN', 'cqRange', 'cqPop'].map(N))],
@@ -3947,7 +4112,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   //  Ryšys – per Firebase (/duo/<paskyra>): abu profiliai paskyrą atpažįsta patys (pasaulis + mažiausias kaimo ID) – nieko jungti nereikia.
   //  Nustatymai (rolės, jungikliai, užsakymai, kariai, reidai) – iš kitos dalies: mygtuku ir automatiškai pamainos pradžioje. Bangos / operacijos – NEkopijuojamos.
   const DUO_GAP_MIN = [20, 80], DUO_PUB_MIN = 5, DUO_STALE_MIN = 15;
-  const DUO_GM = ['sitOn', 'sitName', 'cqOn', 'cqNight', 'healOn', 'siegeRes', 'sgOn', 'rbOn', 'huntOn', 'ntfyTopic', 'repHour', 'offPref', 'roiPlan', 'smartTime', 'rep12', 'buildOn', 'cagesOn', 'cropBuyOn', 'defRaid', 'emptyRaid', 'goldClub', 'helmSwap', 'heroAutoRes', 'nightArmy', 'nightWork', 'offRecv', 'preNightOn', 'richAny', 'actRaid',
+  const DUO_GM = ['oxOn', 'oxPl', 'oxBack', 'sitOn', 'sitName', 'cqOn', 'cqNight', 'healOn', 'siegeRes', 'sgOn', 'rbOn', 'huntOn', 'ntfyTopic', 'repHour', 'offPref', 'roiPlan', 'smartTime', 'rep12', 'buildOn', 'cagesOn', 'cropBuyOn', 'defRaid', 'emptyRaid', 'goldClub', 'helmSwap', 'heroAutoRes', 'nightArmy', 'nightWork', 'offRecv', 'preNightOn', 'richAny', 'actRaid',
     'smithAuto', 'trainOn', 'videoBoost', 'vlFull', 'raidOas', 'raidVil', 'heroResVil', 'heroPtsMode', 'oasisMode', 'mktMode', 'oasisLegMin', 'oaLegN', 'oaEiN', 'vlEiMin', 'vlLegMin', 'flEvMin', 'flEvMax', 'vlEvMin', 'vlEvMax', ...Object.keys(NUM_DEF).map(k => 'set_' + k)];   // v23.83: „Nustatymai“
   const DUO_JS = ['roleMap', 'trainCfg', 'orders', 'noAttackTags', 'noAttackPlayers', 'friendTags', 'friendAids', 'mktCfg', 'heroCfg', 'expCfg', 'wvTpl', 'opTpl'];
   function duoPart() { return +GM_getValue('duoPart', 0) || 0; }
@@ -4048,7 +4213,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   //  Abi naršyklės dalijasi tuo, ką IŠMOKO: grobis, nuostoliai, žvalgyba, kaimų augimas, kovų mokymasis, reidų planuotojas, statistika, žurnalas. Dirbanti kas ~15 min. (ir prieš atsijungdama)
   //  įrašo suspaustą kopiją po dualo kodu; kita ją sulieja. Taisyklė: kiekvieno taikinio galioja NAUJESNIS įrašas; ataskaitos sudedamos be dublikatų; bendri skaičiai – iš tos, kuri žaidė vėliausiai.
   const KW_DICT = ['raids', 'oaLossDB', 'oaLootDB', 'oaRate', 'oaRgSeen', 'eoSent', 'flSent', 'huntSeen', 'flBad', 'repDet', 'popChk', 'oaPx', 'vBorn', 'sgT'], KW_LIST = ['stats', 'trainLog', 'lossLog', 'actLog', 'oasisHist', 'oaLossTs', 'repSeen'],
-    KW_ONE = ['sitVils', 'sitNext', 'cqQ', 'senV', 'oaLearn', 'oaGrow', 'oaRegrow', 'plDays', 'natHist', 'villStock', 'troopCnts', 'cpInfo', 'scoutsOutList'], KW_VIL = ['sgLog', 'sgLim', 'rbLog', 'rbSh', 'rbIdle', 'offSpent', 'smithLv', 'researched', 'builtAt', 'blv'], KW_EVERY = 15;
+    KW_ONE = ['oxInfo', 'oxJ', 'oxHm', 'oxBad', 'oxLog', 'sitVils', 'sitNext', 'cqQ', 'senV', 'oaLearn', 'oaGrow', 'oaRegrow', 'plDays', 'natHist', 'villStock', 'troopCnts', 'cpInfo', 'scoutsOutList'], KW_VIL = ['sgLog', 'sgLim', 'rbLog', 'rbSh', 'rbIdle', 'offSpent', 'smithLv', 'researched', 'builtAt', 'blv'], KW_EVERY = 15;
   const kwStamp = (o, d = 0) => { const lim = Date.now() + 60000; if (typeof o === 'number') return o > 1.6e12 && o <= lim ? o : 0; if (!o || typeof o !== 'object' || d > 3) return 0; let m = 0; for (const k in o) { const t = kwStamp(o[k], d + 1); if (t > m) m = t; } return m; };
   const kwId = e => e && typeof e === 'object' ? (e.id != null ? 'i' + e.id : JSON.stringify([e.t || e.ts, e.d, e.s, e.k, e.v, e.x, e.y])) : String(e);
   const kwObj = x => x && typeof x === 'object' && !Array.isArray(x);
@@ -4579,7 +4744,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // v22.16: kiek laisvų vietų reikia dar NEPASTATYTIEMS plano pastatams (slėptuvės jų neužima). Susibūrimo vieta (39) ir siena (40) turi savo vietas – neskaičiuojam.
   function reservedSlots(builds) {
     const want = new Set();
-    for (const st of PLAN) { if (!st.b || !B[st.b]) continue; const g = B[st.b].gid; if (g === 16 || g === 31 || g === 23) continue; const rc = roleCap(st.b); if (rc < 99 && rc <= 0) continue; want.add(g); }
+    for (const st of PLAN) { if (!st.b || !B[st.b] || (st.ox && !oxStep(st.ox))) continue; const g = B[st.b].gid; if (g === 16 || g === 31 || g === 23) continue; const rc = roleCap(st.b); if (rc < 99 && rc <= 0) continue; want.add(g); }
     return [...want].filter(g => !builds.some(x => x.gid === g)).length;
   }
   const crannyOff = () => (vget('crannyDropped', false) || Date.now() - (vget('needSlot', 0) || 0) < 6 * 3600000);   // v21.89: def (RESOURCE) kaimuose slėptuvės visada statomos/keliamos iki 4×10
@@ -4591,7 +4756,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     let spent = vget('cheapSpent', { k: '', sum: 0 });
     if (spent.k !== k) spent = { k, sum: 0 };                                  // naujas laukiamas pastatas – skaičiuojam iš naujo
     const planMax = {};
-    for (const st of PLAN) if (st.b && B[st.b]) planMax[B[st.b].gid] = Math.max(planMax[B[st.b].gid] || 0, st.l);
+    for (const st of PLAN) if (st.b && B[st.b] && !st.ox) planMax[B[st.b].gid] = Math.max(planMax[B[st.b].gid] || 0, st.l);
     planMax[23] = Math.max(planMax[23] || 0, CRANNY_N[ROLE] ? 10 : 5);         // slėptuvės – pigi apsauga nuo plėšimų po apsaugos pabaigos
     const lvlCap = gid => Math.min(planMax[gid] || 0, EARLY ? EARLY_BLD_MAX : FILLER_MAX_LVL, gidCap(gid));
     const fits = c => c && c.reduce((a, v) => a + v, 0) <= pSum * CHEAP_FILL_SHARE && spent.sum + c.reduce((a, v) => a + v, 0) <= pSum * CHEAP_FILL_TOTAL && c.every((v, i) => have[i] >= v);
@@ -4801,7 +4966,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     let raceCut = Infinity;
     if (RACE_MODE) {
       const unfinished = [];
-      PLAN.forEach((st, i) => { if (st.b && !stepImpossible(st) && !(st.ei && !eiPathOn(fields)) && !(st.gate && !st.gate.every(g => fields.some(f => f.gid === g && effLvl(f) >= 10))) && !(st.needs && !st.needs.every(([g, l]) => bInfo(builds, g).eff >= l)) && !(st.early && !EARLY_RESIDENCE) && B[st.b] && bInfo(builds, B[st.b].gid).eff < Math.min(roleCap(st.b), st.b === 'MAIN' ? Math.min(st.l, mainMax()) : (st.b === 'RESIDENCE' || st.b === 'PALACE') ? Math.min(st.l, EXPANSION_MAX_LVL) : st.l)) unfinished.push(i); });   // apriboti žingsniai (Gyvenamasis, Rezidencija) neblokuoja laukų
+      PLAN.forEach((st, i) => { if (st.b && !(st.ox && !oxStep(st.ox)) && !stepImpossible(st) && !(st.ei && !eiPathOn(fields)) && !(st.gate && !st.gate.every(g => fields.some(f => f.gid === g && effLvl(f) >= 10))) && !(st.needs && !st.needs.every(([g, l]) => bInfo(builds, g).eff >= l)) && !(st.early && !EARLY_RESIDENCE) && B[st.b] && bInfo(builds, B[st.b].gid).eff < Math.min(roleCap(st.b), st.b === 'MAIN' ? Math.min(st.l, mainMax()) : (st.b === 'RESIDENCE' || st.b === 'PALACE') ? Math.min(st.l, EXPANSION_MAX_LVL) : st.l)) unfinished.push(i); });   // apriboti žingsniai (Gyvenamasis, Rezidencija) neblokuoja laukų
       raceCut = unfinished.length > RACE_FIELD_AHEAD ? unfinished[RACE_FIELD_AHEAD] : Infinity;   // laukai gali bėgti keliais pastatų žingsniais pirmiau
     }
     // Romėnai stato dvi linijas vienu metu: jei laukų linijai iki lenktynių ribos nebėra darbo, antru ėjimu imami tolesni laukų žingsniai –
@@ -4813,6 +4978,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     for (const [si, step] of PLAN.entries()) {
       if (step.early && !EARLY_RESIDENCE) continue;
       if (step.ei && !eiPathOn(fields)) continue;                       // v23.62: EI kelias (Akademija 5 → Kalvė 3 → Arklidė 5) – tik kai legionieriai stovi
+      if (step.ox && ((step.ox === 15 && (headWait || done.building || blockedB)) || !oxStep(step.ox))) continue;   // v24.30
       if (stepImpossible(step)) continue;                               // Rūmai ↔ Rezidencija vienas kitą išskiria – žingsnis praleidžiamas, statoma toliau
       if (step.b === 'CRANNY' && crannyOff()) continue;                 // slėptuvė griaunama dėl vietos – plane nebestatoma
       if (step.gate && !step.gate.every(g => fields.some(f => f.gid === g && effLvl(f) >= 10))) continue;   // bonus pastatas – tik kai tos žaliavos bent vienas laukas jau 10
@@ -5242,7 +5408,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // v22.52: herojus „#troops“ sąraše matomas ir ten, kur jis tik pastiprinimas (išsiųstas ginti) – todėl tai tik atsarginis būdas, kol namų kaimas nežinomas.
   // Tikrasis namų kaimas skaitomas iš žaidimo API (hero.homeVillage.id) – žr. heroHomeApi()
   function noteHeroHome() { try { if (!GM_getValue('heroHomeApiTs', 0) && [...document.querySelectorAll('#troops img.unit')].some(i => /\buhero\b/.test(i.className))) GM_setValue('heroHomeDid', String(DID)); } catch (e) { er(e); } }
-  const heroHold = () => attackInMin() < 240 || waveHold(DID, true) || (() => { const t = (jget('incoming', {}) || {})[DID]; return !!(t && t > Date.now() - 5 * 60000); })();
+  const heroHold = () => oxHold() || attackInMin() < 240 || waveHold(DID, true) || (() => { const t = (jget('incoming', {}) || {})[DID]; return !!(t && t > Date.now() - 5 * 60000); })();
 
   // Gamybos +15 % (8 val.) per reklamą: atidaro parduotuvę ir paspaudžia VIENĄ violetinį „Activate“ (video)
   // Parduotuvės atidarymas: anglų k. buvo mygtukas „Open shop“; lietuviškame serveryje – auksinė ikona a.shop (atsidaro skirtukas „Pirkti auksinius“, reikia „Galimybės“)
@@ -12375,7 +12541,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       if (GM_getValue('oasisMode', 'on') === 'off') hero.push('oazių mygtukas IŠJUNGTAS');
       if (!hh) hero.push('herojaus nėra namie (išėjo / pats siųstas)');
       if (hp && hp < c.oasisMin) hero.push(`herojaus sveikata ${hp} % < ${c.oasisMin} %`);
-      if (heroHold()) hero.push('artėja puolimas (herojus laikomas namie)');
+      if (oxHold()) hero.push('karžygis užimtas: oazių prijungimas'); else if (heroHold()) hero.push('artėja puolimas (herojus laikomas namie)');
       else if (att < HOLD_HERO_OASIS_MIN) hero.push(`puolimas po ${Math.round(att)} min.`);
       if (!oasisTurn()) hero.push('eilė nuotykiui (herojus pirma į nuotykį)');
       const nx = (GM_getValue('oasisNext', 0) || 0) - Date.now(); if (nx > 0) hero.push(`kitas oazių ratas po ${Math.round(nx / 60000)} min.`);
@@ -12486,6 +12652,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (cpChore()) return true;
     if (celebrationChore()) return true;
     if (researchChore()) return true;
+    if (oxChore()) return true;                                            // v24.30: Karžygio namai – oazių sąrašas
     if (senChore()) return true;                                           // v24.10: senatorių kaimas
     if (helmBackChore()) return true;                // v23.13: treniravimo šalmas liko uždėtas – grąžinam nuolatinį
     if (cageOffChore()) return true;                 // v23.82: uždėti narvai – grąžinam į kuprinę (kad herojus paprastoje oazėje negaudytų silpnų)
@@ -14136,7 +14303,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   addUI();
   try { updNote(); } catch (e) { er(e); }
   try { remoteInit(); } catch (e) { er(e); }                                   // v23.18: telefono pultas (veikia ir sustabdžius – kad galėtum paleisti iš telefono)
-  setInterval(() => { cqTick().catch(er); }, 20000);                     // v24.10: užgrobimas (IŠJUNGTA – nieko nedaro)
+  setInterval(() => { cqTick().then(r => r || oxTick()).catch(er); }, 20000);                     // v24.10: užgrobimas (IŠJUNGTA – nieko nedaro)
   setInterval(waveTick, 1000);                                           // v21.91: sinchroninės bangos – veikia ir kai skriptas sustabdytas (STOP)
   actLog('puslapis ' + PATHN(location.pathname) + (enabled() ? '' : ' (skriptas SUSTABDYTAS – STOP)'));
   // Naujoko apsauga – pabaiga nuskaitoma automatiškai iš užrašo „Dar turite 21:19:48 val. naujoko apsaugos“ (nieko įrašinėti nereikia)
@@ -14238,6 +14405,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   else if (path.includes('build') && chorePending('celebrate')) onCelebrate();
   else if (path.includes('build') && (chorePending('raidSend') || chorePending('raidConfirm') || chorePending('raidDone'))) onRaidSend();
   else if (path.includes('build') && chorePending('research')) onResearch();
+  else if (path.includes('build') && chorePending('oxScan')) onOxScan();
   else if (path.includes('build') && chorePending('smith')) onSmith();
   else if (path.includes('build') && (chorePending('heal') || chorePending('healDone'))) onHeal();
   else if (path.includes('build') && chorePending('npc')) onNpc();
