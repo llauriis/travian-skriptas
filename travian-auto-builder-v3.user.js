@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.40
+// @version      24.41
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.40';
+var AB_VER = '24.41';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -274,7 +274,7 @@ var AB_SKIP = (function () {
     cqDefN: { d: 200, min: 0, max: 5000, g: 'Užgrobimas', l: 'Gynėjų į užimtą kaimą', h: 'iš artimiausio tavo kaimo; 0 – nesiųsti' },
     cqRange: { d: 40, min: 5, max: 200, g: 'Užgrobimas', l: 'Siūlomi kaimai – iki atstumo (lauk.)', h: 'nuo artimiausio tavo kaimo' },
     cqPop: { d: 150, min: 10, max: 1500, g: 'Užgrobimas', l: 'Siūlomi kaimai – nuo gyventojų', h: '' },
-    oxWeak: { d: 60, min: 5, max: 150, g: 'Oazės', l: 'Oazių prijungimas – silpnesnis žaidėjas iki (% tavo gyventojų)', h: 'aktyvių, bet mažesnių žaidėjų oazės; neaktyvių – visada' },
+    oxWeak: { d: 60, min: 5, max: 150, g: 'Oazės', l: 'Oazių prijungimas – silpnesnis žaidėjas iki (% tavo gyventojų)', h: 'aktyviems; neaktyvus turi būti ne didesnis už tave; stipresnių – niekada, laisvos – pirmos' },
     oxLoss: { d: 20, min: 1, max: 60, g: 'Oazės', l: 'Oazių prijungimas – didžiausi nuostoliai smūgyje (%)', h: 'skaičiuojama daugiau – nepuola' },
     oxEsc: { d: 30, min: 0, max: 1000, g: 'Oazės', l: 'Oazių prijungimas – mažiausiai karių su karžygiu', h: '' },
     oxMax: { d: 6, min: 1, max: 20, g: 'Oazės', l: 'Oazių prijungimas – daugiausia smūgių į vieną oazę', h: 'tada renkasi kitą ir praneša' },
@@ -3334,14 +3334,16 @@ var AB_SKIP = (function () {
     if (!o.uid) return null; if (o.pl && o.pl === (RAW.get(AVK, null) || {}).own) return 'tavo'; if (!oxPl()) return 'žaidėjo (išjungta)';
     const F = Object.values(jget('farms', {}) || {}).filter(f => f.uid === o.uid), f0 = F[0] || { player: o.pl, uid: o.uid };
     if (F.some(isMyAlly) || isMyAlly(f0)) return 'draugo'; if (!F.length) return 'žaidėjas nežinomas'; if (F.some(f => plBlocked(f))) return 'stiprus žaidėjas ar aljansas';
-    const st = F.map(f => farmStatus(f).st); if (st.some(s => s === 'NEAKTYVUS' || s === 'galbūt neaktyvus') && !st.includes('aktyvus')) return null;
+    // v24.41 (tavo taisyklė): stipresnio žaidėjo oazės neimam NIEKADA – ir jei jis neaktyvus. Bendra populiacija – iš žaidėjų statistikos (žemėlapyje matom ne visus jo kaimus).
+    const ps = jget('plStats', null); if (!ps || !ps.big) return 'jėga dar nežinoma'; const big = Math.max(0, ...F.map(f => plBigPop(f) || 0)); if (big) return `stipresnis (${big} gyv.)`;
+    const st = F.map(f => farmStatus(f).st), idle = st.some(s => s === 'NEAKTYVUS' || s === 'galbūt neaktyvus') && !st.includes('aktyvus');
     const pop = F.reduce((a, f) => a + ((((f.hist || []).slice(-1)[0]) || [0, 0])[1] || 0), 0), me = ownVillageList().reduce((a, v) => a + popOf(v.did), 0);
-    return pop > 0 && me > 0 && pop <= me * numGet('oxWeak') / 100 ? null : `stipresnis (${pop} gyv.)`;
+    return pop > 0 && me > 0 && pop <= me * (idle ? 100 : numGet('oxWeak')) / 100 ? null : `stipresnis (${pop} gyv.)`;
   }
   const oxBase = did => { const b = [0, 0, 0, 0]; for (const f of vgetOf(did, 'fldList', []) || []) if (f.gid >= 1 && f.gid <= 4) b[f.gid - 1] += (FIELD_PROD[Math.min(f.lvl || 0, 20)] || 0) * WSPEED; return b; };   // bazinė gamyba per val. (priedas skaičiuojamas nuo jos)
-  function oxBest(did) {                                                   // tinkamos oazės, geriausia pirma: grūdai, tada visa nauda; žaidėjo oazė – tik jei daug geresnė (×0,6)
+  function oxBest(did) {                                                   // tinkamos oazės, geriausia pirma: laisvos, tarp jų – grūdai, tada visa nauda; žaidėjo oazė – tik kai tinkamos laisvos nėra
     const i = oxInfo(did); if (!i) return []; const b = oxBase(did), got = new Set(Object.values(jget('oxInfo', {}) || {}).flatMap(q => (q.own || []).map(oxKey)));   // kitam savo kaimui jau prijungta
-    return i.av.filter(o => !got.has(oxKey(o)) && !oxBad(o) && oxWho(o) === null).map(o => { const k = o.uid ? 0.6 : 1, g = o.res.map((p, r) => b[r] * p / 100); return { ...o, crop: Math.round(g[3] * k), gain: Math.round(g.reduce((a, v) => a + v, 0)), sc: Math.round(g.reduce((a, v) => a + v, 0) * k), pct: o.res[3] * k }; }).sort((a, b2) => b2.crop - a.crop || b2.pct - a.pct || b2.sc - a.sc || (a.uid ? 1 : 0) - (b2.uid ? 1 : 0));
+    return i.av.filter(o => !got.has(oxKey(o)) && !oxBad(o) && oxWho(o) === null).map(o => { const k = o.uid ? 0.6 : 1, g = o.res.map((p, r) => b[r] * p / 100); return { ...o, crop: Math.round(g[3] * k), gain: Math.round(g.reduce((a, v) => a + v, 0)), sc: Math.round(g.reduce((a, v) => a + v, 0) * k), pct: o.res[3] * k }; }).sort((a, b2) => (a.uid ? 1 : 0) - (b2.uid ? 1 : 0) || b2.crop - a.crop || b2.pct - a.pct || b2.sc - a.sc);   // v24.41: laisva visada pirma žaidėjo oazės
   }
   function oxStep(l) {                                                     // ar plane kelti Karžygio namus (10 – yra ką imti; 15 – yra LAISVA oazė, o vieta jau užimta)
     if (!oxOn()) return false; const i = oxInfo(DID); if (l <= 1) return true; if (!i) return false; const free = i.av.filter(o => !o.uid).length;
