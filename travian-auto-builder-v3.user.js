@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.50
+// @version      24.51
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.50';
+var AB_VER = '24.51';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -288,6 +288,7 @@ var AB_SKIP = (function () {
     auDist: { d: 30, min: 3, max: 100, g: 'Kaimai', l: '„Auksas“ – iki (laukelių)', h: 'toliau – daugiau kortelių skaityti ir ilgesnis kelias' },
     auEv: { d: 25, min: 5, max: 600, g: 'Kaimai', l: '„Auksas“ – siųsti kas (min.)', h: '±20 % atsitiktinai; siunčia tik ten, kur jau prisikaupė' },
     auMinN: { d: 10, min: 1, max: 500, g: 'Kaimai', l: '„Auksas“ – mažiausias būrys (EI)', h: 'aktyvus žaidėjas gali turėti kelis karius' },
+    auLeg: { d: 22, min: 0, max: 60, g: 'Kaimai', l: '„Auksas“ – legionieriai iki (laukelių)', h: 'kai EI neužtenka; 0 – tik EI' },
     auMax: { d: 100, min: 5, max: 5000, g: 'Kaimai', l: '„Auksas“ – didžiausias būrys (EI)', h: 'būrio dydis skaičiuojamas pagal tikėtiną grobį' },
     sgEvMin: { d: 20, min: 5, max: 600, g: 'Kaimai', l: '„Nuolatiniai“ – kas nuo (min.)', h: 'tuštoki neaktyvių kaimai be gynėjų, po 1 EI' },
     sgEvMax: { d: 30, min: 5, max: 600, g: 'Kaimai', l: '„Nuolatiniai“ – iki (min.)', h: 'atsitiktinai tarp „nuo“ ir „iki“' },
@@ -3929,7 +3930,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         Q('vlEvMax', '„Kaimai“ reidai – iki (min.)', 'atsitiktinai tarp „nuo“ ir „iki“', () => vlEvery()[1], VL_FULL_EVERY[1], 1, 1440)]).concat([b8, b9, bNo, bRs].map(itemOf))],
       ['Oazės', [b4, b7].map(itemOf).concat(['armyProfitPct', 'oaPLH', 'oaPLMin', 'animalGrow', 'armyMaxMin', 'oaWaitH', 'cageTopN'].map(N))],
       ['Oazių prijungimas', [bOxT, bOxP, bOxB, bOx].map(itemOf).concat(['oxWeak', 'oxLoss', 'oxEsc', 'oxMax'].map(N))],
-      ['Kaimai / fermos', ['fullScN', 'auMin', 'auDist', 'auEv', 'auMinN', 'auMax', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
+      ['Kaimai / fermos', ['fullScN', 'auMin', 'auDist', 'auEv', 'auMinN', 'auMax', 'auLeg', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
       ['Kariai', [bPN, bNA, bD, bSA, b6, bHeal, bSiege, bWv, bOp].map(itemOf).concat([{ k: 'opt', key: 'offPref', label: 'OFF kaimai – kokius karius gaminti', h: '50/50 – resursai po lygiai EI ir legionieriams', d: 'eq', opts: OFF_PREF, get: offPref }, N('offMainPct'), N('offTrainShare'), N('offTrainPop')])],
       ['Užgrobimas', [bCqT, bCqN, bCq].map(itemOf).concat(['cqLoss', 'cqEsc', 'cqScouts', 'cqMax', 'cqDefN', 'cqRange', 'cqPop'].map(N))],
       ['Karžygys', [bHS, bHP, b2].map(itemOf).concat([
@@ -6731,7 +6732,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (!MILITARY_ROLES.includes(ROLE) || !raidVilOn()) return false;
     if (/naujoko apsaug|beginner.?s protection/i.test(document.body.innerText)) { GM_setValue('raidNoTargetTs', Date.now()); return false; }   // apsaugoje žaidėjų pulti negalima
     if (!RAIDS || Date.now() < (vget('raidNext', 0) || 0)) return false;
-    let ei = homeTroops(RE_EI); const sc = homeTroops(RE_LEG);
+    let ei = homeTroops(RE_EI); ei = Math.max(0, ei - auReserve(ei)); const sc = homeTroops(RE_LEG);   // v24.51: EI pirma „Auksui“
     const imp = homeTroops(/(?:Imperion\S*|Imperian\S*)/), leg = defHome() ? 0 : rbAvail('V', 't1', homeTroops(/Legionier\S*|Legionnaire\S*/));   // puolimas artėja – legionieriai lieka ginti
     const inf = imp + leg;
     // EI skaičius namie kiekviename kariniame kaime (kad pėstininkų kaimas žinotų, ar EI kaimas gali pulti tą patį taikinį greičiau)
@@ -8147,7 +8148,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const i = auInfo(r, now), own = t.okTs && now - t.okTs < 24 * 3600000 && t.rate > 0, stk = auStock(r, t, f0, now); if (!(i && i.ok) && !own && !(r.fullSc && stk >= 2 * numGet('auMin'))) continue;   // stk – v24.50: po pilnų maišų išžvalgytas tikras kiekis
       const f = { ...f0, k, dist, pop: ((f0.hist || []).slice(-1)[0] || [0, 0])[1] }; if ((isNatar(f) && !RAID_NATARS) || isMyAlly(f) || /WW Village/i.test(f.name || '') || scoutBarred(r, f, now) || ((r.block || 0) > now && !(i && i.last > (r.offTs || 0)))) continue;
       const card = r.card && r.card.a[0], bad3 = card && card[1] === 3 && now - card[0] < 12 * 3600000; if (bad3) continue;
-      const u = dist <= Math.min(vlLegDist(), 12) ? 't1' : 't5', last = Math.max(i ? i.last : 0, t.ts || 0), rate = Math.max(300, i && t.rate ? (i.rate + t.rate) / 2 : i ? i.rate : t.rate || 0), known = Math.max(stk, !stk && (!i || i.last <= (t.ts || 0) + 60000) && now - (t.lts || 0) < 6 * 3600000 ? t.left || 0 : 0), est = q => stk ? stk + rate * (now - r.stockTs + sgTrip(dist, q) * 1800000) / 3600000 : Math.min(rate * Math.max(0, now - last + sgTrip(dist, q) * 1800000) / 3600000 + (i && i.full && i.last >= (t.ts || 0) ? 0.4 * i.max : 0) + (!i || i.last <= (t.ts || 0) + 60000 ? t.left || 0 : 0), Math.max(3000, 1.5 * Math.max(i ? i.max : 0, t.max || 0), known));
+      const u = dist <= numGet('auLeg') ? 't1' : 't5', last = Math.max(i ? i.last : 0, t.ts || 0), rate = Math.max(300, i && t.rate ? (i.rate + t.rate) / 2 : i ? i.rate : t.rate || 0), known = Math.max(stk, !stk && (!i || i.last <= (t.ts || 0) + 60000) && now - (t.lts || 0) < 6 * 3600000 ? t.left || 0 : 0), est = q => stk ? stk + rate * (now - r.stockTs + sgTrip(dist, q) * 1800000) / 3600000 : Math.min(rate * Math.max(0, now - last + sgTrip(dist, q) * 1800000) / 3600000 + (i && i.full && i.last >= (t.ts || 0) ? 0.4 * i.max : 0) + (!i || i.last <= (t.ts || 0) + 60000 ? t.left || 0 : 0), Math.max(3000, 1.5 * Math.max(i ? i.max : 0, t.max || 0), known));
       out.push({ ...f, i, t, rate: Math.round(rate), est: Math.round(est('t5')), estL: Math.round(est('t1')), near: u === 't1', known, min: Math.max(numGet('auMinN'), Math.min(25, Math.ceil((i ? i.min : 0) / 100))) });
     }
     return out.sort((a, b) => b.est / (sgTrip(b.dist, 't5') + 0.15) - a.est / (sgTrip(a.dist, 't5') + 0.15));
@@ -8156,9 +8157,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const P = new Map(), max = numGet('auMax'); let short = 0; const s = { ei, leg };
     for (const f of C) {
       const mx = f.known > 100 * max ? 1e5 : max, n = Math.min(mx, Math.max(f.min, Math.ceil(f.est * 1.15 / 100))); if (f.est < Math.max(400, f.min * 50)) { if (f.est >= 250) short += f.min; continue; }   // dar neprisikaupė
-      if (s.ei >= n || s.ei >= Math.max(f.min, Math.min(n * 0.6, max))) {   // žinomas didelis kiekis – siunčiam, kiek turim (bent auMax)
+      if (s.ei >= n || s.ei >= f.min) {   // v24.51: mažiau nei reikia – maišai bus pilni, tad siunčiam kiek yra (bent f.min)   // žinomas didelis kiekis – siunčiam, kiek turim (bent auMax)
         const q = Math.min(n, s.ei); s.ei -= q; P.set(f.k, { u: 't5', n: q, f }); continue; }
-      const nl = Math.min(3 * mx, Math.max(2 * f.min, Math.ceil(f.estL * 1.15 / 50))); if (f.near && s.leg >= Math.max(2 * f.min, Math.min(nl * 0.6, 2 * max))) { const q = Math.min(nl, s.leg); s.leg -= q; P.set(f.k, { u: 't1', n: q, f }); continue; }
+      const nl = Math.min(3 * mx, Math.max(2 * f.min, Math.ceil(f.estL * 1.15 / 50))); if (f.near && s.leg >= 2 * f.min) { const q = Math.min(nl, s.leg); s.leg -= q; P.set(f.k, { u: 't1', n: q, f }); continue; }
       short += Math.min(n, 3 * max);
     }
     return { plan: P, short, ei: s.ei, leg: s.leg };
@@ -8480,7 +8481,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (!VL_ON || !goldOn() || !raidVilOn() || !MILITARY_ROLES.includes(ROLE) || Date.now() < (vget('vlNext', 0) || 0)) return false;
     if ((GM_getValue('vlMissing2@' + DID, 0) || 0) > Date.now()) return false;
     const atkSoon = attackInMin() < 30;                                     // v22.48: artėja puolimas – tik EI
-    const ei = homeTroops(RE_EI), leg = defHome() || atkSoon ? 0 : homeTroops(RE_LEGION);   // legionieriai – ir gynėjai: puolimui artėjant / „Gynėjai reiduose“ išjungus nesiunčiami
+    const eiA = homeTroops(RE_EI), ei = Math.max(0, eiA - auReserve(eiA)), leg = defHome() || atkSoon ? 0 : homeTroops(RE_LEGION);   // v24.51: EI pirma „Auksui“
+      // legionieriai – ir gynėjai: puolimui artėjant / „Gynėjai reiduose“ išjungus nesiunčiami
     if (atkSoon && ei < RAID_MIN_EI) return false;
     if (ei < RAID_MIN_EI && leg < VL_LEG_MIN) return false;
     vset('vlNext', Date.now() + rand(...VL_RETRY) * 60000);                // paleidimas (onVlStart) nustato VL_EVERY; nieko neišsiuntus – bandom greičiau
