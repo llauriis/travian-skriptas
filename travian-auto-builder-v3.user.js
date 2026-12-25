@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.30
+// @version      24.31
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.30';
+var AB_VER = '24.31';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -1081,6 +1081,16 @@ var AB_SKIP = (function () {
     if (last && m > STUCK_MIN) alertPush('stuck', `skriptas nieko nedaro ${Math.round(m)} min. (paskutinė būsena: ${String((ls && ls.t) || '').slice(0, 80)})`, 'stuck', 120);
   }
   const STUCK_MIN = 40;
+  // v24.31: SAVAIMINIS PRISIKĖLIMAS. Gyvai 2026-12-25: STOP ir START paspausti KITAME skirtuke, tas skirtukas uždarytas – likęs puslapis buvo užsikrovęs su STOP ir nebeturėjo laikmačių:
+  //  skriptas „gyvas“, bet stovėjo ~2,5 val. Dabar kiekvienas puslapis tikrina, ar kas nors (bet kuris skirtukas) dirba; jei ne – pats grįžta į dorf1.
+  let offLoad = false;                                                    // šis puslapis užsikrovė, kai skriptas buvo sustabdytas
+  function reviveCheck(now = Date.now()) {
+    if (!enabled()) { offLoad = true; return false; }
+    if (inPause() || onBreakNow() || waveBusy() || uiOpen() || humanRecent(3 * 60000) || cqBusy || ((jget('quiet', null) || {}).until || 0) > now) return false;
+    const ls = GM_getValue('lastStatus', null), idle = now - Math.max((ls && ls.ts) || 0, GM_getValue('navTs', 0) || 0, GM_getValue('pageTs', 0) || 0);
+    if (idle < (offLoad ? 3 : 20) * 60000 || now - (GM_getValue('reviveTs', 0) || 0) < 3 * 60000) return false;   // vienas skirtukas per 3 min.
+    GM_setValue('reviveTs', now); actLog(`stovėjo ${Math.round(idle / 60000)} min. – pats tęsiu darbą`, 'w'); GM_setValue('chore', ''); navTo('/dorf1.php'); return true;
+  }
   // VEIKSMŲ ŽURNALAS: kiekviena būsena ir puslapis su laiku (paskutiniai 400) – matyti, kada ir kodėl skriptas stovėjo
   function actLog(t, k) {
     try {
@@ -14304,6 +14314,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   try { updNote(); } catch (e) { er(e); }
   try { remoteInit(); } catch (e) { er(e); }                                   // v23.18: telefono pultas (veikia ir sustabdžius – kad galėtum paleisti iš telefono)
   setInterval(() => { cqTick().then(r => r || oxTick()).catch(er); }, 20000);                     // v24.10: užgrobimas (IŠJUNGTA – nieko nedaro)
+  if (!enabled()) offLoad = true;                                        // v24.31
   setInterval(waveTick, 1000);                                           // v21.91: sinchroninės bangos – veikia ir kai skriptas sustabdytas (STOP)
   actLog('puslapis ' + PATHN(location.pathname) + (enabled() ? '' : ' (skriptas SUSTABDYTAS – STOP)'));
   // Naujoko apsauga – pabaiga nuskaitoma automatiškai iš užrašo „Dar turite 21:19:48 val. naujoko apsaugos“ (nieko įrašinėti nereikia)
@@ -14325,7 +14336,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const L = jget('errLog', {}) || {}, now = Date.now();
     for (const [k, r] of Object.entries(L)) if (r.c && (r.h || 0) >= 5 && now - r.ts < 3600000) alertPush('self', `kodo klaida kartojasi (${r.n}×): ${r.m} [eil. ${r.l}] – žr. „Žurnalai → Klaidos“`, 'err' + k, 24 * 60);
   }
-  setInterval(() => { if (sitAway()) return; try { stuckCheck(); selfCheckRally(); errAlert(); repTick(); verTick().catch(er); diagPush().catch(er); updCheck().catch(er); alertFlush(); } catch (e) { er(e); } }, 30000);
+  setInterval(() => { if (sitAway()) return; try { if (reviveCheck()) return; stuckCheck(); selfCheckRally(); errAlert(); repTick(); verTick().catch(er); diagPush().catch(er); updCheck().catch(er); alertFlush(); } catch (e) { er(e); } }, 30000);
   try { tsFix(); } catch (e) { er(e); }                                   // v24.01
   try { protEtaRead(); } catch (e) { er(e); }
   if (!enabled()) { setStatus('išjungta'); return; }
