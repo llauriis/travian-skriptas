@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.62
+// @version      24.70
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.62';
+var AB_VER = '24.70';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -1321,7 +1321,7 @@ var AB_SKIP = (function () {
     const safe = f => { try { return f(); } catch (e) { return 'klaida: ' + e.message; } }, vl = safe(ownVillageList), vs = Array.isArray(vl) ? vl : [];
     const hide = t => String(t).replace(/duo[A-Za-z0-9]{30,}/g, '***').split(String(GM_getValue('rmKey', '') || '\u0000')).join('***');
     const o = { t: now, v: AB_VER, w: W, br: /Edg\//.test(navigator.userAgent) ? 'Edge' : 'Chrome', why: hbWhy(), st: GM_getValue('lastStatus', null), duo: duoPart() ? { p: duoPart(), day: duoIsDay(), take: safe(duoTakeover), link: jget('duoLink', null), rem: jget('duoRemote', null) } : 0,
-      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
+      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, cqw: safe(cqWhy), exp: safe(() => [expOn(), expSt(), expPlanTxt(), Math.round(cpEtaH() * 10) / 10, vs.map(v => [v.name, expFreeOf(v.did), senInfo(v.did).left])]), ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
       al: (jget('alerts', []) || []).slice(-25), log: (jget('actLog', []) || []).slice(-220).map(e => [Math.round((now - (e.t || 0)) / 60000), e.d, String(e.s || '').slice(0, 170), e.n || 1]) };
     try {
       const raw = new Uint8Array(await new Response(new Blob([hide(JSON.stringify(o))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
@@ -3128,6 +3128,13 @@ var AB_SKIP = (function () {
     const h = d / FL_SPEED_LEG; if (h > 2) add(1, `pagalba iš tavo kaimo ateis per ${h.toFixed(1)} val.`); if (h > 4) r++;
     return { r, k: r <= 1 ? 'saugu' : r <= 3 ? 'rizikinga' : 'pavojinga', c: r <= 1 ? '#080' : r <= 3 ? '#a60' : '#c22', w };
   }
+  function cqWhy() {                                                       // v24.70: kiek kaimų atkrito ir kodėl
+    const own = ownVillageList().filter(v => v.x != null), F = Object.values(jget('farms', {}) || {}).filter(f => f.uid && f.x != null), by = {}, PM = cqPopMin(), P = v => (((v.hist || []).slice(-1)[0]) || [0, 0])[1] || 0, o = { viso: F.length, neakt: 0, savi: 0, sost: 0, mazi: 0, toli: 0, liko: 0, pm: PM, r: numGet('cqRange') };
+    for (const f of F) (by[f.uid] = by[f.uid] || []).push(f);
+    for (const f of F) { if (farmStatus(f).st !== 'NEAKTYVUS') continue; o.neakt++; if (isMyAlly(f)) o.savi++; else if (P(f) < PM) o.mazi++; else if (by[f.uid].length < 2 || by[f.uid].every(v => P(v) <= P(f))) o.sost++; else if (Math.min(...own.map(q => Math.hypot(q.x - f.x, q.y - f.y))) > o.r) o.toli++; else o.liko++; }
+    return o;
+  }
+  const cqWhyTxt = o => `Iš ${o.neakt} neaugančių kaimų tinka ${o.liko}. Atkrito: per maži (iki ${o.pm} gyv.) – ${o.mazi}, sostinės (jų užimti negalima) – ${o.sost}, toliau nei ${o.r} lauk. – ${o.toli}${o.savi ? `, savi – ${o.savi}` : ''}.`;
   function cqSuggest() {                                                   // neaktyvių žaidėjų kaimai, kurie greičiausiai ne sostinės; sostinę galutinai patikrina langelio kortelė
     const own = ownVillageList().filter(v => v.x != null), F = Object.values(jget('farms', {}) || {}), by = {}, R = jget('raids', {}) || {}, q = new Set(cqQ().map(t => t.x + '|' + t.y)), PM = cqPopMin(); if (!own.length) return [];
     for (const f of F) if (f.uid) (by[f.uid] = by[f.uid] || []).push(f);
@@ -3137,11 +3144,13 @@ var AB_SKIP = (function () {
   // ===== SENATORIŲ KAIMAI: varnelė prie kaimo + kiekis (kiekvienam senatoriui reikia laisvos plėtros vietos: Rezidencija 10 / 20, Rūmai 10 / 15 / 20) =====
   function senInfo(did) {
     const lv = vgetOf(did, 'blv', {}) || {}, adm = Math.max(lv[25] || 0, lv[26] || 0), R = (() => { try { return JSON.parse(vgetOf(did, 'researched', '{}') || '{}'); } catch (e) { return {}; } })(), c = ((jget('troopCnts', {}) || {})[did] || {}).c || {}, q = vgetOf(did, 'senQ', null), base = c.t9 || 0;
-    const have = q && Date.now() - q.ts < 48 * 3600000 ? Math.max(base, q.base + q.n) : base, slots = expSlots(lv), free = vgetOf(did, 'expFreeTs', 0) ? (vgetOf(did, 'expFree', 0) || 0) : null, st = (jget('villStock', {}) || {})[did] || {}, C = vgetOf(did, 'senCost', null) || SEN_COST;
+    const have = q && Date.now() - q.ts < 48 * 3600000 ? Math.max(base, q.base + q.n) : base, slots = expSlots(lv), free = expFreeOf(did), nx = admNext(lv), st = (jget('villStock', {}) || {})[did] || {}, C = vgetOf(did, 'senCost', null) || SEN_COST;
     const capOk = !st.cw || (st.cw >= Math.max(C[0], C[1], C[2]) && st.cg >= C[3]), done = [(lv[22] || 0) >= 20, (lv[16] || 0) >= 10, adm >= 10, !!R.senator, capOk].filter(Boolean).length;
-    return { ac: lv[22] || 0, rp: lv[16] || 0, adm, res: !!R.senator, have, base, slots, free, capOk, cw: st.cw || 0, C, no: free === 0 && !have && slots > 0, score: (lv[22] || 0) + 10 * done + (free ? 5 : 0) };
+    const upN = free === 0 && !have && slots > 0, sumB = (g, to) => { let q = 0; for (let l = (lv[g] || 0) + 1; l <= to; l++) q += (bCost(g, l) || [0]).reduce((a, b) => a + b, 0); return q; };   // v24.70: kiek dar kainuos iki pirmo senatoriaus
+    const left = (R.senator ? 0 : sumB(22, 20) + sumB(16, 10)) + ((adm < 10 || upN) && nx ? nx.sum : 0) + (have ? 0 : C.reduce((a, b) => a + b, 0)), pr = (st.prod || []).reduce((a, v) => a + Math.max(0, v || 0), 0);
+    return { nx, up: upN && !!nx, left, hrs: pr > 0 ? left / pr : null, ac: lv[22] || 0, rp: lv[16] || 0, adm, res: !!R.senator, have, base, slots, free, capOk, cw: st.cw || 0, C, no: upN && !nx, score: (lv[22] || 0) + 10 * done + (free ? 5 : 0) };
   }
-  const senTxt = s => `Akademija ${s.ac}/20 · Susib. vieta ${s.rp}/10 · Rezidencija/Rūmai ${s.adm}/10 · ${s.capOk ? 'sandėlis telpa' : `sandėlis per mažas (${s.cw}/${Math.max(...s.C)})`} · ${s.res ? 'ištirta ✓' : 'neištirta'} · ${s.free == null ? 'plėtros vietos dar netikrintos' : `laisvų plėtros vietų ${s.free}`} · senatorių ${s.have}`;
+  const senTxt = s => `Akademija ${s.ac}/20 · Susib. vieta ${s.rp}/10 · Rezidencija/Rūmai ${s.adm}/${s.up ? s.nx.to : 10} · ${s.capOk ? 'sandėlis telpa' : `sandėlis per mažas (${s.cw}/${Math.max(...s.C)})`} · ${s.res ? 'ištirta ✓' : 'neištirta'} · ${s.free == null ? 'plėtros vietos dar netikrintos' : `laisvų plėtros vietų ${s.free}`} · senatorių ${s.have}${s.have ? '' : ` · iki pirmo liko ~${Math.round(s.left / 1000)} tūkst. resursų${s.hrs ? ` (~${Math.round(s.hrs)} val. viso kaimo gamybos)` : ''}`}`;
   function senUp(gid, to) {                                                // užsakymas kelti esamą pastatą (dubliuotų nekuria)
     const l = myOrders(); if (l.some(o => o.gid === gid && o.type !== 'demo')) return false; const b = (vget('bldList', []) || []).filter(q => q.gid === gid).sort((a, c) => c.lvl - a.lvl).find(q => q.lvl < 20); if (!b) return false;
     setOrders(DID, l.concat([{ id: 'sen' + Date.now().toString(36), type: 'up', slot: +b.slot, gid, to: Math.min(20, to || b.lvl + 1) }])); actLog(`Senatoriai: užsakau ${BNAME[gid] || gid} → ${Math.min(20, to || b.lvl + 1)}`, 'b'); return true;
@@ -3152,9 +3161,17 @@ var AB_SKIP = (function () {
     if (s.adm < 10) expResOrder({ did: String(DID), name: (ownVillageList().find(v => v.did === String(DID)) || {}).name || DID });
     if (!s.res && !resOrd().includes('senator')) { setResOrd(DID, resOrd().concat(['senator'])); actLog('Senatoriai: užsakau tyrimą „Senatorius“ (Akademija 20, Susibūrimo vieta 10 – skriptas pakels pats)', 'b'); }
     if (!s.capOk) { const st = stockInfo(); if (st.cw < Math.max(s.C[0], s.C[1], s.C[2])) senUp(10); if (st.cg < s.C[3]) senUp(11); }
+    // v24.70: plėtros vietų per mažai – Rezidencija / Rūmai keliami iki kito plėtros lygio, resursai jam atidedami nuo karių
+    if (s.adm >= 10 && s.nx && s.free !== null && s.free < want - s.have) {
+      expResOrder({ did: String(DID), name: (ownVillageList().find(v => v.did === String(DID)) || {}).name || DID }, s.nx.to, 'Senatoriai');
+      const c = s.nx.next || [0, 0, 0, 0], si = stockInfo(), hv = [1, 2, 3, 4].map(i => num(document.getElementById('l' + i))), o = vget('resHold', null), mine = o && o.k === 'senres', busy = o && !mine && Date.now() - o.ts < 2 * 3600000;
+      if (si.cw && si.cw < Math.max(c[0], c[1], c[2])) senUp(10); if (si.cg && si.cg < c[3]) senUp(11);
+      if (!busy) vset('resHold', hv.some((h, i) => h < c[i]) ? { c, ts: Date.now(), t0: mine ? o.t0 : Date.now(), k: 'senres', lim: 240, w: 24 } : null);
+    }
     if (!s.res || s.adm < 10) return false;
     if (expSlotChore()) return true;
-    if (s.free === 0) { if (Date.now() - (vget('senWhyTs', 0) || 0) > 12 * 3600000) { vset('senWhyTs', Date.now()); actLog('Senatoriai: nėra laisvos plėtros vietos (reikia Rezidencijos 20 arba Rūmų 15 / 20)', 'w'); } return false; }
+    if (s.free === 0 && s.nx) return false;
+    if (s.free === 0) { if (Date.now() - (vget('senWhyTs', 0) || 0) > 12 * 3600000) { vset('senWhyTs', Date.now()); actLog('Senatoriai: šiame kaime visos plėtros vietos užimtos (Rezidencija / Rūmai jau aukščiausio lygio)', 'w'); } return false; }
     const have = [1, 2, 3, 4].map(i => num(document.getElementById('l' + i)));
     if (have.some((h, i) => h < s.C[i])) { const o = vget('resHold', null); vset('resHold', { c: s.C, ts: Date.now(), t0: o && o.k === 'senator' ? o.t0 : Date.now(), k: 'senator', lim: 72, w: 24 }); return false; }
     vset('resHold', null); vset('senNext', Date.now() + rand(25, 45) * 60000); jset('trainPlan', { unit: 't9', label: 'senatorius', exact: Math.min(want - s.have, s.free || 1) });
@@ -3168,7 +3185,7 @@ var AB_SKIP = (function () {
     box.style.cssText = 'position:fixed;top:50px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #a33;border-radius:8px;padding:10px;width:620px;max-width:94vw;max-height:84vh;overflow:auto;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4)';
     const B = 'border:0;border-radius:4px;padding:3px 9px;cursor:pointer;color:#fff;margin:2px 3px 2px 0;background:', inp = 'padding:3px;border:1px solid #999;border-radius:3px', MODE = [['auto', 'Renkasi skriptas'], ['one', 'Vienu smūgiu'], ['two', 'Pirma valyti, tada senatoriai']]; let msg = '', sug = false;
     const sel = (at, v) => `<select data-rmlive="1" ${at} style="${inp}">${MODE.map(([k, n]) => `<option value="${k}"${k === v ? ' selected' : ''}>${n}</option>`).join('')}</select>`;
-    const paint = () => { const Q = cqQ(), vs = ownVillageList(), W = cqV(), inf = vs.map(v => ({ v, s: senInfo(v.did) })), best = inf.filter(o => !o.s.no && !W[o.v.did]).sort((a, b) => b.s.score - a.s.score)[0], sc = box.scrollTop;
+    const paint = () => { const Q = cqQ(), vs = ownVillageList(), W = cqV(), inf = vs.map(v => ({ v, s: senInfo(v.did) })), best = inf.filter(o => !o.s.no && !W[o.v.did]).sort((a, b) => a.s.left - b.s.left || b.s.score - a.s.score)[0], sc = box.scrollTop;
       box.innerHTML = `<div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>Užgrobimas</b><button data-x style="${B}#a33">✕</button></div>
         <div><button data-on style="${B}${cqOn() ? '#486' : '#777'}">Užgrobimas: ${cqOn() ? 'ĮJUNGTA' : 'IŠJUNGTA'}</button> <button data-night style="${B}${cqNight() ? '#46a' : '#777'}">Ir naktį: ${cqNight() ? 'TAIP' : 'NE'}</button></div>
         <div style="color:#666;margin:4px 0">Į naują kaimą niekas neišeina be tavo „Pulti“. Toliau į tą patį kaimą skriptas puola pats, kol jis tampa tavo. Naršyklė turi veikti.</div>
@@ -3178,9 +3195,9 @@ var AB_SKIP = (function () {
           ${end ? '' : (() => { const k = cqRisk(t); return `<div>Po užėmimo: <b style="color:${k.c}">${k.k}</b>${k.w.length ? ` <span style="color:#777">– ${esc(k.w.join('; '))}</span>` : ''}</div>`; })()}${t.why ? `<div style="color:#a63">${esc(t.why)}</div>` : ''}${p && p.legs && p.legs.length && !end ? `<div style="color:#555;white-space:pre-line">${esc(cqSum(p))}\n${esc(cqTxt(p))}</div>` : ''}
           <div>${end ? '' : sel('data-mode', t.mode)} ${t.st === 'laukia' && !t.off ? `<button data-go style="${B}#a33;font-weight:bold">PULTI</button>` : ''}${end ? (t.st !== 'paimta' ? `<button data-again style="${B}#357">Iš naujo</button>` : '') : `<button data-off style="${B}#777">${t.off ? 'Tęsti' : 'Stabdyti'}</button>`}${i ? `<button data-up style="${B}#357">↑</button>` : ''}<button data-del style="${B}#999">Išimti</button></div></div>`; }).join('') : '<div style="color:#777">Eilė tuščia.</div>'}
         <div style="margin-top:8px;border-top:2px solid #dcc;padding-top:6px"><button data-sug style="${B}#357">${sug ? 'Slėpti siūlymus' : 'Siūlomi kaimai'}</button></div>
-        ${sug ? (() => { const L = cqSuggest(); return L.length ? L.map(f => `<div style="border-top:1px solid #eee;padding:3px 0"><button data-sadd="${f.x}|${f.y}" style="${B}#a33">+ Į eilę</button> <b>${esc(f.name)}</b> (${f.x}|${f.y}) ${esc(f.player)} – ${f.pop} gyv., ${f.d.toFixed(0)} lauk., žaidėjas neaktyvus${f.def > 0 ? ', matyta gynėjų' : f.def === 0 ? ', be gynėjų' : ''} <b style="color:${f.risk.c}">${f.risk.k}</b>${f.risk.w.length ? `<div style="color:#777">${esc(f.risk.w.join('; '))}</div>` : ''}</div>`).join('') : `<div style="color:#777">Tinkamų neaktyvių žaidėjų kaimų nuo ${cqPopMin()} gyventojų šiuo atstumu nerasta (atstumą ir gyventojus keisk Nustatymuose).</div>`; })() : ''}
+        ${sug ? (() => { const L = cqSuggest(); return L.length ? L.map(f => `<div style="border-top:1px solid #eee;padding:3px 0"><button data-sadd="${f.x}|${f.y}" style="${B}#a33">+ Į eilę</button> <b>${esc(f.name)}</b> (${f.x}|${f.y}) ${esc(f.player)} – ${f.pop} gyv., ${f.d.toFixed(0)} lauk., ${/savininkas aktyvus/.test(f.risk.w.join()) ? 'kaimas neauga' : 'žaidėjas neaktyvus'}${f.def > 0 ? ', matyta gynėjų' : f.def === 0 ? ', be gynėjų' : ''} <b style="color:${f.risk.c}">${f.risk.k}</b>${f.risk.w.length ? `<div style="color:#777">${esc(f.risk.w.join('; '))}</div>` : ''}</div>`).join('') : `<div style="color:#777">Tinkamų neaktyvių žaidėjų kaimų nuo ${cqPopMin()} gyventojų šiuo atstumu nerasta (atstumą ir gyventojus keisk Nustatymuose).</div>`; })() + `<div style="color:#777;margin-top:4px">${esc(cqWhyTxt(cqWhy()))}</div>` : ''}
         <div style="margin-top:8px;border-top:2px solid #dcc;padding-top:6px"><b>Senatorių kaimai</b> <span style="color:#666">– pažymėk, ir skriptas pats pakels pastatus, ištirs ir pagamins. Vienam senatoriui reikia vienos laisvos plėtros vietos.</span></div>
-        ${inf.map(({ v, s }) => `<div data-sv="${v.did}" style="border-top:1px solid #eee;padding:4px 0"><label><input type="checkbox" data-sen ${W[v.did] ? 'checked' : ''} ${s.no && !W[v.did] ? 'disabled' : ''}> <b>${esc(v.name)}</b></label> ${W[v.did] ? `<input data-senn type="number" min="1" max="3" value="${W[v.did]}" style="width:40px;${inp}"> vnt.` : ''}${best && best.v.did === v.did ? ' <span style="color:#080">★ siūlau šį</span>' : ''}${s.no ? ' <span style="color:#a33">nėra laisvos plėtros vietos</span>' : ''}<div style="color:#666">${esc(senTxt(s))}</div></div>`).join('')}`;
+        ${inf.map(({ v, s }) => `<div data-sv="${v.did}" style="border-top:1px solid #eee;padding:4px 0"><label><input type="checkbox" data-sen ${W[v.did] ? 'checked' : ''} ${s.no && !W[v.did] ? 'disabled' : ''}> <b>${esc(v.name)}</b></label> ${W[v.did] ? `<input data-senn type="number" min="1" max="3" value="${W[v.did]}" style="width:40px;${inp}"> vnt.` : ''}${best && best.v.did === v.did ? ' <span style="color:#080">★ siūlau šį</span>' : ''}${s.no ? ' <span style="color:#a33">visos plėtros vietos užimtos</span>' : s.up ? ` <span style="color:#a60">plėtros vietos užimtos – kelsiu ${s.nx.gid === 26 ? 'Rūmus' : 'Rezidenciją'} iki ${s.nx.to}</span>` : ''}${expOn() && !W[v.did] && [(expSt().phase === 'prep' ? expSt().prod : ''), ((expPick().resFor || expPick().prod || {}).did)].includes(v.did) ? ' <span style="color:#a60">čia ruošiami kolonistai – pažymėjus juos ruoš kitas kaimas</span>' : ''}<div style="color:#666">${esc(senTxt(s))}</div></div>`).join('')}`;
       box.scrollTop = sc; const $ = q => box.querySelector(q), run = fn => { try { msg = fn() || ''; } catch (e) { msg = e.message; } paint(); };
       $('[data-x]').onclick = () => box.remove(); $('[data-on]').onclick = () => run(() => { GM_setValue('cqOn', !cqOn()); actLog('Nustatymas: Užgrobimas ' + (cqOn() ? 'ĮJUNGTA' : 'IŠJUNGTA')); }); $('[data-night]').onclick = () => run(() => { GM_setValue('cqNight', !cqNight()); });
       $('[data-add]').onclick = () => run(() => { const t = cqAdd($('[data-xy]').value, $('[data-m0]').value); return `${t.x}|${t.y} eilėje${cqOn() ? '' : ' – įjunk „Užgrobimas“, kad skriptas pradėtų'}`; }); $('[data-sug]').onclick = () => run(() => { sug = !sug; });
@@ -3191,7 +3208,7 @@ var AB_SKIP = (function () {
         on('[data-again]', () => { cqUpd(t.id, q => { Object.assign(q, { st: 'nauja', ok: 0, okD: null, spy: null, spyN: 0, spyW: 0, strike: 0, fail: 0, errN: 0, why: '', next: 0, off: false, wid: null, land: 0 }); }); });
         on('[data-up]', () => { const a = cqQ(), k = a.findIndex(q => q.id === t.id); if (k > 0) { [a[k - 1], a[k]] = [a[k], a[k - 1]]; jset('cqQ', a); } });
         on('[data-del]', () => { if (!CQ_END.includes(t.st) && !abConfirm(`Išimti ${t.name || ''} ${t.x}|${t.y} iš eilės?`)) return ''; const a = wavesGet(), w = a.find(q => q.id === t.wid); if (w && ['laukia', 'planuota'].includes(w.st)) { w.st = 'atšaukta'; w.note = 'išimta iš užgrobimo eilės'; wavesSet(a); } jset('cqQ', cqQ().filter(q => q.id !== t.id)); }); });
-      box.querySelectorAll('[data-sv]').forEach(r => { const did = r.dataset.sv, put = n => run(() => { const o = cqV(); if (n) o[did] = n; else delete o[did]; jset('senV', o); GM_setValue('senNext@' + did, 0); if (!n) { const l = resOrd(did).filter(k => k !== 'senator'); setResOrd(did, l); const h = vgetOf(did, 'resHold', null); if (h && h.k === 'senator') GM_setValue('resHold@' + did, null); } return n && !cqOn() ? 'pažymėta – įjunk „Užgrobimas“, kad skriptas pradėtų ruošti' : ''; }), c = r.querySelector('[data-sen]'), n = r.querySelector('[data-senn]'); c.onchange = () => put(c.checked ? 1 : 0); if (n) n.onchange = () => put(Math.max(1, Math.min(3, Math.round(+n.value) || 1))); });
+      box.querySelectorAll('[data-sv]').forEach(r => { const did = r.dataset.sv, put = n => run(() => { const o = cqV(); if (n) o[did] = n; else delete o[did]; jset('senV', o); GM_setValue('senNext@' + did, 0); if (!n) { const l = resOrd(did).filter(k => k !== 'senator'); setResOrd(did, l); const h = vgetOf(did, 'resHold', null); if (h && /^sen(ator|res)$/.test(h.k)) GM_setValue('resHold@' + did, null); { const O = jget('orders', {}) || {}, L = (O[did] || []).filter(x => !(/^exp/.test(x.id || '') && (x.gid === 25 || x.gid === 26) && x.to > 10)); if ((O[did] || []).length !== L.length) { if (L.length) O[did] = L; else delete O[did]; jset('orders', O); } } } return n && !cqOn() ? 'pažymėta – įjunk „Užgrobimas“, kad skriptas pradėtų ruošti' : ''; }), c = r.querySelector('[data-sen]'), n = r.querySelector('[data-senn]'); c.onchange = () => put(c.checked ? 1 : 0); if (n) n.onchange = () => put(Math.max(1, Math.min(3, Math.round(+n.value) || 1))); });
     };
     document.body.appendChild(box); paint();
     const iv = setInterval(() => { if (!document.getElementById('abCq')) return clearInterval(iv); const a = document.activeElement; if (!(a && box.contains(a) && /INPUT|SELECT/.test(a.tagName)) && !(box.querySelector('[data-xy]') || {}).value) paint(); }, 8000);
@@ -5802,6 +5819,16 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const r = lv[25] || 0, p = lv[26] || 0;
     return Math.max(r >= 20 ? 2 : r >= 10 ? 1 : 0, p >= 20 ? 3 : p >= 15 ? 2 : p >= 10 ? 1 : 0);
   }
+  // v24.70 (tavo pastaba 2026-12-26): vietos išnaudotos – ne „nėra vietos“, o kelti iki kito plėtros lygio (Rezidencija 10 → 20, Rūmai 10 → 15 → 20)
+  function admNext(lv) {
+    const p = lv[26] || 0, r = lv[25] || 0, gid = p > 0 ? 26 : 25, cur = p > 0 ? p : r, to = (gid === 26 ? [10, 15, 20] : [10, 20]).find(t => t > cur); if (!to) return null;
+    let sum = 0; for (let l = cur + 1; l <= to; l++) sum += (bCost(gid, l) || [0]).reduce((a, b) => a + b, 0);
+    return { gid, cur, to, sum, next: bCost(gid, cur + 1) };
+  }
+  function expFreeOf(did) {                                                // laisvos vietos; null – dar neskaityta (arba po to pakelta Rezidencija ir vietų padaugėjo)
+    if (!vgetOf(did, 'expFreeTs', 0)) return null; const n = expSlots(vgetOf(did, 'blv', {}) || {});
+    return n > (vgetOf(did, 'expFreeSl', 0) || 1) ? null : vgetOf(did, 'expFree', 0) || 0;
+  }
   function settlerSlotFree(lv) { return expSlots(lv) > (vget('expUsed', 0) || 0); }
   function settlerSaving() {
     if (expProdHold()) return true;                                        // v22.50: auto plėtra – šis kaimas ruošia įkūrėjus
@@ -5945,7 +5972,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   const vgetOf = (did, k, d) => { const v = GM_getValue(k + '@' + did, undefined); return v === undefined ? d : v; };
   // v22.63: KAS RUOŠIA KOLONISTUS – NAUJAUSIAS kaimas (pagal įkūrimo laiką). Jei jo Rezidencija / Rūmai < 10 – skriptas užsako juos kelti iki 10 (užsakymas,
   // pirmumas prieš planą) ir laukia; jei ≥ 10, bet plėtros vietos panaudotos – eina per kitus kaimus nuo naujesnio senesnio link (pirmas su laisva vieta).
-  const EXP_RES_LEAD_H = 36;                                             // Rezidencijos kėlimas užsakomas, kai kultūros taškų pakaks per tiek val.
+  const EXP_RES_LEAD_H = 72;                                             // brangus kėlimas virš 10 lygio – tik kai kultūros taškų pakaks per tiek val.; iki 10 – iškart įjungus (v24.70)
+  // v24.70 (gyvai 2026-12-26: iki kultūros taškų liko 3 val., o Rezidencija tik 7 lygio): kolonistai pradedami tiek anksčiau, kiek kaimui tikrai reikia – 3 kolonistų kaina / kaimo gamyba + ~6 val. treniravimui
+  function expLeadH(did) { const p = (((jget('villStock', {}) || {})[String(did)] || {}).prod || []).reduce((a, v) => a + Math.max(0, v || 0), 0); return Math.max(numGet('expPrepH'), p > 0 ? Math.min(72, Math.ceil(3 * SETTLER_COST.reduce((a, b) => a + b, 0) / p) + 6) : 24); }
   function expByAge() {
     const born = jget('vBorn', {}) || {}, vs = allVillages(), vl = ownVillageList();
     return vs.map((d, i) => ({ d, i, t: +born[d] || 0 })).sort((a, b) => (b.t - a.t) || (b.i - a.i)).map(o => vl.find(v => v.did === o.d)).filter(Boolean);
@@ -5953,14 +5982,17 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   function expPick() {                                                   // { prod } | { resFor } | { wait } | { none }
     const bad = expSt().prodBad || {}, now = Date.now(), list = expByAge(); if (!list.length) return { none: true };
     const lvOf = d => vgetOf(d, 'blv', {}) || {}, ok = v => !((bad[v.did] || 0) > now) && !cqV()[v.did];   // v24.10: senatorių kaimo plėtros vieta – senatoriui
-    const N = list[0];
+    const N = list[0], L = list.filter(ok);
     if (ok(N)) {
-      if (expSlots(lvOf(N.did)) === 0) return { resFor: N };              // Rezidencija / Rūmai < 10 – kelti
-      if (!vgetOf(N.did, 'expFreeTs', 0)) return { wait: `tikrinu „${N.name}“ plėtros vietas`, go: N };
-      if ((vgetOf(N.did, 'expFree', 0) || 0) > 0) return { prod: N };
+      if (expSlots(lvOf(N.did)) === 0) return { resFor: N, to: 10 };        // Rezidencija / Rūmai < 10 – kelti
+      if (expFreeOf(N.did) === null) return { wait: `tikrinu „${N.name}“ plėtros vietas`, go: N };
+      if (expFreeOf(N.did) > 0) return { prod: N };
     }
-    for (const v of list.slice(1)) { if (!ok(v)) continue; if (expSlots(lvOf(v.did)) > 0 && (vgetOf(v.did, 'expFree', 0) || 0) > 0) return { prod: v }; }
-    return { none: true };
+    for (const v of L) if (expSlots(lvOf(v.did)) > 0 && expFreeOf(v.did) > 0) return { prod: v };
+    for (const v of L) if (expSlots(lvOf(v.did)) > 0 && expFreeOf(v.did) === null) return { wait: `tikrinu „${v.name}“ plėtros vietas`, go: v };
+    // v24.70: laisvų vietų nėra niekur – keliam ten, kur iki kitos vietos pigiausia
+    const up = L.map(v => ({ v, n: admNext(lvOf(v.did)) })).filter(o => o.n).sort((a, b) => a.n.sum - b.n.sum)[0];
+    return up ? { resFor: up.v, to: up.n.to } : { none: true };
   }
   const expProducers = () => { const p = expPick(); return p.prod ? [p.prod] : []; };
   // v22.69: kolonistus siųsti galima tik turint Susibūrimo vietą (gyvai 04.12: M turėjo 3 kolonistus, bet „Įkurti naują gyvenvietę“ neaktyvu – „Pastatyti susibūrimo vietą“)
@@ -5973,24 +6005,24 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     log(`Auto kaimų įkūrimas: „${v.name}“ neturi Susibūrimo vietos – užsakau ją pastatyti (be jos kolonistų išsiųsti negalima)${why ? ' – ' + why : ''}`);
     return true;
   }
-  function expResOrder(v) {                                              // užsakymas: Rezidencija (arba esami Rūmai) → 10 naujausiame kaime
+  function expResOrder(v, to = 10, who = 'Auto kaimų įkūrimas') {          // užsakymas: Rezidencija (arba esami Rūmai) → iki plėtros lygio (10 / 15 / 20)
     const o = jget('orders', {}) || {}, l = o[v.did] || [];
-    if (l.some(x => (x.gid === 25 || x.gid === 26) && x.type !== 'demo')) return false;
+    { const q = l.find(x => (x.gid === 25 || x.gid === 26) && x.type !== 'demo'); if (q) { if ((q.to || 0) >= to) return false; q.to = to; o[v.did] = l; jset('orders', o); actLog(`${who}: „${v.name}“ ${q.gid === 26 ? 'Rūmai' : 'Rezidencija'} – užsakymas pratęstas iki ${to} lygio`, 'b'); return true; } }
     const bl = vgetOf(v.did, 'bldList', []) || [];
     const ex = bl.find(b => b.gid === 26) || bl.find(b => b.gid === 25);
     let ord;
-    if (ex) { if ((ex.lvl || 0) >= 10) return false; ord = { type: 'up', slot: +ex.slot, gid: ex.gid, to: 10 }; }
-    else { const fr = bl.find(b => !b.gid && +b.slot <= 38 && +b.slot !== 39 && +b.slot !== 40); if (!fr) { expLog('nores' + v.did, `„${v.name}“ – nėra laisvos vietos Rezidencijai`, 360); return false; } ord = { type: 'new', slot: +fr.slot, gid: 25, cat: BCAT[25] || 1, to: 10 }; }
+    if (ex) { if ((ex.lvl || 0) >= to) return false; ord = { type: 'up', slot: +ex.slot, gid: ex.gid, to }; }
+    else { const fr = bl.find(b => !b.gid && +b.slot <= 38 && +b.slot !== 39 && +b.slot !== 40); if (!fr) { expLog('nores' + v.did, `„${v.name}“ – nėra laisvos vietos Rezidencijai`, 360); return false; } ord = { type: 'new', slot: +fr.slot, gid: 25, cat: BCAT[25] || 1, to }; }
     l.push({ id: 'exp' + Date.now().toString(36), ...ord }); o[v.did] = l; jset('orders', o);
-    log(`Auto kaimų įkūrimas: kitą kaimą kurs naujausias „${v.name}“ – užsakau ${ex ? 'kelti ' + (ex.gid === 26 ? 'Rūmus' : 'Rezidenciją') : 'pastatyti Rezidenciją'} iki 10 lygio`);
+    actLog(`${who}: „${v.name}“ – užsakau ${ex ? 'kelti ' + (ex.gid === 26 ? 'Rūmus' : 'Rezidenciją') : 'pastatyti Rezidenciją'} iki ${to} lygio (plėtros vietai)`, 'b');
     return true;
   }
-  const expLog = (k, msg, everyMin = 120) => { const t = jget('expLogT', {}) || {}; if (Date.now() - (t[k] || 0) > everyMin * 60000) { t[k] = Date.now(); jset('expLogT', t); log('Auto kaimų įkūrimas: ' + msg); } };
+  const expLog = (k, msg, everyMin = 120) => { const t = jget('expLogT', {}) || {}; if (Date.now() - (t[k] || 0) > everyMin * 60000) { t[k] = Date.now(); jset('expLogT', t); actLog('Auto kaimų įkūrimas: ' + msg); } };
   // Plėtros vietos: tikrasis užimtumas skaitomas žaidimo skiltyje „Plėtra“ (s=4): „Plėtros vieta N“ + „Gyvenvietė:“ = užimta,
   // + „Būtinos sąlygos“ = dar neatrakinta, kitaip – laisva. (Mūsų skaičiavimas nepatikimas: vietas užima ir vėliau prarasti/užkariauti kaimai.)
   function expSlotChore() {
     const lv = vget('blv', {}) || {}, g = (lv[26] || 0) >= 10 ? 26 : (lv[25] || 0) >= 10 ? 25 : 0;
-    if (!g || Date.now() - (vget('expFreeTs', 0) || 0) < 24 * 3600000 || Date.now() < (vget('expFreeNext', 0) || 0)) return false;
+    if (!g || (expFreeOf(DID) !== null && Date.now() - (vget('expFreeTs', 0) || 0) < 24 * 3600000) || Date.now() < (vget('expFreeNext', 0) || 0)) return false;
     vset('expFreeNext', Date.now() + rand(30, 60) * 60000);
     startChore('expSlots', `/build.php?gid=${g}&s=4`); return true;
   }
@@ -6001,7 +6033,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const parts = t.split(/Plėtros vieta\s*\d|Expansion slot\s*\d/i).slice(1);
     if (parts.length) {
       const free = parts.filter(x => !/Gyvenvietė:|Village:/i.test(x.slice(0, 120)) && !/Būtinos sąlygos|Prerequisites/i.test(x.slice(0, 60))).length;
-      vset('expFree', free); vset('expFreeTs', Date.now());
+      vset('expFree', free); vset('expFreeTs', Date.now()); vset('expFreeSl', expSlots(vget('blv', {}) || {}));
       log(`Auto kaimų įkūrimas: šiame kaime plėtros vietų ${parts.length}, laisvų ${free}`);
     }
     finishChore();
@@ -6009,7 +6041,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // būsenos žingsnis (kviečiamas kiekviename cikle, bet kuriame kaime); grąžina true, jei pradėtas darbas
   function expChore() {
     if (!expOn()) return false;
-    if (expSt().phase === 'wait' && cpEtaH() <= numGet('expPrepH') + 24 && expSlotChore()) return true;
+    if (expSt().phase === 'wait' && cpEtaH() <= numGet('expPrepH') + 72 && expSlotChore()) return true;
     let s = expSt(); const now = Date.now();
     const lim = EXP_PHASE_MAX_H[s.phase];
     const prepReady = s.phase === 'prep' && s.prod && ((JSON.parse(GM_getValue('settlers@' + s.prod, '') || '{}').have || 0) >= 3) && cpEtaH() > 0.05;   // įkūrėjai paruošti, laukiam tik kultūros taškų – tai ne užstrigimas
@@ -6037,15 +6069,16 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     }
     if (s.phase === 'wait') {
       const eta = cpEtaH();
-      if (!isFinite(eta)) return false;                                   // kultūros taškai dar nežinomi – juos atneš cpChore
       const pk = expPick();
-      if (pk.resFor && eta <= EXP_RES_LEAD_H) { expResOrder(pk.resFor); expLog('res', `laukiu, kol „${pk.resFor.name}“ Rezidencija pasieks 10 lygį`, 120); return false; }
-      if (eta > numGet('expPrepH')) { expLog('cp', `kultūros taškų pakaks po ~${Math.round(eta)} val. – įkūrėjus pradėsiu ruošti likus ${numGet('expPrepH')} val.`, 360); return false; }
+      if (pk.resFor && (pk.to <= 10 || eta <= EXP_RES_LEAD_H)) { expResOrder(pk.resFor, pk.to); expLog('res', `laukiu, kol „${pk.resFor.name}“ Rezidencija pasieks ${pk.to} lygį`, 120); return false; }
+      if (!isFinite(eta)) return false;                                   // kultūros taškai dar nežinomi – juos atneš cpChore
+      const lead = expLeadH((pk.prod || pk.go || {}).did);
+      if (eta > lead) { expLog('cp', `kultūros taškų pakaks po ~${Math.round(eta)} val. – kolonistus pradėsiu ruošti likus ${lead} val.`, 360); return false; }
       if (pk.resFor) return false;
       if (pk.wait) { expLog('wslot', pk.wait, 120); if (DID !== pk.go.did && now - (GM_getValue('expGoTs', 0) || 0) > 30 * 60000) { GM_setValue('expGoTs', now); later(rand(3, 10), () => navTo(`/dorf1.php?newdid=${pk.go.did}`)); return true; } return false; }
       const pr = expProducers();
-      if (!pr.length) { if (ownVillageList().some(v => !(vgetOf(v.did, 'expFreeTs', 0)) && expSlots(vgetOf(v.did, 'blv', {}) || {}) > 0)) return false;   // dar ne visi kaimai patikrinti
-        expLog('noprod', 'nėra kaimo su laisva plėtros vieta (reikia Rezidencijos arba Rūmų 10 lygio, kurių vietos dar nepanaudotos)', 360); return false; }
+      if (!pr.length) {
+        expLog('noprod', 'nėra kaimo su laisva plėtros vieta (visur Rezidencija / Rūmai jau aukščiausio lygio arba kaimai atiduoti senatoriams)', 360); return false; }
       GM_setValue('settlers@' + pr[0].did, JSON.stringify({ ...(JSON.parse(GM_getValue('settlers@' + pr[0].did, '') || '{}')), have: 0 }));   // senas skaičius gali būti pasenęs – tikrasis bus perskaitytas treniravimo puslapyje
       GM_setValue('settlerNext@' + pr[0].did, 0);
       expRallyOrder(pr[0].did);
@@ -6085,20 +6118,31 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // v22.67: KOLONISTŲ RĖMIMAS – naujausias kaimas dažnai mažas (gyvai: M gamina ~2k/val., 3 kolonistai – ~57k). Kol jis ruošia kolonistus, kiti kaimai (ne HAMMER,
   // turintys pertekliaus) atsiunčia trūkstamą dalį (kolonistų kaina − jo atsargos − pakeliui), po vieną siuntimą kas ~20–30 min.
   const SETTLER_COST = [4600, 4200, 5800, 4400];
+  function expPlanTxt() {                                                  // langui ir telefonui: kas ir kur daroma dabar
+    const s = expSt(), eta = cpEtaH(), S = d => (JSON.parse(GM_getValue('settlers@' + d, '') || '{}').have || 0);
+    if (s.phase === 'prep') return `„${s.prodName || s.prod}“ – kolonistų ${Math.min(3, S(s.prod))} iš 3`; if (s.phase === 'send') return `„${s.prodName || s.prod}“ – 3 kolonistai paruošti, ieškau vietos`; if (s.phase === 'enroute') return 'kolonistai pakeliui';
+    const pk = expPick();
+    if (pk.resFor) { const n = admNext(vgetOf(pk.resFor.did, 'blv', {}) || {}) || { cur: 0, to: pk.to, gid: 25, sum: 0 }; return `„${pk.resFor.name}“ – ${n.gid === 26 ? 'Rūmai' : 'Rezidencija'} ${n.cur} → ${pk.to} (liko ~${Math.round(n.sum / 1000)} tūkst. resursų), tada 3 kolonistai${pk.to > 10 && eta > EXP_RES_LEAD_H ? ` · pradėsiu likus ${EXP_RES_LEAD_H} val.` : ''}`; }
+    if (pk.wait) return pk.wait; if (pk.prod) { const l = expLeadH(pk.prod.did); return `„${pk.prod.name}“ – vieta laisva, kolonistus pradėsiu ruošti ${eta <= l ? 'dabar' : `likus ${l} val. iki kultūros taškų`}`; }
+    return 'nėra kaimo su laisva plėtros vieta';
+  }
   function expFeedChore() {
-    if (!expOn() || ROLE === 'HAMMER' || mktNoSend()) return false;
-    const s = expSt(); if (s.phase !== 'prep' || !s.prod || s.prod === String(DID) || Date.now() < (GM_getValue('expFeedNext', 0) || 0)) return false;
-    const have = (JSON.parse(GM_getValue('settlers@' + s.prod, '') || '{}').have || 0); if (have >= 3) return false;
-    const room = destRoom(s.prod, 0.95, 90); if (!room) return false;   // jo sandėlio duomenys seni
-    const ps = ((jget('villStock', {}) || {})[s.prod] || {}).have || [0, 0, 0, 0];
-    const need = [0, 1, 2, 3].map(k => Math.max(0, Math.min(room[k], (3 - have) * SETTLER_COST[k] - (ps[k] || 0))));
+    // v24.70: padedama ir Rezidencijai (iki 10 lygio), ir padeda taip pat HAMMER kaimai (gyvai: visi kiti kaimai – HAMMER, todėl niekas nepadėjo). Siunčiama tik tiek, kiek trūksta.
+    if (!expOn() || mktNoSend() || Date.now() < (GM_getValue('expFeedNext', 0) || 0)) return false;
+    const s = expSt(), W = (() => { if (s.phase === 'prep' && s.prod) return { did: String(s.prod), want: SETTLER_COST.map(c => c * Math.max(0, 3 - (JSON.parse(GM_getValue('settlers@' + s.prod, '') || '{}').have || 0))), kas: 'kolonistams' };
+      if (s.phase !== 'wait') return null; const pk = expPick(); if (!pk.resFor || pk.to > 10) return null; const n = admNext(vgetOf(pk.resFor.did, 'blv', {}) || {}); if (!n || !n.cur) return null;
+      const c2 = n.cur + 2 <= n.to ? bCost(n.gid, n.cur + 2) : [0, 0, 0, 0]; return { did: String(pk.resFor.did), want: n.next.map((c, i) => c + c2[i]), kas: 'Rezidencijai' }; })();
+    if (!W || W.did === String(DID) || !W.want.some(v => v > 0)) return false;
+    const room = destRoom(W.did, 0.95, 90); if (!room) return false;   // jo sandėlio duomenys seni
+    const vsT = (jget('villStock', {}) || {})[W.did] || {}, capT = k => (k < 3 ? vsT.cw : vsT.cg) || 0;
+    const need = [0, 1, 2, 3].map(k => Math.max(0, Math.min(room[k], W.want[k] - Math.max(0, 0.95 * capT(k) - room[k]))));   // jau turi + pakeliui
     if (need[0] + need[1] + need[2] + need[3] < SUPPLY_MIN) return false;
     const st = stockInfo(); if (!st.cw) return false;
-    const send = [0, 1, 2, 3].map(k => Math.max(0, Math.min(need[k], Math.floor(st.have[k] - 0.25 * (k < 3 ? st.cw : st.cg)))));
+    const send = [0, 1, 2, 3].map(k => Math.max(0, Math.min(need[k], Math.floor(st.have[k] - (ROLE === 'HAMMER' ? (k < 3 ? 0.03 : 0.15) : 0.25) * (k < 3 ? st.cw : st.cg)))));
     if (send[0] + send[1] + send[2] + send[3] < SUPPLY_MIN) return false;
-    const t = ownVillageList().find(v => v.did === s.prod); if (!t) return false;
+    const t = ownVillageList().find(v => v.did === W.did); if (!t) return false;
     GM_setValue('expFeedNext', Date.now() + rand(20, 30) * 60000);
-    log(`Auto kaimų įkūrimas: kolonistams „${t.name}“ siunčiu ${send.join('/')}`);
+    actLog(`Auto kaimų įkūrimas: ${W.kas} „${t.name}“ siunčiu ${send.join('/')}`, 'b');
     jset('supplyPlan', { did: t.did, x: t.x, y: t.y, send: send.slice(0, 3), crop: send[3], route: true });
     startChore('supply', '/build.php?gid=17&t=5');
     return true;
@@ -6202,7 +6246,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const box = document.createElement('div'); box.id = 'abExp';
     box.style.cssText = 'position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:100000;background:#fffaf0;color:#222;border:2px solid #375;border-radius:8px;padding:10px;font:12px sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4);min-width:320px;max-width:94vw';
     const opt = (v, t, sel) => `<option value="${v}" ${sel ? 'selected' : ''}>${t}</option>`;
-    const cp = jget('cpInfo', null);
+    const cp = jget('cpInfo', null), esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
     box.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b>Auto kaimų įkūrimas</b><button id="abExpX" style="border:0;background:#375;color:#fff;border-radius:4px;padding:2px 8px;cursor:pointer">✕</button></div>
       <label style="display:block;margin:4px 0"><input type="checkbox" id="abExpOn" ${c.on ? 'checked' : ''}> <b>Įjungta</b> – skriptas pats ruoš kolonistus ir kurs naujus kaimus<br><span style="color:#666">Išjungus – nieko nedaro: kolonistai neruošiami, resursai jiems nelaikomi, Rezidencija nekeliama, kariai ir siuntimas į HAMMER nestabdomi</span></label>
       <div style="margin:4px 0">Centras: <select data-rmlive="1" id="abExpC">${opt('HAMMER', 'HAMMER kaimas', c.center === 'HAMMER')}${vl.map(v => opt(v.did, v.name + ' (' + v.x + '|' + v.y + ')', c.center === v.did)).join('')}${opt('XY', 'koordinatės…', c.center === 'XY')}</select>
@@ -6210,6 +6254,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       <div style="margin:4px 0">Spindulys: <input id="abExpR" size="3" value="${c.radius}"> lauk. (nerasta – didinama iki ${EXP_R_MAX})</div>
       <div style="margin:4px 0">Vieta: <select id="abExpP">${opt('artimiausia', 'artimiausia centrui', c.pref !== 'grudai')}${opt('grudai', 'daugiausia grūdų laukų (9c/15c), tada artimiausia', c.pref === 'grudai')}</select></div>
       <div style="color:#555;margin-top:6px">Dabar: centras ${cen ? cen.name + ' (' + cen.x + '|' + cen.y + ')' : '?'} · fazė <b>${{ wait: 'laukiam kultūros taškų', prep: 'ruošiami įkūrėjai', send: 'siunčiama', enroute: 'įkūrėjai pakeliui' }[s.phase] || s.phase}</b>${s.prodName ? ' · gamintojas ' + s.prodName : ''}${s.site ? ' · vieta ' + s.site.x + '|' + s.site.y : ''} · kultūros taškai: ${cp ? `trūksta ${cp.need} (~${Math.max(0, Math.round(cpEtaH()))} val.)` : 'dar nežinoma'}</div>
+      ${c.on ? `<div id="abExpPlan" style="margin-top:4px"><b>Ruošiama:</b> ${esc(expPlanTxt())}</div>` : ''}
       <div style="text-align:right;margin-top:8px"><button id="abExpSave" style="border:0;background:#375;color:#fff;border-radius:4px;padding:4px 12px;cursor:pointer;font-weight:bold">Išsaugoti</button></div>`;
     document.body.appendChild(box);
     const $ = id => document.getElementById(id);
@@ -12622,7 +12667,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const btn = document.querySelector('button.startTraining');
     if (!inp || !btn) {
       if (plan.target || plan.ovf) { const f = vget('trainFull', {}) || {}; f[plan.unit] = Date.now() + (plan.unit === 't5' ? 20 : 120) * 60000; vset('trainFull', f); }   // EI – kas 20 min. tikrinam, ar jau išrasti   // neištirta ar pastato nėra – 2 val. nebandyti
-      if (plan.unit === 't10' && expProdHold()) { const st = expSt(), pb = st.prodBad || {}; pb[DID] = Date.now() + 24 * 3600000; vset('expFree', 0); vset('expFreeTs', Date.now()); jset('expSt', { ...st, phase: 'wait', prodBad: pb, ts: Date.now() }); log('Auto kaimų įkūrimas: šiame kaime įkūrėjų treniruoti negalima (plėtros vietos užimtos?) – renkuosi kitą kaimą'); }   // v22.50
+      if (plan.unit === 't10' && expProdHold()) { const st = expSt(), pb = st.prodBad || {}; pb[DID] = Date.now() + 24 * 3600000; vset('expFree', 0); vset('expFreeTs', Date.now()); vset('expFreeSl', expSlots(vget('blv', {}) || {})); jset('expSt', { ...st, phase: 'wait', prodBad: pb, ts: Date.now() }); log('Auto kaimų įkūrimas: šiame kaime įkūrėjų treniruoti negalima (plėtros vietos užimtos?) – renkuosi kitą kaimą'); }   // v22.50
       setStatus(`kariai: ${plan.label} forma nerasta (neištirta?)`); return finishChore();
     }
     const det = inp.closest('.details') || inp.parentElement.parentElement;
