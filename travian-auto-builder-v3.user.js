@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.70
+// @version      24.71
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.70';
+var AB_VER = '24.71';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -475,7 +475,7 @@ var AB_SKIP = (function () {
   // TURGAVIETĖS MYGTUKAS (šoninė juosta): 'on' – viskas (siuntimai tarp kaimų + prekyba: pasiūlymai, grūdų pirkimas, NPC);
   // 'send' – tik siuntimai tarp kaimų (be prekybos ir NPC); 'off' – turgavietė nenaudojama visai (nei siuntimų, nei prekybos)
   const mktMode = () => { const m = GM_getValue('mktMode', 'on'); return m === 'send' || m === 'off' ? m : 'on'; };
-  const mktNoTrade = () => mktMode() !== 'on', mktNoSend = () => mktMode() === 'off';
+  const mktNoTrade = () => mktMode() !== 'on', mktNoSend = () => mktMode() === 'off' || expKeep();
   const FL_NAME = /Tuscios oazes|Tuščios oazės/i;
   const EI_IDLE_OASES = true;       // laisvi EI (nėra žaidėjų fermų) – tolimesnės tuščios oazės
   const FL_USE_EI = false;          // EI tuščių oazių nepuola – jie skirti žaidėjų kaimams
@@ -6118,6 +6118,11 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // v22.67: KOLONISTŲ RĖMIMAS – naujausias kaimas dažnai mažas (gyvai: M gamina ~2k/val., 3 kolonistai – ~57k). Kol jis ruošia kolonistus, kiti kaimai (ne HAMMER,
   // turintys pertekliaus) atsiunčia trūkstamą dalį (kolonistų kaina − jo atsargos − pakeliui), po vieną siuntimą kas ~20–30 min.
   const SETTLER_COST = [4600, 4200, 5800, 4400];
+  // v24.71 (gyvai 2026-12-26 11:12: Xa laukė 3 265 medienos Rezidencijai, o pagal turgaus nustatymą per 7 min. du kartus išvežė resursus į Xx): kaimas, kuris ruošiasi įkurti naują kaimą, nieko neišveža
+  function expKeep(did = DID) {
+    if (!expOn()) return false; const s = expSt(); if (s.phase === 'prep') return String(s.prod) === String(did) && (JSON.parse(GM_getValue('settlers@' + s.prod, '') || '{}').have || 0) < 3;
+    if (s.phase !== 'wait') return false; const pk = expPick(); if (pk.resFor) return pk.to <= 10 && String(pk.resFor.did) === String(did); return !!pk.prod && String(pk.prod.did) === String(did) && cpEtaH() <= expLeadH(did);
+  }
   function expPlanTxt() {                                                  // langui ir telefonui: kas ir kur daroma dabar
     const s = expSt(), eta = cpEtaH(), S = d => (JSON.parse(GM_getValue('settlers@' + d, '') || '{}').have || 0);
     if (s.phase === 'prep') return `„${s.prodName || s.prod}“ – kolonistų ${Math.min(3, S(s.prod))} iš 3`; if (s.phase === 'send') return `„${s.prodName || s.prod}“ – 3 kolonistai paruošti, ieškau vietos`; if (s.phase === 'enroute') return 'kolonistai pakeliui';
@@ -9667,7 +9672,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   };
   // Naujas kaimas (esu jame): trūksta žaliavų → kuris kitas kaimas turi daugiausiai atiduoti? (pagal paskutinius jų sandėlio duomenis ≤ 45 min.)
   function newvPullTarget() {
-    const nv = newvInfo(); if (!nv || nv.did !== String(DID) || mktNoSend()) return null;
+    const nv = newvInfo(); if (!nv || nv.did !== String(DID) || mktMode() === 'off') return null;
     const now = Date.now(); if (now < (GM_getValue('newvPullNext', 0) || 0)) return null;
     noteStock();
     const st = stockInfo(); if (!st.cw) return null;
@@ -9760,7 +9765,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     // APSAUGA: sandėlis > MKT_OVER_PCT, o kaimas dabar nieko nestato (ir rezervas kariams jau atidėtas) – perteklius virš ribos irgi siunčiamas
     const idle = now - (vget('bIdleTs', 0) || 0) < 15 * 60000;
     const over = k => idle && (k < 3 || my.crop !== false) ? Math.max(0, Math.floor(st.have[k] - MKT_OVER_PCT * (k < 3 ? st.cw : st.cg) - tres[k])) : 0;
-    const can = k => Math.max(0, Math.min(room[k], Math.max(Math.floor(b.r[k]), over(k)), Math.floor(st.have[k] - tres[k])));
+    const oN = myOrders().length ? ((jget('bNeed', {}) || {})[String(DID)] || {}).cost : null, rH = vget('resHold', null), rC = rH && now - rH.ts < 2 * 3600000 ? rH.c : null;   // v24.71: užsakymo ir tyrimo / senatoriaus kaina lieka kaime
+    const can = k => Math.max(0, Math.min(room[k], Math.max(Math.floor(b.r[k]), over(k)), Math.floor(st.have[k] - Math.max(tres[k], (oN || [])[k] || 0, (rC || [])[k] || 0))));
     const send = [0, 1, 2].map(can);
     const crop = my.crop === false ? 0 : can(3);
     if (send.reduce((a, x) => a + x, 0) + crop < SUPPLY_MIN) { setStatus(`turgus → „${tv.name}“: kaupiama siuntimui ${b.r.map(Math.round).join('/')} (gamybos dalis)`); return false; }
@@ -10353,7 +10359,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
   const defFeedKeepOf = (cg, prod3, tres = 0) => Math.max(Math.ceil(DEF_FEED_KEEP * cg), Math.ceil(CROP_HAMMER_H * Math.max(0, -(prod3 || 0))), tres || 0);
   function defFeedCheck() {
-    if (!SUPPLY || mktNoSend()) return false;
+    if (!SUPPLY || mktMode() === 'off') return false;
     const now = Date.now();
     try { noteStock(); } catch (e) { er(e); }
     if (now - (GM_getValue('defFeedTs', 0) || 0) < 60000) return false;
@@ -10443,8 +10449,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
   function supplyChore() {
     noteStock();
-    if (mktNoSend()) return false;                                         // turgavietė išjungta mygtuku
+    if (mktMode() === 'off') return false;                                    // turgavietė išjungta mygtuku
     if (shipOrderChore()) return true;                                     // tavo nurodyti kiekiai – pirmiau už viską
+    if (expKeep()) { setStatus('turgus: šis kaimas ruošiasi kurti naują kaimą – nieko neišveža'); return false; }   // v24.71
     if (!SUPPLY || Date.now() < (vget('supplyNext', 0) || 0)) return false;
     const vs = allVillages(), i = vs.indexOf(String(DID));
     {                                                                      // TURGAUS nustatymai (lango „Turgus“) – pirmiau už automatiką
@@ -10934,7 +10941,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       return true;
     }
     const ov = otherVillage();
-    if (!ov || mktNoSend()) { log(`PUOLIMAS po ${eta.toFixed(1)} min.: virš slėptuvės ~${over}, bet ${!ov ? 'kito kaimo nėra / jis irgi puolamas' : 'turgavietė išjungta mygtuku'} – nieko nedarau`); return false; }
+    if (!ov || mktMode() === 'off') { log(`PUOLIMAS po ${eta.toFixed(1)} min.: virš slėptuvės ~${over}, bet ${!ov ? 'kito kaimo nėra / jis irgi puolamas' : 'turgavietė išjungta mygtuku'} – nieko nedarau`); return false; }
     jset('supplyPlan', { did: ov.did, x: ov.x, y: ov.y, send: st.have.slice(0, 3).map(h => Math.max(0, Math.floor(h - hide))), crop: Math.max(0, Math.floor(st.have[3] - hide)), dump: true });
     log(`PUOLIMAS po ${eta.toFixed(1)} min.: gelbėju ~${over} resursų – siunčiu į ${ov.x}|${ov.y}`);
     startChoreFast('supply', '/build.php?gid=17&t=5');
@@ -12692,7 +12699,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const over = left.reduce((a, h) => a + Math.max(0, h - hide), 0);
       // likutis virš slėptuvės: PIRMIAUSIA – išsiųsti į kitą savo kaimą (nemokamai, nevalgo grūdų); tik jei kito kaimo nėra – NPC → kariai
       const ov = otherVillage();
-      const canSend = over >= DUMP_SEND_MIN && !!ov && !mktNoSend();
+      const canSend = over >= DUMP_SEND_MIN && !!ov && mktMode() !== 'off';
       const canNpc = DUMP_NPC && !mktNoTrade() && (plan.stage || 1) === 1 && over >= DUMP_NPC_MIN && (Math.max(0, fc) - Math.max(0, n) * upk) >= upk;
       const needNpc = plan.npcFirst ? canNpc : (!canSend && canNpc);          // HAMMER: pirmiausia NPC (viskas – į karius); kiti: pirmiausia siunčiam, NPC – tik jei siųsti nėra kur
       const needSend = canSend && !needNpc;                                   // likutis po NPC ir antro treniravimo (2 etapas) irgi siunčiamas, jei dar liko virš slėptuvės
