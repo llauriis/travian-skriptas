@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.75
+// @version      24.76
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.75';
+var AB_VER = '24.76';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -1743,12 +1743,14 @@ var AB_SKIP = (function () {
     const cf = d2.getElementById('troopSendForm');
     if (!cf) { const m = clean((d2.querySelector('.error, .errorMessage, [class*=error]') || {}).textContent || '').replace(/\s+/g, ' ').trim(); throw new Error('patvirtinimo žingsnio nėra' + (m ? ': ' + m.slice(0, 100) : '')); }
     const body = new URLSearchParams();
-    for (const el of cf.querySelectorAll('input')) { if (!el.name || el.type === 'submit' || el.type === 'button') continue; body.append(el.name, el.value); }
+    for (const el of cf.querySelectorAll('input')) { if (!el.name || el.type === 'submit' || el.type === 'button' || ((el.type === 'radio' || el.type === 'checkbox') && !el.checked)) continue; body.append(el.name, el.value); }
     for (const el of cf.querySelectorAll('select')) { if (el.name && !body.has(el.name)) body.set(el.name, el.value); }   // v22.73: ir pasirinkimai (kaip naršyklė) – anksčiau nesiųsti
     const btn = [...d2.querySelectorAll('button')].find(b => /checksum/.test(b.getAttribute('onclick') || ''));
     const ck = btn && ((btn.getAttribute('onclick') || '').match(/\.value\s*=\s*'([^']*)'/) || [])[1];
     if (ck == null) throw new Error('nerastas patvirtinimo raktas (žaidimo forma pasikeitė?)');
     body.set('checksum', ck);
+    // v24.76 (tavo klausimas 2026-12-26 20:36): žvalgų bangos žiūrėdavo sieną – formoje du variantai, siunčiami buvo abu, žaidimas imdavo antrą. Dabar: 1 – resursai ir kariai (numatyta), 2 – gynyba ir kariai
+    if (cf.querySelector('[name="troops[0][scoutTarget]"]')) body.set('troops[0][scoutTarget]', String((l.sc || p.sc) === 2 ? 2 : 1));
     // v22.14: katapultų taikiniai (confirm forma turi select troops[0][catapultTarget1/2]; slėptas input būdavo 99 = atsitiktinai)
     // v22.73: ANTRAS taikinys siunčiamas ir tada, kai pasirinkta „Atsitiktinai“ (99) – anksčiau 99 nebuvo siunčiamas, o antras taikinys formoje yra pasirinkimas,
     // ne paslėptas laukas, todėl žaidimas gaudavo „be antro taikinio“ (gyvai 06.12: 120 katapultų – „atsitiktinai | -“). Žaidimas leidžia 2 taikinius nuo 20 katapultų.
@@ -2212,7 +2214,7 @@ var AB_SKIP = (function () {
     const vs = ownVillageList(), vn = d => ((vs.find(v => String(v.did) === String(d)) || {}).name) || String(d), v = t.v || {};
     const legs = (t.L || []).map(r => { const tr = {}; for (const [u, val] of Object.entries(r.u || {})) { const k = typeof val === 'number' && (val === WV_ALL || wvIsPct(val)) ? val : wvParseU(val); if (k) tr[u] = k; } return { did: String(r.did), name: vn(r.did), troops: tr, off: parseInt(r.off, 10) || 0 }; }).filter(l => Object.keys(l.troops).length);
     if (!legs.length) throw new Error('šablone nėra bangų su kariais');
-    const d = [...new Set(legs.map(l => l.off))].sort((a, b) => a - b); legs.forEach(l => { l.off = d.indexOf(l.off) * 1000; });
+    const d = [...new Set(legs.map(l => l.off))].sort((a, b) => a - b); legs.forEach(l => { l.off = d.indexOf(l.off) * 1000; l.sc = +v.abWvSc === 2 ? 2 : 1; });
     const waitH = Math.max(0.1, Math.min(72, parseFloat(v.abWvW) || 12)), now = Date.now();
     const p = { id: 'w' + now, st: 'laukia', auto: true, autoUntil: now + waitH * 3600000, created: now, x, y, type: +v.abWvT || 3, cat1: +v.abWvC1 || 99, cat2: String(v.abWvC2) === '0' ? 0 : (+v.abWvC2 || 99), waitH,
       mid: v.abWvMs !== undefined && v.abWvMs !== '' ? Math.max(0, Math.min(999, +v.abWvMs)) : WAVE_MID, hold: v.abWvH !== undefined && v.abWvH !== '' ? +v.abWvH : WAVE_HOLD_H, legs, tpl: n };
@@ -2407,6 +2409,7 @@ var AB_SKIP = (function () {
       <div style="margin-bottom:6px;padding:3px;background:#f3eee2;border-radius:4px">Šablonas: <select id="abWvTs" style="${inp}"></select> <button id="abWvTl">Įkelti</button> <button id="abWvTv">💾 Išsaugoti kaip šabloną</button> <button id="abWvTd">Ištrinti</button> <span style="color:#666">(bangos + kariai, be taikinio; telefone – „Bangos“ → Šablonai)</span></div>
       <div style="margin-bottom:6px">Taikinys X <input id="abWvX1" size="4" style="${inp}"> Y <input id="abWvY1" size="4" style="${inp}"> Rūšis <select id="abWvT" style="${inp}"><option value="3">Puolimas</option><option value="4">Reidas</option><option value="5">Pastiprinimas</option></select>
         &nbsp; Katapultų taikinys 1 <select id="abWvC1" style="${inp}"><option value="99">Atsitiktinai</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="44">Valdymo centras (hunai)</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="21">Dirbtuvės</option><option value="13">Kalvė</option><option value="22">Akademija</option><option value="16">Susibūrimo vieta</option><option value="24">Rotušė</option><option value="18">Ambasada</option><option value="17">Turgavietė</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="38">Didysis sandėlis</option><option value="39">Didžioji klėtis</option><option value="15">Gyvenamasis pastatas</option><option value="27">Iždinė</option><option value="28">Prekybos rūmai</option><option value="14">Arena</option><option value="1">Medžių kirtavietė</option><option value="2">Molio karjeras</option><option value="3">Geležies kasykla</option><option value="4">Grūdų ferma</option></select> 2 <select id="abWvC2" style="${inp}"><option value="99">Atsitiktinai</option><option value="0">– nėra antro taikinio –</option><option value="25">Rezidencija</option><option value="26">Valdovų rūmai</option><option value="44">Valdymo centras (hunai)</option><option value="19">Kareivinės</option><option value="20">Arklidė</option><option value="21">Dirbtuvės</option><option value="13">Kalvė</option><option value="22">Akademija</option><option value="16">Susibūrimo vieta</option><option value="24">Rotušė</option><option value="18">Ambasada</option><option value="17">Turgavietė</option><option value="10">Sandėlis</option><option value="11">Klėtis</option><option value="38">Didysis sandėlis</option><option value="39">Didžioji klėtis</option><option value="15">Gyvenamasis pastatas</option><option value="27">Iždinė</option><option value="28">Prekybos rūmai</option><option value="14">Arena</option><option value="1">Medžių kirtavietė</option><option value="2">Molio karjeras</option><option value="3">Geležies kasykla</option><option value="4">Grūdų ferma</option></select>
+        &nbsp; Žvalgai (kai bangoje tik žvalgai) <select id="abWvSc" style="${inp}"><option value="1">Resursai ir kariai</option><option value="2">Siena, Rezidencija ir kariai</option></select>
         &nbsp; Nusileidimas <input id="abWvAt" type="datetime-local" step="1" value="${dflt}" style="${inp}"> sekundės dalis (ms) <input id="abWvMs" size="4" value="${WAVE_MID}" style="${inp}">
         <br>Karių rezervas: reidai iš šių kaimų stabdomi likus <input id="abWvH" size="3" value="${WAVE_HOLD_H}" style="${inp}"> val. iki siuntimo (kad kariai spėtų grįžti)</div>
       <div style="margin:4px 0;padding:4px;background:#fee;border-radius:4px"><label><input type="checkbox" id="abWvLp"> <b>KAMPANIJA (kaimo užėmimas):</b> kai kariai grįžta, skriptas pats iš naujo suplanuoja tas pačias bangas</label>
@@ -2454,7 +2457,7 @@ var AB_SKIP = (function () {
     };
     $('abWvRp').onclick = () => { wvRepeat(false); };
     // v22.22: formos turinys įsimenamas (taikinys, kariai, parinktys) – nereikia kaskart rašyti iš naujo; išvalyk ranka, jei nebereikia
-    const FORM_IDS = ['abWvX1', 'abWvY1', 'abWvT', 'abWvC1', 'abWvC2', 'abWvW', 'abWvMs', 'abWvH', 'abWvLm'];
+    const FORM_IDS = ['abWvX1', 'abWvY1', 'abWvT', 'abWvC1', 'abWvC2', 'abWvSc', 'abWvW', 'abWvMs', 'abWvH', 'abWvLm'];
     const rowsOf = cid => [...$(cid).children].map(r => { const u = {}; r.querySelectorAll('[data-u]').forEach(i => { if (i.value !== '') u[i.dataset.u] = i.value; }); return { did: r.querySelector('select').value, off: r.querySelector('[data-ms]').value, u }; });
     const saveForm = () => { try { const o = { v: {}, lp: $('abWvLp').checked, ns: $('abWvNs').checked, mode: (document.querySelector('input[name=abWvM]:checked') || {}).value || 'auto', L: rowsOf('abWvL'), L2: rowsOf('abWvL2') }; FORM_IDS.forEach(id => { o.v[id] = $(id).value; }); jset('wvForm', o); } catch (e) { er(e); } };
     const restoreForm = () => {
@@ -2493,6 +2496,7 @@ var AB_SKIP = (function () {
       if (!legs.length) throw new Error('įrašyk bent vieną bangą su kariais');
       const legs2 = [...$('abWvL2').children].map(r => { const s = r.querySelector('select'), tr = {}; r.querySelectorAll('[data-u]').forEach(i => { const n = wvParseU(i.value); if (n) tr[i.dataset.u] = n; }); return { did: s.value, name: s.options[s.selectedIndex].text, troops: tr, off: parseInt(r.querySelector('[data-ms]').value, 10) || 0 }; }).filter(l => Object.keys(l.troops).length);
       normOffs(legs2);
+      { const sc = +$('abWvSc').value === 2 ? 2 : 1; for (const l of [...legs, ...legs2]) l.sc = sc; }
       return { x, y, type: +$('abWvT').value, cat1: +$('abWvC1').value || 99, cat2: $('abWvC2').value === '0' ? 0 : (+$('abWvC2').value || 99), auto, waitH, T: auto ? null : Math.floor(T / 1000) * 1000, mid: Math.max(0, Math.min(900, parseInt($('abWvMs').value, 10) || 0)), hold: Math.max(0, Math.min(48, parseFloat($('abWvH').value) || 0)), legs, ...(legs2.length && $('abWvLp').checked ? { legs2 } : {}), ...($('abWvLp').checked ? { loop: { on: true, max: Math.max(0, parseInt($('abWvLm').value, 10) || 0), waitH, noSiege: $('abWvNs').checked }, cyc: editCyc || 1 } : {}) };
     };
     $('abWvC').onclick = async () => {
@@ -2509,7 +2513,7 @@ var AB_SKIP = (function () {
         try { await fetch(`/dorf1.php?newdid=${DID}`, { credentials: 'include' }); } catch (e) { er(e); }
         const now = Date.now(); let early = Infinity;
         for (const l of p.legs) {
-          const tr = Object.entries(l.troops).map(([u, n]) => (wvSpec(n) ? `${wvN(n)} (dabar ${(l.rt || {})[u] || 0})` : n) + ' ' + (WAVE_U[u] || u)).join(', ');
+          const tr = Object.entries(l.troops).map(([u, n]) => (wvSpec(n) ? `${wvN(n)} (dabar ${(l.rt || {})[u] || 0})` : n) + ' ' + (WAVE_U[u] || u)).join(', ') + (Object.keys(l.troops).join() === 't4' ? (l.sc === 2 ? ' (žvalgys sieną ir karius)' : ' (žvalgys resursus ir karius)') : '');
           if (l.err) { lines.push(`<div style="color:${p.auto && /^trūksta/.test(l.err) ? '#a60' : '#b00'}">${p.auto && /^trūksta/.test(l.err) ? '⏳' : '✘'} ${esc(l.name)}: ${esc(l.err)}</div>`); continue; }
           if (p.auto) { lines.push(`<div>✔ ${esc(l.name)}: ${tr} – kelionė <b>${fmtDur(l.dur)}</b></div>`); continue; }
           const at = waveSendAt(p, l); early = Math.min(early, at);
@@ -2543,6 +2547,7 @@ var AB_SKIP = (function () {
       const rd = document.querySelector('input[name=abWvM][value=' + (p.auto ? 'auto' : 'fixed') + ']'); if (rd) { rd.checked = true; rd.dispatchEvent(new Event('change', { bubbles: true })); }
       if (p.auto) setV($('abWvW'), p.waitH || (p.loop && p.loop.waitH) || 12);
       else if (p.T) { const d = new Date(p.T - new Date(p.T).getTimezoneOffset() * 60000); setV($('abWvAt'), d.toISOString().slice(0, 16)); }
+      setV($('abWvSc'), (p.legs || []).some(l => l.sc === 2) ? 2 : 1);
       if (p.mid != null) setV($('abWvMs'), p.mid); if (p.hold != null) setV($('abWvH'), p.hold);
       const lp = $('abWvLp'); lp.checked = !!(p.loop && p.loop.on); lp.dispatchEvent(new Event('change', { bubbles: true })); if (p.loop) { setV($('abWvLm'), p.loop.max); $('abWvNs').checked = p.loop.noSiege !== false; }
       const fill = (cid, legs) => { $(cid).innerHTML = ''; for (const l of legs || []) { addLeg(cid); const r = $(cid).lastChild; setV(r.querySelector('select'), l.did); setV(r.querySelector('[data-ms]'), l.off || 0); for (const [u, n] of Object.entries(l.troops || {})) { const i = r.querySelector('[data-u="' + u + '"]'); if (i) setV(i, wvInV(n)); } } };
