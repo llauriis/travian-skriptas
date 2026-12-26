@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.81
+// @version      24.82
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.81';
+var AB_VER = '24.82';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -226,7 +226,6 @@ var AB_SKIP = (function () {
   const HERO_LOSS_MAX = 10;         // jei nuotykio sveikatos nuostolis didesnis (%), kitas taškas – į strength
   const HERO_AUTO_RES = true;       // automatiškai perjungti hero gamybos tipą į trūkstamiausią žaliavą (galima išjungti mygtuku puslapyje)
   const HERO_RES_SCARCE = 0.5;      // žaliava laikoma trūkstama, jei užpildo < 50 % talpos ir aiškiai atsilieka nuo kitų
-  const HERO_RES_SWITCH_H = 2;      // gamybos tipą keisti ne dažniau kaip kas tiek val.
   const HERO_ATTR_EVERY = [40, 70]; // kas kiek min. peržiūrėti hero atributus
   // ===== HEROJUS: KOVA IR OAZĖS =====
   const HERO_FIGHT = true;          // true = visi nauji hero taškai į strength (kovos kelias); false = senoji taisyklė (resursai)
@@ -261,6 +260,8 @@ var AB_SKIP = (function () {
     animalGrow: { d: 2, min: 1, max: 3, step: 0.1, g: 'Oazės', l: 'Gyvūnų prieaugis per 1 val. kelionės (×)', h: 'kol skriptas neišmoko iš ataskaitų' },
     armyMaxMin: { d: 60, min: 10, max: 300, g: 'Oazės', l: 'Armija į oazes – kelionė iki (min.)', h: 'pėstininkų greičiu, į vieną pusę' },
     oaWaitH: { d: 2, min: 0, max: 8, g: 'Oazės', l: 'Silpni likučiai laukia didžiosios armijos (val.)', h: 'jei ji grįžta per tiek laiko ir toje oazėje uždirbtų bent 1,5 karto daugiau; 0 – siųsti iškart' },
+    heroSwMin: { d: 30, min: 10, max: 360, g: 'Karžygys', l: 'Karžygio gamybą keisti ne dažniau kaip kas (min.)', h: 'resursai lyginami kas 10–15 min.' },
+    heroShipMin: { d: 500, min: 0, max: 20000, g: 'Karžygys', l: 'Karžygio pagamintą perteklių vežti kitiems kaimams – nuo kiekio', h: '0 – nevežti; vežama tik iki nustatyto siuntimo atstumo (Ekonomika)' },
     bagKeep: { d: 4000, min: 0, max: 40000, g: 'Karžygys', l: 'Kuprinėje palikti naujausiam kaimui (kiekvieno resurso)', h: '0 – nepalikti; kiti kaimai ima tik tai, kas viršaus' },
     bagKeepPop: { d: 300, min: 0, max: 2000, g: 'Karžygys', l: '…kol naujausias kaimas turi mažiau nei (gyventojų)', h: 'pasiekus – kuprinė vėl dalijama kaip parinkta' },
     cageDist: { d: 25, min: 5, max: 45, g: 'Oazės', l: 'Narvai – ieškoti iki (lauk.)', h: 'nuo karžygio kaimo; kovos nėra, todėl galima toliau' },
@@ -1331,7 +1332,7 @@ var AB_SKIP = (function () {
     const safe = f => { try { return f(); } catch (e) { return 'klaida: ' + e.message; } }, vl = safe(ownVillageList), vs = Array.isArray(vl) ? vl : [];
     const hide = t => String(t).replace(/duo[A-Za-z0-9]{30,}/g, '***').split(String(GM_getValue('rmKey', '') || '\u0000')).join('***');
     const o = { t: now, v: AB_VER, w: W, br: /Edg\//.test(navigator.userAgent) ? 'Edge' : 'Chrome', why: hbWhy(), st: GM_getValue('lastStatus', null), duo: duoPart() ? { p: duoPart(), day: duoIsDay(), take: safe(duoTakeover), link: jget('duoLink', null), rem: jget('duoRemote', null) } : 0,
-      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), cage: safe(() => ({ on: GM_getValue('cagesOn', false), bag: GM_getValue('cagesBag', 0), eq: GM_getValue('cagesEq', 0), ts: GM_getValue('cagesTs', 0), nx: GM_getValue('cageNext', 0), why: GM_getValue('cageWhy', ''), pts: heroOasisOk() ? 'atack' : 'deff', note: GM_getValue('oasisNote', '') })), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, cqw: safe(cqWhy), yng: safe(() => [[bagNewDid(), numGet('bagKeep'), popOf(bagNewDid())], allVillages().map(d => [d, young(d) ? 1 : 0]), bldFeedOn() ? 1 : 0, (jget('mktCfg', {}) || {}).prio || '', (jget('heroBag', null) || {}).r || null]), wv: safe(() => wavesLive().map(p => [p.st, p.x + '|' + p.y, p.note || '', p.created || 0, p.T || 0, (p.legs || []).map(l => [l.did, l.troops, l.sent ? 1 : 0, l.dur == null ? null : l.dur])])), oaf: safe(() => { const s = oaFriendSet(), C = jget('eiFarCache', null); return [numGet('oaFrR'), ((jget('nearVil', null) || {}).v || []).length, s ? s.size : 0, C ? C.tiles.filter(t => t.title === '{k.fo}').length : 0, C && s ? C.tiles.filter(t => t.title === '{k.fo}' && s.has(t.position.x + '|' + t.position.y)).length : 0, oaFriend(32, 31)]; }), exp: safe(() => [expOn(), expSt(), expPlanTxt(), Math.round(cpEtaH() * 10) / 10, vs.map(v => [v.name, expFreeOf(v.did), senInfo(v.did).left])]), ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
+      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), hbal: safe(() => [jget('heroBalW', null), GM_getValue('heroHomeDid', ''), GM_getValue('heroProdS', 0), jget('heroLand', null), (heroBal() || {}).bal || null]), cage: safe(() => ({ on: GM_getValue('cagesOn', false), bag: GM_getValue('cagesBag', 0), eq: GM_getValue('cagesEq', 0), ts: GM_getValue('cagesTs', 0), nx: GM_getValue('cageNext', 0), why: GM_getValue('cageWhy', ''), pts: heroOasisOk() ? 'atack' : 'deff', note: GM_getValue('oasisNote', '') })), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, cqw: safe(cqWhy), yng: safe(() => [[bagNewDid(), numGet('bagKeep'), popOf(bagNewDid())], allVillages().map(d => [d, young(d) ? 1 : 0]), bldFeedOn() ? 1 : 0, (jget('mktCfg', {}) || {}).prio || '', (jget('heroBag', null) || {}).r || null]), wv: safe(() => wavesLive().map(p => [p.st, p.x + '|' + p.y, p.note || '', p.created || 0, p.T || 0, (p.legs || []).map(l => [l.did, l.troops, l.sent ? 1 : 0, l.dur == null ? null : l.dur])])), oaf: safe(() => { const s = oaFriendSet(), C = jget('eiFarCache', null); return [numGet('oaFrR'), ((jget('nearVil', null) || {}).v || []).length, s ? s.size : 0, C ? C.tiles.filter(t => t.title === '{k.fo}').length : 0, C && s ? C.tiles.filter(t => t.title === '{k.fo}' && s.has(t.position.x + '|' + t.position.y)).length : 0, oaFriend(32, 31)]; }), exp: safe(() => [expOn(), expSt(), expPlanTxt(), Math.round(cpEtaH() * 10) / 10, vs.map(v => [v.name, expFreeOf(v.did), senInfo(v.did).left])]), ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
       al: (jget('alerts', []) || []).slice(-25), log: (jget('actLog', []) || []).slice(-220).map(e => [Math.round((now - (e.t || 0)) / 60000), e.d, String(e.s || '').slice(0, 170), e.n || 1]) };
     try {
       const raw = new Uint8Array(await new Response(new Blob([hide(JSON.stringify(o))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
@@ -4144,7 +4145,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       ['Karžygys', [bHS, bHP, b2].map(itemOf).concat([
         HC('oasisMin', 'Karžygys į oazes – nuo sveikatos (%)', 'mažiau – ilsisi', OASIS_MIN_HEALTH), HC('oasisKeep', 'Po kovos turi likti sveikatos (%)', 'prognozė su atsarga', OASIS_KEEP_HEALTH),
         HC('oasisMaxLoss', 'Didžiausias sveikatos nuostolis kovoje (%)', 'prognozuojamas', OASIS_MAX_LOSS), HC('advMin', 'Nuotykiai – nuo sveikatos (%)', '', HERO_MIN_HEALTH),
-        HC('adv', 'Nuotykiai', 'karžygys eina į nuotykius', HERO_ADVENTURES, true), HC('clear', 'Karžygys valo gynėjus', 'eina su kariais į valymą', HERO_CLEAR, true)]).concat(['bagKeep', 'bagKeepPop'].map(N), [bH, bK].map(itemOf))],
+        HC('adv', 'Nuotykiai', 'karžygys eina į nuotykius', HERO_ADVENTURES, true), HC('clear', 'Karžygys valo gynėjus', 'eina su kariais į valymą', HERO_CLEAR, true)]).concat(['heroSwMin', 'heroShipMin', 'bagKeep', 'bagKeepPop'].map(N), [bH, bK].map(itemOf))],
       ['Statybos', [bB, bNW, bRoiT, bRoi, bOr, bVs].map(itemOf).concat(['bldFirstMin', 'hospDefLvl'].map(N))],
       ['Pavadavimas', [bSiT, bSi].map(itemOf).concat(['sitGap', 'sitPerDay', 'sitMaxMin', 'sitNewPop', 'sitNewLvl'].map(N))],
       ['Dualas', [bDU, bDC, bDK].map(itemOf)],
@@ -4442,7 +4443,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   //  Abi naršyklės dalijasi tuo, ką IŠMOKO: grobis, nuostoliai, žvalgyba, kaimų augimas, kovų mokymasis, reidų planuotojas, statistika, žurnalas. Dirbanti kas ~15 min. (ir prieš atsijungdama)
   //  įrašo suspaustą kopiją po dualo kodu; kita ją sulieja. Taisyklė: kiekvieno taikinio galioja NAUJESNIS įrašas; ataskaitos sudedamos be dublikatų; bendri skaičiai – iš tos, kuri žaidė vėliausiai.
   const KW_DICT = ['raids', 'oaLossDB', 'oaLootDB', 'oaRate', 'oaRgSeen', 'eoSent', 'flSent', 'huntSeen', 'flBad', 'repDet', 'popChk', 'oaPx', 'vBorn', 'sgT', 'auT'], KW_LIST = ['stats', 'trainLog', 'lossLog', 'actLog', 'oasisHist', 'oaLossTs', 'repSeen', 'auRepSeen'],
-    KW_ONE = ['auSeed', 'oxInfo', 'oxJ', 'oxHm', 'oxBad', 'oxLog', 'sitVils', 'sitNext', 'cqQ', 'senV', 'oaLearn', 'oaGrow', 'oaRegrow', 'plDays', 'natHist', 'villStock', 'troopCnts', 'cpInfo', 'scoutsOutList'], KW_VIL = ['auLog', 'sgLog', 'sgLim', 'rbLog', 'rbSh', 'rbIdle', 'offSpent', 'smithLv', 'researched', 'builtAt', 'blv'], KW_EVERY = 15;
+    KW_ONE = ['auSeed', 'oxInfo', 'oxJ', 'oxHm', 'oxBad', 'oxLog', 'sitVils', 'sitNext', 'cqQ', 'senV', 'oaLearn', 'oaGrow', 'oaRegrow', 'plDays', 'natHist', 'villStock', 'troopCnts', 'cpInfo', 'scoutsOutList', 'heroLand'], KW_VIL = ['auLog', 'sgLog', 'sgLim', 'rbLog', 'rbSh', 'rbIdle', 'offSpent', 'smithLv', 'researched', 'builtAt', 'blv'], KW_EVERY = 15;
   const kwStamp = (o, d = 0) => { const lim = Date.now() + 60000; if (typeof o === 'number') return o > 1.6e12 && o <= lim ? o : 0; if (!o || typeof o !== 'object' || d > 3) return 0; let m = 0; for (const k in o) { const t = kwStamp(o[k], d + 1); if (t > m) m = t; } return m; };
   const kwId = e => e && typeof e === 'object' ? (e.id != null ? 'i' + e.id : JSON.stringify([e.t || e.ts, e.d, e.s, e.k, e.v, e.x, e.y])) : String(e);
   const kwObj = x => x && typeof x === 'object' && !Array.isArray(x);
@@ -13224,6 +13225,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       startChore('tasks', '/tasks?t=village');
       return true;
     }
+    if (HERO_AUTO_RES && GM_getValue('heroAutoRes', true) && Date.now() - (GM_getValue('heroBalGo', 0) || 0) < 20 * 60000) {   // v24.82: reikia keisti karžygio gamybą – iškart, ne eilės gale
+      GM_setValue('heroBalGo', 0); GM_setValue('heroAttrNext', Date.now() + rand(...HERO_ATTR_EVERY) * 60 * 1000); startChore('heroAttrs', '/hero/attributes'); return true;
+    }
     // Žvaigždutė – eiti skirstyti taškų (ne dažniau kaip kas ~12 min, kad nesisuktų ratu, jei kas nepavyksta)
     if (HERO_POINTS && heroStar() && Date.now() >= (GM_getValue('starNext', 0) || 0)) {
       GM_setValue('starNext', Date.now() + rand(12, 20) * 60 * 1000);
@@ -13291,7 +13295,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       ['eiIdle', () => !wHold && goldOn() && eiIdleOasisChore()],
       ['legArmy', () => !wHold && legArmyChore()],
       ['popIntel', () => popIntelChore()],                                 // kaimų kortelių žvalgyba (kitų grobis)                                  // legionierių armija į oazes su gyvūnais              // laisvi EI (kol nėra žaidėjų fermų) – tolimesnės oazės
-      ['bldFeed', () => bldFeedChore()], ['supply', () => supplyChore()], ['demo', () => demolishChore()], ['trade', () => tradeChore()],
+      ['heroShip', () => heroShipChore()], ['bldFeed', () => bldFeedChore()], ['supply', () => supplyChore()], ['demo', () => demolishChore()], ['trade', () => tradeChore()],
       ['bal', () => balanceChore()], ['train', () => trainChore()], ['smith', () => smithChore()], ['farm', () => farmChore()], ['site', () => siteChore()],
       ['oasis', () => { const r = !wHold && oasisTurn() && oasisChore(); if (r) GM_setValue('oasisTryTs', Date.now()); return r; }],
       ['visit', () => visitChore()],                                       // v22.62: laukiantys puslapiai – RATU su kitais (anksčiau – prieš visus darbus: 36 apsilankymai per 2 val., kiti darbai nesulaukdavo eilės)
@@ -13866,9 +13870,61 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
 
   // v22.43: Herojaus gamyba – TIK mediena / molis / geležis: ta, kurios herojaus kaime (ten keliauja jo gamyba) yra MAŽIAUSIAI; ją ir laiko.
-  //         Perjungia tik kai kita žaliava tampa mažesnė bent HERO_RES_HYST talpos dalimi (kad nešokinėtų) ir ne dažniau kaip kas HERO_RES_SWITCH_H val.
+  //         Ką rinktis – heroPick (v24.82); keičiama ne dažniau kaip kas numGet('heroSwMin') min.
   //         „Visi“ ir grūdai – niekada (jei įjungti – perjungiama iš karto)
-  const HERO_RES_HYST = 0.05;
+  // v24.82 (tavo taisyklė 2026-12-27): 1) žiūrima, kurio resurso (mediena, molis, geležis) BENDRAI visuose kaimuose didžiausias minusas: atsargos + pakeliui − kitos statybos kaina − karių 3 val. sunaudojimas;
+  //  2) jei pats didžiausias vieno kaimo trūkumas yra karžygio kaime – gaminamas tas; 3) kas prisikaupė karžygio kaime, išvežama ten, kur to resurso trūksta (heroShipChore).
+  //  Skaičiuojami kaimai, į kuriuos iš karžygio kaimo galima vežti (Nustatymai › Ekonomika) – į tolimus jo resursai vis tiek nepatektų. Gyvai 2026-12-27: karžygys X kaime gamino molį, nes jo trūko Xx, už 70 laukelių.
+  function heroBal() {                                                     // null – atsargos nežinomos; { hd, rows: [{ did, name, est, cw, cost, use, way }], bal: [3] }
+    const now = Date.now(), hd = String(GM_getValue('heroHomeDid', '') || ''); if (!hd) return null; const vs = jget('villStock', {}) || {}, bn = jget('bNeed', {}) || {}, own = ownVillageList(), tl = (jget('trainLog', []) || []).filter(e => now - e.t < 24 * 3600000), sl = (jget('sentLog', []) || []).filter(e => now - e.ts < 6 * 3600000);
+    const row = d => { let t = vs[d] || null; const sn = GM_getValue('stockNow@' + d, null); if (sn && sn.h && (!t || !t.have || (sn.ts || 0) > (t.ts || 0))) t = { have: sn.h, cw: sn.cw, ts: sn.ts, prod: (t || {}).prod };
+      if (d === String(DID)) { const c = num(document.querySelectorAll('.capacity')[0]); if (c) t = { have: [1, 2, 3, 4].map(i => num(document.getElementById('l' + i))), cw: c, ts: now, prod: (t || {}).prod }; }
+      if (!t || !t.have || !t.cw || now - (t.ts || 0) > (d === hd ? 90 : 60) * 60000) return null; const h = Math.max(0, now - t.ts) / 3600000, n = bn[d] && now - bn[d].ts < 3 * 3600000 ? bn[d] : null, me = own.find(v => String(v.did) === d) || {}, use = [0, 0, 0], way = [0, 0, 0];
+      for (const e of tl) if (String(e.d) === d && UCOST[e.u]) for (let k = 0; k < 3; k++) use[k] += UCOST[e.u][k] * e.n / 8;                // 3 val. dalis iš 24
+      for (const e of sl) { if (String(e.to) !== d) continue; const f = own.find(v => String(v.did) === String(e.from)), ds = f && f.x != null && me.x != null ? Math.hypot(f.x - me.x, f.y - me.y) : 30; if (e.ts + ds / MERCH_SPEED * 3600000 + 5 * 60000 > t.ts) (e.amt || []).slice(0, 3).forEach((x, k) => { way[k] += x || 0; }); }
+      return { did: d, name: me.name || d, x: me.x, y: me.y, cw: t.cw, est: [0, 1, 2].map(k => Math.min(t.cw, (t.have[k] || 0) + Math.max(0, ((t.prod || [])[k] || 0) * h))), cost: n && n.cost ? n.cost.slice(0, 3) : [0, 0, 0], need: n && n.need ? n.need.slice(0, 3) : [0, 0, 0], use, way }; };
+    const home = row(hd); if (!home) return null; const G = own.map(v => String(v.did)).filter(d => d !== hd && !supFar(d, hd)), R = G.map(row).filter(Boolean), rows = R.length >= 0.6 * G.length ? [home, ...R] : [home];
+    return { hd, home, rows, all: rows.length === G.length + 1, bal: [0, 1, 2].map(k => rows.reduce((a, r) => a + r.est[k] + r.way[k] - r.cost[k] - r.use[k], 0)) };
+  }
+  function heroPick(cur, prodS) {                                          // cur 0…3 (4 – grūdai, null – nežinoma) → { want, why, bal } arba null
+    const B = heroBal(); if (!B) return null; const H = B.home, nm = ['mediena', 'molis', 'geležis'], full = k => H.est[k] >= 0.92 * H.cw, okC = cur != null && cur >= 1 && cur <= 3, def = r => [0, 1, 2].map(k => r.cost[k] - r.est[k] - r.way[k]), ps = prodS > 0 ? prodS : 3000;
+    const ks = [0, 1, 2].filter(k => !full(k)); if (!ks.length) return { want: 0, why: 'karžygio kaimo sandėlis pilnas', B };
+    const top = B.rows.flatMap(r => def(r).map((d, k) => ({ r, k, d }))).filter(o => ks.includes(o.k)).sort((a, b) => b.d - a.d)[0], hd = def(H);
+    if (top && top.r === H && top.d >= 500) { if (okC && cur - 1 !== top.k && ks.includes(cur - 1) && hd[cur - 1] >= 500 && top.d - hd[cur - 1] < 0.5 * ps) return { want: cur, why: 'trūksta karžygio kaime', B }; return { want: top.k + 1, why: `„${H.name}“ trūksta ${Math.round(top.d)} kitai statybai`, B }; }
+    const low = ks.slice().sort((a, b) => B.bal[a] - B.bal[b] || a - b)[0], gap = Math.max(...B.bal) - B.bal[low], t = `${B.rows.length > 1 ? `${B.rows.length} kaimų` : `„${H.name}“`} likutis: ${nm.map((n, k) => `${n} ${Math.round(B.bal[k])}`).join(', ')}`;
+    if (prodS > 0 && gap < prodS * (cur === 0 ? 1.5 : 1)) return { want: 0, why: t, B };
+    if (okC && cur - 1 !== low && ks.includes(cur - 1) && B.bal[cur - 1] - B.bal[low] < 0.5 * ps) return { want: cur, why: t, B };
+    return { want: low + 1, why: t, B };
+  }
+  // kas 10–15 min.: vienu klausimu visų kaimų atsargos; į karžygio puslapį einama tik tada, kai tikrai reikia keisti
+  let hbBusy = false;
+  async function heroBalTick() {
+    const now = Date.now(); if (hbBusy || SIT || lobbyHost || !HERO_AUTO_RES || !GM_getValue('heroAutoRes', true) || !enabled() || inPause() || onBreakNow() || waveBusy()) return;
+    const hd = String(GM_getValue('heroHomeDid', '') || ''), mv = hd && GM_getValue('heroBalHome', '') !== hd; if (!mv && now < (GM_getValue('heroBalNext', 0) || 0)) return; GM_setValue('heroBalNext', now + rand(10, 15) * 60000); if (mv) { GM_setValue('heroBalHome', hd); GM_setValue('prodNext', 0); }
+    hbBusy = true;
+    try {
+      const j = await sitQ('query{ownPlayer{villages{id resources{lumberStock clayStock ironStock cropStock lumberProduction clayProduction ironProduction netCropProduction maxStorageCapacity maxCropStorageCapacity}}}}'), L = ((j.ownPlayer || {}).villages) || [], vs = jget('villStock', {}) || {}, mine = new Set(allVillages().map(String)), t = Date.now(); let n = 0;
+      for (const v of L) { const d = String(v.id), r = v.resources; if (!r || !(r.maxStorageCapacity > 0) || !mine.has(d) || d === String(DID)) continue; vs[d] = { have: [r.lumberStock, r.clayStock, r.ironStock, r.cropStock].map(x => Math.max(0, Math.floor(+x || 0))), cw: +r.maxStorageCapacity, cg: +r.maxCropStorageCapacity, ts: t, prod: [r.lumberProduction, r.clayProduction, r.ironProduction, r.netCropProduction].map(x => Math.round(+x || 0)), src: 'gql' }; n++; }
+      if (n) jset('villStock', vs);
+      const cur = GM_getValue('heroKind', null), p = heroPick(cur, GM_getValue('heroProdS', 0) || 0); if (!p) return; const k = cur >= 1 && cur <= 3 ? [cur - 1] : cur === 0 ? [0, 1, 2] : []; if (k.length) { const o = jget('heroLand', {}) || {}, q = o[hd] = o[hd] || {}; for (const i of k) q[i] = t; for (const d in o) for (const i in o[d]) if (t - o[d][i] > 24 * 3600000) delete o[d][i]; jset('heroLand', o); }
+      jset('heroBalW', { ts: t, want: p.want, cur, why: p.why }); if (p.want !== cur && t >= (GM_getValue('prodNext', 0) || 0)) GM_setValue('heroBalGo', t);
+    } catch (e) { er(e); } finally { hbBusy = false; }
+  }
+  setInterval(() => { heroBalTick().catch(er); }, 25000);
+  // karžygio kaime: jo pagaminto resurso perteklius → kaimui, kuriam to resurso trūksta labiausiai
+  function heroShipPlan() {
+    const land = (jget('heroLand', {}) || {})[String(DID)] || {}, now = Date.now(), ks = [0, 1, 2].filter(k => now - (land[k] || 0) < 24 * 3600000), min = numGet('heroShipMin'); if (!min || !ks.length || String(GM_getValue('heroHomeDid', '')) !== String(DID)) return null;
+    const B = heroBal(); if (!B || B.rows.length < 2) return null; const H = B.home, yg = young(), low2 = (a, k) => Math.min(...[0, 1, 2].filter(i => i !== k).map(i => a[i])), ex = [0, 1, 2].map(k => ks.includes(k) ? Math.max(0, Math.floor(H.est[k] - Math.max(H.cost[k], low2(H.est, k)))) : 0); let best = null;   // perteklius – kas viršija kitos statybos kainą ir kitus du resursus
+    for (const r of B.rows) { if (r === H || r.x == null || attackSoon(r.did, 60)) continue; const cov = bagCovers(r.did);
+      const send = [0, 1, 2].map(k => { if (!ex[k]) return 0; const got = r.est[k] + r.way[k], build = cov ? 0 : Math.max(0, r.cost[k] - got), even = yg ? 0 : Math.max(0, low2(r.est, k) - got), room = Math.max(0, 0.9 * r.cw - got); return Math.floor(Math.min(ex[k], Math.max(build, even), room)); }), tot = send[0] + send[1] + send[2];
+      if (tot >= min && (!best || tot > best.tot)) best = { r, send, tot }; }
+    return best;
+  }
+  function heroShipChore() {
+    if (SIT || mktNoSend() || Date.now() < (vget('heroShipNext', 0) || 0) || String(GM_getValue('heroHomeDid', '')) !== String(DID) || ((vget('blv', {}) || {})[17] || 0) < 1 || attackInMin() < 30) return false; if ((((jget('mktCfg', {}) || {}).v || {})[DID] || {}).mode === 'off') return false;
+    vset('heroShipNext', Date.now() + rand(8, 14) * 60000); const b = heroShipPlan(); if (!b) return false;
+    actLog(`karžygio perteklius: „${b.r.name}“ trūksta – siunčiu ${b.send.join('/')}`, 'b'); jset('supplyPlan', { did: b.r.did, x: b.r.x, y: b.r.y, send: b.send, crop: 0, route: true }); startChore('supply', '/build.php?gid=17&t=5'); return true;
+  }
   async function switchProduction() {
     const btns = [...document.querySelectorAll('button.pickProductionType')];
     if (!btns.length) return;
@@ -13876,43 +13932,24 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const cur = btns.find(b => b.classList.contains('active'));
     const curKind = cur ? kindOf(cur) : null;
     const okKind = curKind != null && curKind >= 0 && curKind <= 3;        // v23.61: ir „visi“ (0) – tinkamas režimas
-    if (okKind && Date.now() < (GM_getValue('prodNext', 0) || 0)) return;
-    // v22.52: herojaus resursai keliauja į jo NAMŲ kaimą – jį imame iš žaidimo API (ne iš to, kur herojus dabar stovi), atsargos – to kaimo (≤ 90 min. senumo).
-    // Jei namų kaimo atsargos senos – nekeičiam (anksčiau imdavo atidaryto kaimo atsargas – todėl rinkdavosi ne tą resursą)
-    let api = null;
-    try { const r = await gameFetch('/api/v1/hero/v2/screen/attributes', 'GET'); if (r.ok) api = heroHomeFromApi(await r.json()); } catch (e) { er(e); }
-    const hd = (api && api.home) || GM_getValue('heroHomeDid', ''), sn = hd ? GM_getValue('stockNow@' + hd, null) : null;
-    if (!hd) return;
-    let h, cw, where = '„' + ((ownVillageList().find(v => v.did === hd) || {}).name || (api && api.name) || hd) + '“';
-    if (sn && sn.h && Date.now() - (sn.ts || 0) < 90 * 60000) { h = sn.h; cw = sn.cw; }
-    else if (String(DID) === hd) { h = [1, 2, 3, 4].map(i => num(document.getElementById('l' + i))); cw = num(document.querySelectorAll('.capacity')[0]); }
-    else { const t = (jget('villStock', {}) || {})[hd]; if (plusOn() && t && t.have && Date.now() - t.ts < 60 * 60000) { h = t.have; cw = t.cw; }   // v22.90: Plus apžvalgos duomenys
-      else { setStatus(`hero gamyba: ${where} atsargos nežinomos (senos) – nekeičiu`); return; } }
-    if (!cw || !h || h.length < 3) return;
-    // v22.90: su Plus – mažiausiai turimas resursas VISOJE sąskaitoje (visų kaimų suma iš Plus apžvalgos, ≤ 60 min. senumo, ≥ 75 % kaimų);
-    //         be Plus (ar duomenys seni) – kaip anksčiau: mažiausias herojaus namų kaime
-    let base = h, scope = where;
-    try { if (plusOn()) { const vs = jget('villStock', {}) || {}, all = allVillages().map(String), tot = [0, 0, 0]; let n = 0;
-      for (const d of all) { const t = d === String(DID) ? { have: [1, 2, 3].map(i => num(document.getElementById('l' + i))), ts: Date.now() } : vs[d];
-        if (t && t.have && Date.now() - t.ts < 60 * 60000) { for (const k of [0, 1, 2]) tot[k] += t.have[k] || 0; n++; } }
-      if (n >= Math.ceil(0.75 * all.length)) { base = tot; scope = `visi kaimai (${n})`; } } } catch (e) { er(e); }
-    const low = [0, 1, 2].sort((a, b) => base[a] - base[b] || a - b)[0] + 1;   // 1 mediena, 2 molis, 3 geležis
-    // v23.61: resursai lygūs (mažiausias atsilieka < 1 val. vieno resurso gamybos) – „visi“ (4×; grūdai nevertinami). Grįžtam į vieną, kai skirtumas ≥ 1,5 val.
+    // v23.61: resursai lygūs (mažiausias atsilieka < 1 val. vieno resurso gamybos) – „visi“; grįžtam į vieną, kai skirtumas ≥ 1,5 val.
     const valOf = b => num((b.closest('.resource') || b.parentElement || b).querySelector('.value'));   // skaičius – šalia mygtuko (div.resource > span.value)
-    const prodS = Math.max(0, ...btns.filter(b => kindOf(b) >= 1 && kindOf(b) <= 3).map(valOf)), f = base === h ? 1 : 3;
-    const gap = Math.max(base[0], base[1], base[2]) - base[low - 1];
-    const want = prodS > 0 && gap < prodS * f * (curKind === 0 ? 1.5 : 1) ? 0 : low;
-    if (curKind === want) return;
-    if (want !== 0 && okKind && curKind !== 0 && base[curKind - 1] - base[low - 1] < HERO_RES_HYST * cw * f) return;   // skirtumas per mažas – laikom esamą
+    const prodS = Math.max(0, ...btns.filter(b => kindOf(b) >= 1 && kindOf(b) <= 3).map(valOf));
+    GM_setValue('heroKind', curKind); GM_setValue('heroProdS', prodS); GM_setValue('heroBalGo', 0);
+    if (okKind && Date.now() < (GM_getValue('prodNext', 0) || 0)) return;
+    // v22.52: herojaus resursai keliauja į jo NAMŲ kaimą – jį imame iš žaidimo API (ne iš to, kur herojus dabar stovi)
+    try { const r = await gameFetch('/api/v1/hero/v2/screen/attributes', 'GET'); if (r.ok) heroHomeFromApi(await r.json()); } catch (e) { er(e); }
+    const p = heroPick(curKind, prodS); if (!p) { setStatus('hero gamyba: karžygio kaimo atsargos nežinomos (senos) – nekeičiu'); return; }
+    const want = p.want; if (curKind === want) return;
     const target = btns.find(b => kindOf(b) === want);
     if (!target || target.classList.contains('active')) return;
     hClick(target);
     await sleep(rand(1500, 2500));
     const dlg = document.querySelector('.dialogContents button.green');
     if (dlg) { hClick(dlg); await sleep(rand(1200, 2000)); }
-    GM_setValue('prodNext', Date.now() + HERO_RES_SWITCH_H * 3600 * 1000);
+    GM_setValue('prodNext', Date.now() + numGet('heroSwMin') * 60000); GM_setValue('heroKind', want);
     const names = ['visi', 'mediena', 'molis', 'geležis', 'grūdai'];
-    log(`Hero gamyba: ${names[curKind || 0]} → ${names[want]} (${scope}, 1 val. gamybos ${prodS}: mediena ${Math.round(base[0])}, molis ${Math.round(base[1])}, geležis ${Math.round(base[2])})`);
+    log(`Hero gamyba: ${names[curKind || 0]} → ${names[want]} (${p.why})`); actLog(`karžygio gamyba: ${names[curKind || 0]} → ${names[want]} (${p.why})`, 'b');
     setStatus(`hero gamyba: ${names[want]}`);
   }
 
