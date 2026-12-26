@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.72
+// @version      24.73
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.72';
+var AB_VER = '24.73';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -14802,7 +14802,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const t = GM_getValue('stopSeen', 0) || 0; if (!t) return GM_setValue('stopSeen', now);
     if (now - t > 45 * 60000) alertPush('stuck', `skriptas sustabdytas (STOP) jau ${Math.round((now - t) / 60000)} min. Jei pamiršai – paspausk START (galima ir telefone).`, 'stopas', 180);
   }
-  setInterval(() => { if (sitAway()) return; try { stopRemind(); if (reviveCheck()) return; stuckCheck(); selfCheckRally(); errAlert(); repTick(); verTick().catch(er); diagPush().catch(er); updCheck().catch(er); alertFlush(); } catch (e) { er(e); } }, 30000);
+  // v24.73 (gyvai 2026-12-26: Edge > 1 val. neatsinaujino, diagnostika 51 min. senumo): puslapiai keitėsi dažniau nei kas 30 s ir šis laikmatis niekada nesuveikdavo. Dabar jis tęsiasi per puslapius.
+  const tick30 = () => { GM_setValue('tickTs', Date.now()); if (sitAway()) return; try { stopRemind(); if (reviveCheck()) return; stuckCheck(); selfCheckRally(); errAlert(); repTick(); verTick().catch(er); diagPush().catch(er); updCheck().catch(er); alertFlush(); } catch (e) { er(e); } };
+  setInterval(tick30, 30000); setTimeout(() => { if (Date.now() - (GM_getValue('tickTs', 0) || 0) > 30000) tick30(); }, 6000);
   try { tsFix(); } catch (e) { er(e); }                                   // v24.01
   try { protEtaRead(); } catch (e) { er(e); }
   if (!enabled()) { setStatus('išjungta'); return; }
