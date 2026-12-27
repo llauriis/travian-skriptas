@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.83
+// @version      24.84
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.83';
+var AB_VER = '24.84';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -6065,6 +6065,12 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   const vgetOf = (did, k, d) => { const v = GM_getValue(k + '@' + did, undefined); return v === undefined ? d : v; };
   // v22.63: KAS RUOŠIA KOLONISTUS – NAUJAUSIAS kaimas (pagal įkūrimo laiką). Jei jo Rezidencija / Rūmai < 10 – skriptas užsako juos kelti iki 10 (užsakymas,
   // pirmumas prieš planą) ir laukia; jei ≥ 10, bet plėtros vietos panaudotos – eina per kitus kaimus nuo naujesnio senesnio link (pirmas su laisva vieta).
+  // v24.84 (gyvai 2026-12-27: „Nauja gyvenvietė“, 63 gyv.: Rezidencijos užsakymas laukė resursų ir stabdė laukus, nors iki kultūros taškų ~123 val.): kol iki taškų toli, užsakymas statomas, kai resursų užtenka,
+  //  bet kaimo augimo nestabdo; laiku – pagal likusią kainą (Rezidencija + 3 kolonistai) ir paties kaimo gamybą
+  function expSoft(o, did = DID) {
+    if (!/^exp/.test(String(o.id || '')) || +o.to > 10 || cqV()[did] || expSt().phase !== 'wait') return false; const p = (((jget('villStock', {}) || {})[String(did)] || {}).prod || []).reduce((a, v) => a + Math.max(0, v || 0), 0), n = admNext(vgetOf(did, 'blv', {}) || {}) || { sum: 0 };
+    return cpEtaH() > Math.max(24, Math.min(96, p > 0 ? (n.sum + 3 * SETTLER_COST.reduce((a, b) => a + b, 0)) / p + 6 : 96));
+  }
   const EXP_RES_LEAD_H = 72;                                             // brangus kėlimas virš 10 lygio – tik kai kultūros taškų pakaks per tiek val.; iki 10 – iškart įjungus (v24.70)
   // v24.70 (gyvai 2026-12-26: iki kultūros taškų liko 3 val., o Rezidencija tik 7 lygio): kolonistai pradedami tiek anksčiau, kiek kaimui tikrai reikia – 3 kolonistų kaina / kaimo gamyba + ~6 val. treniravimui
   function expLeadH(did) { const p = (((jget('villStock', {}) || {})[String(did)] || {}).prod || []).reduce((a, v) => a + Math.max(0, v || 0), 0); return Math.max(numGet('expPrepH'), p > 0 ? Math.min(72, Math.ceil(3 * SETTLER_COST.reduce((a, b) => a + b, 0) / p) + 6) : 24); }
@@ -10022,7 +10028,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       }
       list.push(o);
     }
-    const out = {}, keep = [], cand = { field: [], building: [] };
+    const out = {}, keep = [], cand = { field: [], building: [] }; let moved = false;
     let tres = [0, 0, 0, 0]; try { tres = trainReserve(); } catch (e) { er(e); }
     const afford = (gid, lvlNext) => { if (!have) return null; const c = bCost(gid, lvlNext); if (!c) return null; const r = gid === 4 ? [0, 0, 0, 0] : tres; return c.every((v, i) => have[i] - (r[i] || 0) >= v); };
     const at = slot => slot <= 18 ? (fields.find(f => +f.slot === +slot) || null) : (builds.find(b => +b.slot === +slot) || null);
@@ -10039,12 +10045,15 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         continue;
       }
       if (gidNow === 23 && o.type === 'new' && o.gid !== 23) { keep.push(o); vset('needSlot', Date.now()); vset('demoWant', +o.slot); setStatus(`užsakymas ${BNAME[o.gid] || o.gid}: vietoje ${o.slot} slėptuvė – ji griaunama`); continue; }   // v24.01
+      if (gidNow && gidNow !== o.gid && o.type === 'new' && /^exp/.test(String(o.id || ''))) {   // v24.84: automatinio užsakymo vietą užėmė kitas pastatas (gyvai: 19 vietoje – Klėtis) – kita laisva vieta
+        const q = list0.find(x => x.id === o.id) || o, same = builds.find(b => b.gid === o.gid), fr = builds.find(b => !b.gid && +b.slot >= 19 && +b.slot <= 38 && !list0.some(x => x !== q && +x.slot === +b.slot));
+        if (same || fr) { q.slot = +(same || fr).slot; if (same) q.type = 'up'; moved = true; keep.push(q); actLog(`užsakymas ${BNAME[o.gid] || o.gid}: vieta užimta – statysiu ${q.slot} vietoje`); continue; } }
       if (gidNow && gidNow !== o.gid) { keep.push(o); if (o.type === 'new') setStatus(`užsakymas: vieta ${o.slot} užimta (${BNAME[gidNow] || gidNow}) – ${list0.some(d => d.type === 'demo' && +d.slot === +o.slot) ? 'griaunama, statysiu po to' : 'pirma nugriauk'}`); continue; }
       if (eff >= o.to) { log('Užsakymas įvykdytas:', BNAME[o.gid] || o.gid, 'vieta', o.slot, 'lygis', eff); continue; }
       keep.push(o);
       const lane = o.slot <= 18 ? 'field' : 'building';
       if ((cur && cur.uc) || !free[lane] || isSkipped('ord' + o.id)) continue;
-      cand[lane].push({ ok: afford(o.gid, gidNow ? eff + 1 : 1), act: gidNow
+      cand[lane].push({ soft: expSoft(o), ok: afford(o.gid, gidNow ? eff + 1 : 1), act: gidNow
         ? { lane, kind: 'upgrade', slot: o.slot, gid: o.gid, key: 'ord' + o.id, desc: `UŽSAKYMAS: ${BNAME[o.gid] || o.gid} → ${eff + 1} (iki ${o.to})` }
         : { lane, kind: 'new', slot: o.slot, gid: o.gid, cat: o.cat || BCAT[o.gid] || 1, key: 'ord' + o.id, desc: `UŽSAKYMAS: naujas ${BNAME[o.gid] || o.gid} (vieta ${o.slot})` } });
     }
@@ -10052,12 +10061,12 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const c = cand[lane]; if (!c.length) continue;
       const pick = c.find(x => x.ok === true) || c.find(x => x.ok === null);
       // v23.07: užsakymas, kuriam NEUŽTENKA resursų, nebespaudžiamas (gyvai: A kaime „Grūdų laukas → 10“ 85 kartus per 20 min. „mygtuko nėra“, skriptas 4 val. neišėjo iš kaimo)
-      if (!pick) { const sig = 'wait<' + c[0].act.key; if (vget('ordSkipSig', '') !== sig) { vset('ordSkipSig', sig); log(`Užsakymai: „${c[0].act.desc}“ – laukia resursų`); } out[lane + 'Wait'] = c[0].act.desc; continue; }
+      if (!pick) { const sig = 'wait<' + c[0].act.key; if (vget('ordSkipSig', '') !== sig) { vset('ordSkipSig', sig); log(`Užsakymai: „${c[0].act.desc}“ – laukia resursų`); } { const h = c.find(x => !x.soft); if (h) out[lane + 'Wait'] = h.act.desc; } continue; }
       if (pick !== c[0]) { const sig = pick.act.key + '<' + c[0].act.key; if (vget('ordSkipSig', '') !== sig) { vset('ordSkipSig', sig); log(`Užsakymai: „${c[0].act.desc}“ dar neužtenka resursų – keliu kitą: ${pick.act.desc}`); } }
       out[lane] = pick.act;
     }
     const keepR = keep.filter(o => o && !o.virt);
-    if (keepR.length !== list0.length) setOrders(DID, keepR);
+    if (moved || keepR.length !== list0.length) setOrders(DID, keepR);
     return out;
   }
   function showOrders() {
