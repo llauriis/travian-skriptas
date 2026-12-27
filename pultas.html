@@ -106,8 +106,8 @@ body:has(#wo.on) #toast{bottom:auto;top:calc(70px + env(safe-area-inset-top))}
 <div id="toast"></div>
 <nav id="nav">
 <button data-v="home"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Pradžia</button>
-<button data-v="vils"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V9l5-4 5 4v12M14 21V12l6 3v6M2 21h20"/></svg>Kaimai</button>
-<button data-v="op"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></svg>Operacija</button>
+<button data-nav="troops"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v8M9 11h6"/></svg>Kariai</button>
+<button data-nav="orders"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2h6v2M9 10h6M9 14h6M9 18h4"/></svg><span id="navOr">Užsakymai</span></button>
 <button data-v="waves"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Bangos</button>
 </nav>
 <script>
@@ -577,6 +577,7 @@ body:has(#wo.on) #toast{bottom:auto;top:calc(70px + env(safe-area-inset-top))}
     if (S.inc && S.inc.length) h += `<div class="alert"><b>Puolimai į tave</b>${S.inc.map(i => `<span>${esc(i.v)} – atvyks ${hms(i.at)} (${inT(i.at)})</span>`).join('')}</div>`;
     const st = S.st;
     h += `<div class="card"><div class="cap">Dabar daro</div><div style="font-size:16px;font-weight:600">${esc(st ? st.t : '—')}</div><div class="muted">${st ? `${esc(st.v)} · prieš ${ago(st.ts)}` : ''}</div></div>`;
+    h += '<div style="display:flex;gap:8px"><button class="btn2" data-go="vils">Kaimai</button><button class="btn2" data-go="op">Operacija</button></div>';
     h += vAlerts(ALL_AL);
     h += `<div class="big">${S.en ? `<button class="stop ${pend.en ? 'pend' : ''}" data-en="0">■ STOP</button>` : `<button class="start ${pend.en ? 'pend' : ''}" data-en="1">▶ START</button>`}</div>`;
     h += vReport();
@@ -629,8 +630,12 @@ body:has(#wo.on) #toast{bottom:auto;top:calc(70px + env(safe-area-inset-top))}
       <label class="muted" for="iK">Raktas</label><input class="t" id="iK" value="${esc(KEY)}">
       <button class="btn2" id="iSv">Prisijungti</button></div>`;
   }
+  // v24.90 (tavo prašymas 2026-12-27): apačioje – „Kariai – nustatymai“ ir „Statybų užsakymai“; „Kaimai“ ir „Operacija“ – mygtukais Pradžios viršuje
+  const NAV_W = { troops: /^Kariai\s*[–-]\s*nustatymai/, orders: /^Statybų užsakymai/ };
+  const menuL = re => { for (const t of S.menu || []) for (const it of t.it) if (it.k === 'l' && re.test(it.l)) return { tab: t.n, i: it.i, l: it.l, x: it.x }; return null; };
   function render() {
-    document.querySelectorAll('nav button').forEach(b => b.classList.toggle('act', b.dataset.v === (view === 'wv' ? 'waves' : view)));
+    document.querySelectorAll('nav button').forEach(b => b.classList.toggle('act', b.dataset.v === (view === 'wv' || view === 'op' ? 'waves' : view === 'vils' ? 'home' : view)));
+    { const L = S && menuL(NAV_W.orders), n = L && (String(L.x || '').match(/\d+/) || [])[0]; $('navOr').textContent = 'Užsakymai' + (n && n !== '0' ? ` (${n})` : ''); }
     const m = $('main');
     if (!DB || !KEY) { $('nav').style.display = 'none'; m.innerHTML = vSetup(); $('iSv').onclick = () => { LS.set('db', $('iDb').value.trim()); LS.set('k', $('iK').value.trim()); location.hash = ''; location.reload(); }; return; }
     header();
@@ -647,6 +652,8 @@ body:has(#wo.on) #toast{bottom:auto;top:calc(70px + env(safe-area-inset-top))}
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.wv) return wvClick(b);
     if (b.dataset.old) { const L = oldWin(b.dataset.old === 'op' ? /^Operacija/ : /^Bangos/); if (L) winOpen(L.tab, L.i, L.l.replace(/\s*\(.*$/, '')); else toast('Lango nuoroda nerasta'); return; }
+    if (b.dataset.nav) { if (view === 'op') opCollect(); if (view === 'wv') wvCollect(); const L = S && menuL(NAV_W[b.dataset.nav]); if (L) winOpen(L.tab, L.i, L.l); else toast(S ? 'Langas nerastas – kompiuteryje dar neužkrautas skriptas' : 'Dar nėra ryšio su kompiuteriu'); return; }
+    if (b.dataset.go) { if (b.dataset.go === 'op') return goForm('op'); view = b.dataset.go; LS.set('view', view); scrollTo(0, 0); render(); return; }
     if (b.parentElement && b.parentElement.id === 'nav') { if (view === 'op') opCollect(); if (view === 'wv') wvCollect(); view = b.dataset.v; LS.set('view', view); OP.need = true; scrollTo(0, 0); render(); return; }
     if (b.dataset.opx) { if (!OP.F && b.dataset.opx === 'run') { OP.F = opDef(); } if (b.dataset.opx === 'run' && view !== 'op') { if (!confirm(`Paleisti šabloną „${b.dataset.nm}“? Bangos išeis, kai visi kariai bus namie.`)) return; opSend({ c: 'opRun', id: b.dataset.id }, 'Paleidžiama…'); return; } opClick(b); return; }
     if (b.dataset.alx) { if (confirm('Išvalyti įspėjimų sąrašą?')) send({ c: 'alertsClear' }); return; }
