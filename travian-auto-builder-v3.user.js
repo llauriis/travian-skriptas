@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.89
+// @version      24.90
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.89';
+var AB_VER = '24.90';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -10015,6 +10015,16 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   const BNAME = { 1: 'Medžio kirtavietė', 2: 'Molio karjeras', 3: 'Geležies kasykla', 4: 'Grūdų laukas', 5: 'Lentpjūvė', 6: 'Plytinė', 7: 'Liejykla', 8: 'Malūnas', 9: 'Kepykla', 10: 'Sandėlis', 11: 'Klėtis', 13: 'Kalvė', 14: 'Arena', 15: 'Gyvenamasis pastatas', 16: 'Susibūrimo vieta', 17: 'Turgavietė', 18: 'Ambasada', 19: 'Kareivinės', 20: 'Arklidės', 21: 'Dirbtuvės', 22: 'Akademija', 23: 'Slėptuvė', 24: 'Rotušė', 25: 'Rezidencija', 26: 'Valdovų rūmai', 27: 'Iždinė', 28: 'Prekybos rūmai', 31: 'Mūrinė siena', 34: 'Akmentašys', 29: 'Didžiosios kareivinės', 30: 'Didžioji arklidė', 37: 'Karžygio namai', 38: 'Didysis sandėlis', 39: 'Didžioji klėtis', 41: 'Arklių girdykla', 44: 'Valdymo centras', 46: 'Ligoninė' };
   const BCAT = { 5: 3, 6: 3, 7: 3, 8: 3, 9: 3, 10: 1, 11: 1, 13: 2, 14: 2, 15: 1, 16: 2, 17: 1, 18: 1, 19: 2, 20: 2, 21: 2, 22: 2, 23: 1, 24: 1, 25: 1, 26: 1, 27: 1, 28: 1, 29: 2, 30: 2, 31: 2, 34: 1, 37: 2, 38: 1, 39: 1, 41: 1, 46: 2 };   // kategorijos – kaip žaidimo „Statyti naują pastatą“ skirtukuose (patikrinta)
   const MULTI_GIDS = [10, 11, 23, 38, 39];   // gali būti keli tame pačiame kaime
+  const multiMax = g => g === 23 ? 10 : 20;                                // kito tokio paties žaidimas leidžia tik tada, kai esamas – aukščiausio lygio
+  // v24.90 (tavo pastaba 2026-12-27: Xx kaime sandėlis ir klėtis 20 lygio, o „Pastatyti naują“ siūlė tik didžiuosius): žaidimo sąrašas skaitomas kas ~6 val., todėl antras sandėlis / klėtis / slėptuvė
+  //  pridedami pagal tikrus kaimo lygius; didieji – tik jei žaidimas juos tikrai leidžia statyti (reikia artefakto ar Pasaulio stebuklo kaimo) arba toks jau stovi
+  function newBuildOpts(bl, cb) {
+    const have = new Set(bl.filter(b => b.gid).map(b => +b.gid)), top = g => Math.max(0, ...bl.filter(b => +b.gid === g).map(b => +b.lvl || 0));
+    const L = (cb && cb.list ? cb.list.map(x => [+x.gid, x.cat, BNAME[x.gid] || x.name || 'gid ' + x.gid, x.ok]) : Object.entries(BCAT).map(([g, c]) => [+g, c, BNAME[g]]).filter(([g]) => MULTI_GIDS.includes(g) || !have.has(g)))
+      .filter(([g, , , k]) => (g !== 38 && g !== 39) || k === true || have.has(g)).filter(([g]) => MULTI_GIDS.includes(g) || !have.has(g));
+    for (const g of [23, 11, 10]) if (!L.some(x => x[0] === g)) L.unshift([g, 1, BNAME[g]]);
+    return L.map(([g, c, n]) => { const t = MULTI_GIDS.includes(g) && have.has(g) ? top(g) : 0; return [g, c, t ? `${n} (dar vien${/is$/.test(n) && g !== 11 && g !== 39 ? 'as' : 'a'}${t < multiMax(g) ? ` – pirma esamą pakels ${t} → ${multiMax(g)}` : ''})` : n]; });
+  }
   // Ką ŠIAME kaime dar galima statyti – žaidimo „Statyti naują pastatą“ sąrašas (galima dabar + „greitai galėsite“), be naršymo, kas ~6 val.
   async function canBuildScan() {
     if (Date.now() < (vget('cbNext', 0) || 0)) return;
@@ -10026,7 +10036,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       for (const c of [1, 2, 3]) {
         const d = navDoc(`/build.php?id=${free[0]}&category=${c}`, 60);     // „Statyti naują pastatą“ skirtukai – ATIDAROMI
         if (!d) { vset('cbNext', Date.now() + rand(10, 20) * 60000); return; }
-        for (const e of d.querySelectorAll('[id^=contract_building]')) { const g = parseInt(e.id.replace('contract_building', ''), 10); const h = (e.closest('.buildingWrapper') || e.parentElement).querySelector('h2'); if (g && !list.some(x => x.gid === g)) list.push({ gid: g, cat: c, name: clean((h || {}).textContent || '').replace(/^\d+\.\s*/, '').trim() }); }
+        for (const e of d.querySelectorAll('[id^=contract_building]')) { const g = parseInt(e.id.replace('contract_building', ''), 10); const h = (e.closest('.buildingWrapper') || e.parentElement).querySelector('h2'); if (g && !list.some(x => x.gid === g)) list.push({ gid: g, cat: c, ok: !!(e.closest('.buildingWrapper') || e.parentElement).querySelector('button.green.new'), name: clean((h || {}).textContent || '').replace(/^\d+\.\s*/, '').trim() }); }
       }
       vset('canBuild', { ts: Date.now(), list });
     } catch (e) { er(e); }
@@ -10057,6 +10067,10 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // Trūkstami reikalavimai užsakymui: { pre:[virtualūs užsakymai], wait:txt|null }
   function prereqExpand(o, fields, builds, used, depth) {
     const res = { pre: [], wait: null }; if (depth > 4) return res;
+    if (o.type === 'new' && MULTI_GIDS.includes(+o.gid)) {                 // v24.90: antram reikia, kad esamas būtų aukščiausio lygio
+      const ex = builds.filter(b => +b.gid === +o.gid && +b.slot !== +o.slot).sort((a, b) => b.lvl - a.lvl)[0], mx = multiMax(+o.gid);
+      if (ex && ex.lvl < mx) { if (ex.uc) res.wait = `laukiu: ${BNAME[o.gid]} kyla`; else res.pre.push({ id: 'premul' + o.gid, virt: true, type: 'up', slot: +ex.slot, gid: +o.gid, to: mx }); }
+    }
     for (const [pg, lv] of (o.needs || PREREQ[o.gid] || [])) {
       if (pg <= 4) {
         const fs = fields.filter(f => f.gid === pg); const best = Math.max(0, ...fs.map(f => f.lvl));
@@ -10173,10 +10187,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         <select id="abOrUp">${all.map(x => `<option value="${x.slot}|${x.gid}">${nm(x)}</option>`).join('')}</select> iki <input id="abOrUpL" type="number" min="1" max="20" value="10" style="width:45px"> lyg. <button id="abOrUpB">Pridėti</button>
         <div style="font-weight:bold;margin:10px 0 3px">Pastatyti naują:</div>
         <select id="abOrNw">${(() => {
-          // tik tai, ką šiame kaime dar galima pastatyti (žaidimo sąrašas); kol nežinoma – visi, išskyrus jau esančius vienetinius
-          const cb = GM_getValue('canBuild@' + cur, null), have = new Set(bl.filter(b => b.gid).map(b => +b.gid));
-          const opts = cb && cb.list ? cb.list.map(x => [x.gid, x.cat, BNAME[x.gid] || x.name || 'gid ' + x.gid])
-            : Object.entries(BCAT).map(([g, c]) => [+g, c, BNAME[g]]).filter(([g]) => MULTI_GIDS.includes(g) || !have.has(g));
+          const opts = newBuildOpts(bl, GM_getValue('canBuild@' + cur, null));   // ką šiame kaime galima pastatyti
           return opts.map(([g, c, n]) => `<option value="${g}" data-cat="${c}">${n}</option>`).join('') || '<option value="">nėra ką statyti</option>';
         })()}</select> vietoje <select id="abOrNs">${freeSlots.length ? '<option value="0">pagal išdėstymą (kaip X kaime)</option>' : ''}${freeSlots.map(sl => `<option value="${sl}">${sl}</option>`).concat(lst.filter(o => o.type === 'demo').map(o => `<option value="${o.slot}">${o.slot} (griaunama ${BNAME[o.gid] || o.gid} – pastatysiu po to)</option>`)).concat(bl.filter(b => b.gid === 23 && b.slot <= 38 && !lst.some(o => o.type === 'demo' && +o.slot === +b.slot)).sort((a, b) => a.lvl - b.lvl).map(b => `<option value="${b.slot}">${b.slot} (slėptuvė ${b.lvl} – bus nugriauta)</option>`)).join('') || '<option value="">laisvų nėra</option>'}</select> iki <input id="abOrNwL" type="number" min="1" max="20" value="1" style="width:45px"> lyg. <button id="abOrNwB">Pridėti</button>
         <div style="font-weight:bold;margin:10px 0 3px">Išrasti (tyrimas Akademijoje):</div>
