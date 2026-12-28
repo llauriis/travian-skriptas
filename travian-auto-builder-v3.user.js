@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.93
+// @version      24.94
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.93';
+var AB_VER = '24.94';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -4663,6 +4663,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const q = jget('quiet', null); if (!q || !q.until) return false;
     if (path.includes('dorf1') || !/^\/(report|statistics)/.test(path)) return false;
     let live = false; try { live = inPause() || onBreakNow(); } catch (e) { er(e); }
+    try { if (live && !inPause() && nightDefWindow().inside) live = false; } catch (e) { er(e); }   // v24.94: puolimas netrukus – ramiame puslapyje nebelaukiam
     if (!live) { jset('quiet', null); if (Date.now() < q.until + 10 * 60000 && !GM_getValue('chore', '')) { later(rand(3, 9), () => navTo('/dorf1.php')); return true; } return false; }
     const left = Math.max(3, (q.until - Date.now()) / 1000);
     if (onBreakNow() && sitDue(true)) { setStatus('pertrauka – einu pas pavaduojamą žaidėją'); later(rand(6, 25), sitGo); return true; }   // v24.20
@@ -4677,6 +4678,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   function breakCheck() {
     const now = Date.now();
     if (now < (GM_getValue('rushUntil', 0) || 0)) return false;          // START režimas – be pertraukų
+    // v24.94 (gyvai 2026-12-28: žinant apie 13:46 puolimą į Xx, 13:37 prasidėjo pertrauka iki 13:47 – 204 EI ir 257 legionieriai neišvesti ir žuvo): prieš žinomą puolimą (25 min. iki, 5 min. po) pertraukos nėra
+    if (nightDefWindow().inside) { if (now < (GM_getValue('breakEnd', 0) || 0) && !GM_getValue('brkDef', 0)) { GM_setValue('brkDef', now); log('Pertrauka stabdoma: artėja puolimas – einu ginti'); } return false; }
+    GM_setValue('brkDef', 0);
     let sessEnd = GM_getValue('sessEnd', 0) || 0, breakEnd = GM_getValue('breakEnd', 0) || 0;
     const last = GM_getValue('lastSeen', 0) || 0;
     GM_setValue('lastSeen', now);
@@ -6837,9 +6841,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     jset('plDead', L); return L[q];
   }
   const plDeadHold = (f, now) => { const q = plKey(f && f.player); if (!q) return false; const e = plDeadLedger()[q]; return !!(e && now < e.until); };
-  // v24.93: kaimas, kurį patys sėkmingai plėšiam ar kur žvalgas grįžo ir gynėjų nerado, dėl mirties KITAME to žaidėjo kaime nestabdomas
-  const vilProven = (r, now) => !!(r && !r.scoutDead && !((r.lastDefU || 0) > 0) && ((r.lastRaidTs && now - r.lastRaidTs < 72 * 3600000 && (r.lastLoot || 0) > 0) || (r.scoutRes === 1 && r.defUnits === 0 && r.stockTs > 0 && now - r.stockTs < 48 * 3600000)));
-  const scoutBarred = (r, f, now) => (plDeadHold(f, now) && !vilProven(r, now)) || !!(r && r.scoutDead && (now < (r.deadUntil || 0) ? !(r.deadActive && playerStill(r, now)) : (f.pop || 0) > (r.deadPop || 0)));
+  // v24.93: NEAKTYVAUS žaidėjo kaimas, kurį patys sėkmingai plėšiam ar kur žvalgas grįžo ir gynėjų nerado, dėl mirties KITAME jo kaime nestabdomas. v24.94: aktyvaus – stabdomas visada (kariai gali grįžti namo, o jis – atsilyginti)
+  const vilProven = (r, f, now) => !!(r && !r.scoutDead && !((r.lastDefU || 0) > 0) && farmStatus(f).st === 'NEAKTYVUS' && ((r.lastRaidTs && now - r.lastRaidTs < 72 * 3600000 && (r.lastLoot || 0) > 0) || (r.scoutRes === 1 && r.defUnits === 0 && r.stockTs > 0 && now - r.stockTs < 48 * 3600000)));
+  const scoutBarred = (r, f, now) => (plDeadHold(f, now) && !vilProven(r, f, now)) || !!(r && r.scoutDead && (now < (r.deadUntil || 0) ? !(r.deadActive && playerStill(r, now)) : (f.pop || 0) > (r.deadPop || 0)));
   const eiDeaths = (n, def) => { const x = Math.pow(((def || 0) + BASE_VDEF) / (n * EI_ATTACK), 1.5); return Math.max(1, n * x / (1 + x)); };
   const stockFreshFor = (r, f, now) => r && r.stock !== undefined && r.stockV === 2 && now - (r.stockTs || 0) < (isNatar(f) ? NATAR_SCOUT_H : r.stock < 500 ? 12 : 6) * 3600000 && (r.last || 0) <= (r.stockTs || 0) + 5000;   // beveik viskas slėptuvėse – žvalgom rečiau (12 val.)
   const worthRaid = (r, nMax) => !!eiRaidPlan(r, nMax);
