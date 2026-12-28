@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.91
+// @version      24.92
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.91';
+var AB_VER = '24.92';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -311,7 +311,7 @@ var AB_SKIP = (function () {
     scEvMax: { d: 70, min: 5, max: 600, g: 'Kaimai', l: '„Žvalgyba“ sąrašas – iki (min.)', h: 'atsitiktinai tarp „nuo“ ir „iki“' },
     scTrain: { d: 100, min: 0, max: 1000, g: 'Kaimai', l: 'Žvalgų karių kaime, kol yra nežvalgytų kaimų (iš viso)', h: 'kaimas pasigamina pats, po 30; 0 – kaip anksčiau (5 namie)' },
     auScMin: { d: 800, min: 100, max: 100000, g: 'Kaimai', l: 'Žvalgo rastas kaimas be gynėjų – iškart pulti nuo (resursų)', h: 'eina per „Auksą“, tiek karių, kad išneštų viską; ir aktyvūs žaidėjai' },
-    auScLeg: { d: 40, min: 0, max: 100, g: 'Kaimai', l: 'Žvalgo rastas kaimas – legionieriai iki (laukelių)', h: 'kai EI neužtenka; arčiau nei „Auksas – legionieriai iki“ jie eina pirmi, EI lieka tolimiems' },
+    auScLeg: { d: 50, min: 0, max: 100, g: 'Kaimai', l: 'Žvalgo rastas kaimas – legionieriai iki (laukelių)', h: 'kai EI neužtenka; arčiau nei „Auksas – legionieriai iki“ jie eina pirmi, EI lieka tolimiems' },
     auBlind: { d: 50, min: 5, max: 5000, g: 'Kaimai', l: '„Auksas“ – kol tikras kiekis nežinomas, pirma iki (EI)', h: 'didesniam būriui siunčiamas žvalgas; likę EI pridedami tik kai visi kiti kaimai jau gavo' },
     auCardN: { d: 15, min: 1, max: 40, g: 'Kaimai', l: '„Auksas“ – kaimų kortelių per kartą', h: 'daugiau – greičiau randami nauji turtingi kaimai' },
     auSmN: { d: 3, min: 0, max: 10, g: 'Kaimai', l: '„Auksas“ – mažų aljanso reidų puslapių per kartą', h: 'kaimai, kuriuos kiti ką tik plėšė, tikrinami pirmi; 0 – neskaityti' },
@@ -1340,7 +1340,7 @@ var AB_SKIP = (function () {
     const safe = f => { try { return f(); } catch (e) { return 'klaida: ' + e.message; } }, vl = safe(ownVillageList), vs = Array.isArray(vl) ? vl : [];
     const hide = t => String(t).replace(/duo[A-Za-z0-9]{30,}/g, '***').split(String(GM_getValue('rmKey', '') || '\u0000')).join('***');
     const o = { t: now, v: AB_VER, w: W, br: /Edg\//.test(navigator.userAgent) ? 'Edge' : 'Chrome', why: hbWhy(), st: GM_getValue('lastStatus', null), duo: duoPart() ? { p: duoPart(), day: duoIsDay(), take: safe(duoTakeover), link: jget('duoLink', null), rem: jget('duoRemote', null) } : 0,
-      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), lbd: safe(() => [jget('lbDlgLast', null), GM_getValue('lbDlgIx', 0)]), hbal: safe(() => [jget('heroBalW', null), GM_getValue('heroHomeDid', ''), GM_getValue('heroProdS', 0), jget('heroLand', null), (heroBal() || {}).bal || null]), cage: safe(() => ({ on: GM_getValue('cagesOn', false), bag: GM_getValue('cagesBag', 0), eq: GM_getValue('cagesEq', 0), ts: GM_getValue('cagesTs', 0), nx: GM_getValue('cageNext', 0), why: GM_getValue('cageWhy', ''), gate: GM_getValue('cageGate', '') + (GM_getValue('oasisLast', 0) ? ' · paskutinis ratas ' + hhmm(GM_getValue('oasisLast', 0)) : ''), pts: heroOasisOk() ? 'atack' : 'deff', note: GM_getValue('oasisNote', '') })), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, cqw: safe(cqWhy), yng: safe(() => [[bagNewDid(), numGet('bagKeep'), popOf(bagNewDid())], allVillages().map(d => [d, young(d) ? 1 : 0]), bldFeedOn() ? 1 : 0, (jget('mktCfg', {}) || {}).prio || '', (jget('heroBag', null) || {}).r || null]), wv: safe(() => wavesLive().map(p => [p.st, p.x + '|' + p.y, p.note || '', p.created || 0, p.T || 0, (p.legs || []).map(l => [l.did, l.troops, l.sent ? 1 : 0, l.dur == null ? null : l.dur])])), oaf: safe(() => { const s = oaFriendSet(), C = jget('eiFarCache', null); return [numGet('oaFrR'), ((jget('nearVil', null) || {}).v || []).length, s ? s.size : 0, C ? C.tiles.filter(t => t.title === '{k.fo}').length : 0, C && s ? C.tiles.filter(t => t.title === '{k.fo}' && s.has(t.position.x + '|' + t.position.y)).length : 0, oaFriend(32, 31)]; }), exp: safe(() => [expOn(), expSt(), expPlanTxt(), Math.round(cpEtaH() * 10) / 10, vs.map(v => [v.name, expFreeOf(v.did), senInfo(v.did).left])]), ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
+      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), lbd: safe(() => [jget('lbDlgLast', null), jget('duoCov', null)]), hbal: safe(() => [jget('heroBalW', null), GM_getValue('heroHomeDid', ''), GM_getValue('heroProdS', 0), jget('heroLand', null), (heroBal() || {}).bal || null]), cage: safe(() => ({ on: GM_getValue('cagesOn', false), bag: GM_getValue('cagesBag', 0), eq: GM_getValue('cagesEq', 0), ts: GM_getValue('cagesTs', 0), nx: GM_getValue('cageNext', 0), why: GM_getValue('cageWhy', ''), gate: GM_getValue('cageGate', '') + (GM_getValue('oasisLast', 0) ? ' · paskutinis ratas ' + hhmm(GM_getValue('oasisLast', 0)) : ''), pts: heroOasisOk() ? 'atack' : 'deff', note: GM_getValue('oasisNote', '') })), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, cqw: safe(cqWhy), yng: safe(() => [[bagNewDid(), numGet('bagKeep'), popOf(bagNewDid())], allVillages().map(d => [d, young(d) ? 1 : 0]), bldFeedOn() ? 1 : 0, (jget('mktCfg', {}) || {}).prio || '', (jget('heroBag', null) || {}).r || null]), wv: safe(() => wavesLive().map(p => [p.st, p.x + '|' + p.y, p.note || '', p.created || 0, p.T || 0, (p.legs || []).map(l => [l.did, l.troops, l.sent ? 1 : 0, l.dur == null ? null : l.dur])])), oaf: safe(() => { const s = oaFriendSet(), C = jget('eiFarCache', null); return [numGet('oaFrR'), ((jget('nearVil', null) || {}).v || []).length, s ? s.size : 0, C ? C.tiles.filter(t => t.title === '{k.fo}').length : 0, C && s ? C.tiles.filter(t => t.title === '{k.fo}' && s.has(t.position.x + '|' + t.position.y)).length : 0, oaFriend(32, 31)]; }), exp: safe(() => [expOn(), expSt(), expPlanTxt(), Math.round(cpEtaH() * 10) / 10, vs.map(v => [v.name, expFreeOf(v.did), senInfo(v.did).left])]), ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
       al: (jget('alerts', []) || []).slice(-25), log: (jget('actLog', []) || []).slice(-220).map(e => [Math.round((now - (e.t || 0)) / 60000), e.d, String(e.s || '').slice(0, 170), e.n || 1]) };
     try {
       const raw = new Uint8Array(await new Response(new Blob([hide(JSON.stringify(o))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
@@ -1362,7 +1362,7 @@ var AB_SKIP = (function () {
     const w = String(W).replace(/[^A-Za-z0-9]/g, '_'), id = duoMyId().slice(0, 6), me = `${w}__${brName()}_${id}`, db = rmCfg().db || RM_DB_DEF, u = q => `${String(db).replace(/\/+$/, '')}/p/${RM_HB}v${q}.json`;
     const rq = (method, url, data) => new Promise((res, rej) => GM_xmlhttpRequest({ method, url, data, headers: { 'Content-Type': 'application/json' }, timeout: 15000, onload: r => { try { r.status < 300 ? res(JSON.parse(r.responseText || 'null')) : rej(new Error('HTTP ' + r.status)); } catch (e) { rej(e); } }, onerror: () => rej(new Error('ryšio klaida')), ontimeout: () => rej(new Error('neatsako')) }));
     let act = false; try { act = enabled() && !lobbyHost && duoGate() !== true; } catch (e) { er(e); }
-    let all = null; try { await rq('PUT', u('/' + me), JSON.stringify({ v: AB_VER, t: now, act, br: brName(), code: duoCodeOk(duoCode()) })); all = await rq('GET', u('')); } catch (e) { return; }
+    let all = null; try { await rq('PUT', u('/' + me), JSON.stringify({ v: AB_VER, t: now, act, br: brName(), code: duoCodeOk(duoCode()) })); all = await rq('GET', u('')); GM_setValue('peerChk', Date.now()); } catch (e) { return; }
     const p = Object.entries(all || {}).filter(([k, x]) => k.startsWith(w + '__') && k !== me && x && /^[\d.]+$/.test(String(x.v)) && now - (x.t || 0) < 24 * 3600000).map(([, x]) => ({ v: String(x.v), t: +x.t || 0, act: x.act === true, code: x.code === true, br: String(x.br || '').replace(/[^A-Za-z]/g, '').slice(0, 10) })).sort((a, b) => b.t - a.t)[0] || null;
     if (!p) return; jset('verPeer', p);
     if (p.v === AB_VER) GM_setValue('verDiff', 0);
@@ -4543,6 +4543,17 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (duoTakeover() && Date.now() - (GM_getValue('duoTakeLog', 0) || 0) > 6 * 3600000) { GM_setValue('duoTakeLog', Date.now()); const m = `Dualas: dieninė dalis tyli > ${DUO_TAKE_MIN} min. – perimu žaidimą, kol ji atsilieps`; actLog(m, 'w'); alertPush('duo', m, 'duotake', 360); }
   }
   // v23.87: PERĖMIMAS (gyvai 22.12: abu profiliai buvo „1 dalis“, dieninės nebuvo – niekas nežaidė 5 val.). Ryšys veikia, bet dieninė dalis nieko neskelbia > 45 min. → naktinė žaidžia pati.
+  // v24.92 (gyvai 2026-12-28: Edge baigė pamainą 01:29, Chrome 45 kartus neįėjo – žaidimas stovėjo iki 07:42, visi kaimai pilni): dieninė dalis PATI dirba toliau, jei naktinė per DUO_COVER_MIN nepradėjo žaisti.
+  //  Kad nežaistų abi: verPeer (kitos naršyklės būsena, atnaujinama kas 5 min.) turi rodyti „nežaidžia“; perėmus dieninė skelbia, kad nemiega, todėl naktinė nebesijungia.
+  const DUO_COVER_MIN = 90;
+  function duoCover() {
+    if (!duoPart() || !duoIsDay() || !duoCodeOk(duoCode())) return false; const now = Date.now(), c = jget('duoCov', null);
+    if (c && now >= c.from && now < c.till) return !verPlays() || now - c.from > 15 * 60000;
+    const st = jget('duoMe', null); if (!st || !st.sleep || !st.at || now < st.at + DUO_COVER_MIN * 60000 || now > (st.wake || 0) - 30 * 60000 || now - st.at > 14 * 3600000) return false;
+    if (verPlays() || now - (GM_getValue('peerChk', 0) || 0) > 12 * 60000) return false;   // kita naršyklė žaidžia / jos būsenos dabar nežinom – neperimam
+    const p = verPeer(); if (p && p.act && now - p.t < 30 * 60000) return false;
+    jset('duoCov', { from: now, till: st.wake }); const m = `Dualas: naktinė dalis per ${DUO_COVER_MIN} min. nepradėjo žaisti – dirbu toliau aš (${brName()}), kad kaimai nestovėtų`; actLog(m, 'w'); alertPush('duo', m, 'duocover', 600); return true;
+  }
   function duoTakeover() {
     if (!duoPart() || duoIsDay()) return false;
     const l = jget('duoLink', {}) || {}, st = jget('duoRemote', null), now = Date.now();
@@ -4592,10 +4603,12 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       else if (prev === 'night-on') log('Dualas: nakties pamaina baigta – dieninė dalis netrukus pabus');
     }
     if (duoIsDay()) duoPublish(); else duoPoll();
+    if (duoIsDay() && !lobbyHost && enabled()) { const cv = duoCover(), was = GM_getValue('duoCovOn', false) === true; if (cv !== was) { GM_setValue('duoCovOn', cv); if (cv) { GM_setValue('sessEnd', 0); GM_setValue('breakEnd', 0); later(rand(10, 40), () => navTo('/dorf1.php')); } } }
     if (duoBusy) return; duoBusy = true;                                 // viena eilė – užklausos nesipina
     (async () => { try { await duoCtlGet(); await duoJoin(); await duoSync(); await duoPultKey(); if (enabled() && !lobbyHost && duoGate() !== true && !inPause()) GM_setValue('playTs', Date.now()); await kwPull(); await kwPush(); } catch (e) { er(e); } duoBusy = false; })();
   }
   function inPause() {
+    if (duoCover()) return false;                                          // v24.92: naktinė neįėjo – dirbam
     { const dg = duoGate(); if (dg !== null) return dg; }           // v23.55: dualo nakties dalis – tik savo lange
     if (!NIGHT_PAUSE) return false;
     if (Date.now() < (GM_getValue('defUntil', 0) || 0) || nightDefWindow().inside) return false;     // pastebėtas puolimas: trumpam „atsibundam“ perskaityti laiką, o prieš pat atvykimą – ginti
@@ -8337,6 +8350,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       return m && c ? { id: +c.getAttribute('data-slot-id'), x: +m[1], y: +m[2], href: a ? (a.getAttribute('href') || '') : '', tt: clean((lr && lr.querySelector('.lastRaidReport .value') || {}).textContent || '').trim(),
         lost: !!(si && /lost|defeat/i.test(si.className) && !/withLosses/i.test(si.className)), disabled: /disabled/.test(tr.className), busy: !!tr.querySelector('td.state [class*="attack"]') } : null;
     }).filter(Boolean);
+    // v24.92 (gyvai: 23|93, 32|0, 121|-37 žvalgyti po 3–4 kartus kas 30 min.): „kelyje“ iš lentelės ženkliuko ne visada matyti – klausiam žaidimo; kelyje esančių „Pradžia“ antrą kartą nesiunčia
+    try { const o = (await sitQ('query{ownPlayer{farmLists{id slots{id isRunning}}}}')).ownPlayer, on = new Set(((o && o.farmLists) || []).flatMap(l => (l.slots || []).filter(x => x.isRunning).map(x => +x.id))); for (const r of rows) if (on.has(r.id)) r.busy = true; } catch (e) { er(e); }
     // 1) GRĮŽUSIOS ŽVALGYBOS: ataskaita → gynėjai ir resursai; taikinys iš „Žvalgyba“ šalinamas; be gynėjų – į „Kaimai“
     const raids = jget('raids', {}), rOrig = Object.fromEntries(Object.entries(raids).map(([k, x]) => [k, JSON.stringify(x)]));
     const seen = jget('repSeen', []), del = [], deact = [], toKv = [], notes = [];
@@ -8475,7 +8490,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const k = f0.x + '|' + f0.y, r = raids[k]; if (!r || (!r.card && !T[k] && !r.fullSc && !(r.stock >= numGet('auScMin')))) continue; const dist = Math.hypot(f0.x - v.x, f0.y - v.y), t = T[k] || {}; if (dist > Math.max(D, numGet('auFar')) || bad.has(k) || (t.off || 0) > now) continue;
       const i = auInfo(r, now), own = t.okTs && now - t.okTs < 24 * 3600000 && t.rate > 0, stk = scLeft(r, t, f0, now), rich = stk >= numGet('auScMin'); if (!(i && i.ok) && !own && !(r.fullSc && stk >= 2 * numGet('auMin')) && !rich) continue;   // stk – v24.50: po pilnų maišų išžvalgytas tikras kiekis
       const f = { ...f0, k, dist, pop: ((f0.hist || []).slice(-1)[0] || [0, 0])[1] }; if ((isNatar(f) && !RAID_NATARS) || isMyAlly(f) || /WW Village/i.test(f.name || '') || scoutBarred(r, f, now) || ((r.block || 0) > now && !(i && i.last > (r.offTs || 0)))) continue;
-      if (rich && !(i && i.ok) && !own && (plBlocked(f, now) || f.pop < RAID_MIN_POP || (tagNorm(f.ally) && !r.card && allyProtected(f)))) continue;
+      if (rich && !(i && i.ok) && !own && (plBlocked(f, now) || f.pop < RAID_MIN_POP || (tagNorm(f.ally) && !r.card && !vlPassive({ ...f, ...farmStatus(f) }, now) && allyProtected(f)))) continue;   // v24.92: neaktyvus TOP aljanso narys – galima (32|0 su 9 217 vakar praleistas)
       const card = r.card && r.card.a[0], bad3 = card && card[1] === 3 && now - card[0] < 12 * 3600000; if (bad3) continue;
       const u = dist <= Math.max(numGet('auLeg'), rich ? numGet('auScLeg') : 0) ? 't1' : 't5', last = Math.max(i ? i.last : 0, t.ts || 0), rate = Math.max(300, i && t.rate ? (i.rate + t.rate) / 2 : i ? i.rate : t.rate || 0), known = Math.max(stk, !stk && (!i || i.last <= (t.ts || 0) + 60000) && now - (t.lts || 0) < 6 * 3600000 ? t.left || 0 : 0), kf = t.k || 1, est = q => stk ? stk + rate * (now - r.stockTs + sgTrip(dist, q) * 1800000) / 3600000 : kf * Math.min(rate * Math.max(0, now - last + sgTrip(dist, q) * 1800000) / 3600000 + (i && i.full && i.last >= (t.ts || 0) ? 0.4 * i.max : 0) + (!i || i.last <= (t.ts || 0) + 60000 ? t.left || 0 : 0), Math.max(3000, 1.5 * Math.max(i ? i.max : 0, t.max || 0), known));
       out.push({ ...f, i, t, rate: Math.round(rate), est: Math.round(est('t5')), estL: Math.round(est('t1')), near: u === 't1', known, min: Math.max(numGet('auMinN'), Math.min(25, Math.ceil((i ? i.min : 0) / 100))) });
@@ -15075,13 +15090,20 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     // v24.83 (gyvai 2026-12-27: Chrome paspaudus „Žaisti dabar“ iššoko langas „Mobilioji versija – ar norite leisti…?“ ir liko neatsakytas, 34 bandymai per naktį): renkamės įprastą (kompiuterio) versiją;
     //  jei su tuo mygtuku neįėjo – kitą kartą kitas lango mygtukas. Mygtukų užrašai lieka diagnostikoje.
     let dlgSeen = null;
+    // v24.92: ankstesnė paieška lango neatpažino („lobby langas: null“ per 11 bandymų) – ieškota tik <button> ir nutraukta, jei lango mygtuke yra „Žaisti…“. Dabar: visas langas pagal vaidmenį / klasę, visi jo mygtukai iš eilės per TĄ PATĮ bandymą;
+    //  jungiklis „mobilioji versija“ išjungiamas; lango HTML lieka diagnostikoje.
+    let lbTried = 0; const lbIx0 = GM_getValue('lbDlgIx', 0) || 0;       // nuo kurio mygtuko pradėti – kitą bandymą kitas
     const lbDlg = () => {
-      if (dlgSeen && dlgSeen.done) return; const vis = e => e.getClientRects().length > 0, play = /žaisti dabar|play now|jetzt spielen/i;
-      const heads = [...document.querySelectorAll('h1,h2,h3,h4,h5,p,div,span,label')].filter(e => vis(e) && [...e.childNodes].some(n => n.nodeType === 3 && /mobil/i.test(n.nodeValue))); let box = null, B = [];
-      for (const h of heads) { let c = h; for (let i = 0; i < 9 && c && c !== document.body; i++, c = c.parentElement) { const b = [...c.querySelectorAll('button, a.button, [role=button], a[href]')].filter(vis); if (b.some(x => x.classList.contains('playNow') || play.test(x.textContent))) break; if (b.length) { box = c; B = b; break; } } if (box) break; }
-      if (!box) return; const txt = b => clean(b.textContent).trim(), desk = /darbalauk|desktop|kompiuter|įprast|klasik|standart|^ne\b|^no\b|^nein\b/i, mob = /mobil|taip|yes|^ja\b/i;
-      const L = B.filter(txt).sort((a, b) => (desk.test(txt(b)) - desk.test(txt(a))) || (mob.test(txt(a)) - mob.test(txt(b)))).concat(B.filter(b => !txt(b))), ix = (GM_getValue('lbDlgIx', 0) || 0) % L.length, b = L[ix];
-      dlgSeen = { done: 1, b: B.map(x => txt(x).slice(0, 40) || '(be užrašo) ' + String(x.className).slice(0, 40)), sp: txt(b).slice(0, 40), ix }; jset('lbDlgLast', { ...dlgSeen, t: Date.now(), txt: clean(box.textContent).trim().slice(0, 500) }); actLog(`Lobby: langas „Mobilioji versija“ (${dlgSeen.b.join(' / ')}) – spaudžiu „${dlgSeen.sp || 'be užrašo'}“`, 'w'); hClick(b);
+      const vis = e => e.getClientRects().length > 0, txt = b => clean(b.textContent || b.value || '').trim();
+      const boxes = [...document.querySelectorAll('dialog, [role=dialog], [role=alertdialog], [class*=dialog i], [class*=modal i], [class*=popup i], [class*=overlay i]')].filter(e => vis(e) && /mobil/i.test(e.textContent)); if (!boxes.length) return false;
+      const box = boxes.sort((x, y) => x.textContent.length - y.textContent.length || x.querySelectorAll('*').length - y.querySelectorAll('*').length).find(x => x.querySelector('button, a, [role=button], input')) || boxes[0];
+      for (const i of box.querySelectorAll('input[type=checkbox]')) if (i.checked && lbTried === 0) i.click();
+      const all = [...box.querySelectorAll('button, a, [role=button], input[type=button], input[type=submit], [class*=button i], [class*=btn i]')].filter(vis), B = all.filter(x => !all.some(y => y !== x && x.contains(y) && txt(y)));
+      const cls = b => String(b.className && b.className.baseVal !== undefined ? b.className.baseVal : b.className), shut = b => !txt(b) || /close|uždary|^[×✕x]$/i.test(txt(b) + ' ' + cls(b)), no = /darbalauk|desktop|kompiuter|įprast|klasik|standart|^ne\b|^no\b|^nein\b|atsisak|tęsti be/i, yes = /mobil|taip|^yes|^ja\b|leisti/i;
+      const sc = b => shut(b) ? 3 : no.test(txt(b)) ? 0 : yes.test(txt(b)) ? 2 : 1, L = B.slice().sort((x, y) => sc(x) - sc(y)), b = L[(lbIx0 + lbTried) % Math.max(1, L.length)];
+      dlgSeen = { b: L.map(x => (txt(x) || '(be užrašo) ' + cls(x)).slice(0, 40)), sp: b ? txt(b).slice(0, 40) : '', n: lbTried + 1 };
+      jset('lbDlgLast', { ...dlgSeen, t: Date.now(), txt: clean(box.textContent).trim().slice(0, 500), html: box.outerHTML.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/\s+/g, ' ').slice(0, 1800) });
+      if (!b) return true; actLog(`Lobby: langas „Mobilioji versija“ (${dlgSeen.b.join(' / ')}) – spaudžiu „${dlgSeen.sp || 'be užrašo'}“`, 'w'); lbTried++; hClick(b); return true;
     };
     const relogin = () => {
       if (Date.now() - (GM_getValue('gameTs', 0) || 0) < 3 * 60000) { if (Date.now() - (GM_getValue('lbDupTs', 0) || 0) > 3600000) { GM_setValue('lbDupTs', Date.now()); setStatus('lobby: žaidimas jau atviras kitame šios naršyklės skirtuke'); } return later(rand(90, 180), relogin); }
@@ -15105,10 +15127,10 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       GM_setValue('reloginTs', Date.now());
       if (!onBreakNow() && Date.now() >= (GM_getValue('sessEnd', 0) || 0)) GM_setValue('sessEnd', 0);   // pertrauka / dar neišsekusi sesija neprarandama
       log('Lobby: grįžtu į žaidimą'); actLog('Lobby: grįžtu į žaidimą');
-      for (const s of [6, 14, 26]) setTimeout(() => { try { lbDlg(); } catch (e) { er(e); } }, s * 1000);
+      lbTried = 0; for (const s of [5, 15, 25, 35, 45, 58, 72, 86]) setTimeout(() => { try { lbDlg(); } catch (e) { er(e); } }, s * 1000);
       const vis0 = document.visibilityState; try { performance.clearResourceTimings(); } catch (e) { er(e); } hClick(btn);
       setTimeout(() => {                                                    // vis dar čia – neįėjom
-        if (dlgSeen) GM_setValue('lbDlgIx', dlgSeen.ix + 1);
+        if (dlgSeen) GM_setValue('lbDlgIx', lbIx0 + Math.max(1, lbTried));
         const n = (GM_getValue('lbFail', 0) || 0) + 1; GM_setValue('lbFail', n); actLog(`⚠ Lobby: paspausta „Žaisti dabar“, bet neįėjo (${n} kartą) – bandau dar`, 'w');
         // v24.62 (gyvai: Chrome neįėjo dvi naktis iš eilės, o perspėjimas liko eilėje – lobby puslapis jų nesiuntė): priežastis į diagnostiką, perspėjimas iškart, ir toliau iš žaidimo neatsijungiam (žr. duoLogoutPlan).
         try {
@@ -15119,13 +15141,17 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         if (n >= 3) GM_setValue('lbBad', Date.now());
         if (n === 3 || n % 10 === 0) { alertPush('duo', `${brName()} neįeina į žaidimą: spaudžiu „Žaisti dabar“, bet nieko neįvyksta (${n} kartą). Atidaryk ${brName()} ir paspausk „Žaisti dabar“ pats.`, 'lobbyfail', 120); alertFlush(true); }
         setTimeout(lbFresh, LB_BACK[Math.min(n - 1, LB_BACK.length - 1)] * 60000 * (0.8 + 0.4 * Math.random()));
-      }, rand(50, 80) * 1000);
+      }, rand(100, 130) * 1000);
     };
     if (lbGo && enabled() && !(duoPart() && !duoIsDay() && duoCodeOk(duoCode()) && !duoTakeover() && !duoNightOpen())) return later(rand(5, 20), relogin);
     if (duoNight && !wv) {                                                  // v23.64: nakties dalis – kas 2–4 min. tikrina, ar dieninė jau miega; tada „Žaisti dabar“
       const loop = async () => { try { await duoPoll(); } catch (e) { er(e); } if (enabled() && duoNightOpen()) { actLog(`Dualas (${duoPart()} dalis): mano pamaina – prisijungiu`); return later(rand(20, 90), relogin); } later(rand(120, 240), loop); };
       later(rand(5, 20), loop);
       return;
+    }
+    if (duoPart() && !wv && inPause() && (() => { try { return duoIsDay() && duoCodeOk(duoCode()); } catch (e) { return false; } })()) {   // v24.92: dieninė dalis lobyje nebemiega aklai – kas 4–6 min. žiūri, ar naktinė tikrai žaidžia
+      const t0 = Date.now(), loop = async () => { try { await verTick(true); await duoPublish(); } catch (e) { er(e); } if (enabled() && !inPause()) { GM_setValue('sessEnd', 0); GM_setValue('breakEnd', 0); return later(Date.now() - t0 > wait * 1000 ? rand(5, 20) : rand(20, 90), relogin); } later(rand(240, 360), loop); };
+      later(rand(20, 60), loop); return;
     }
     later(wait, relogin);
     };
