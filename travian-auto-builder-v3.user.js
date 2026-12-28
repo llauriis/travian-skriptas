@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.96
+// @version      24.97
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.96';
+var AB_VER = '24.97';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -313,6 +313,8 @@ var AB_SKIP = (function () {
     backD: { d: 30, min: 0, max: 365, g: 'Kaimai', l: 'Nepulti to, kas mus apiplėšė su didesne kariuomene (d.)', h: 'nė vieno jo kaimo; 0 – pulti kaip anksčiau' },
     oaDefN: { d: 1000, min: 0, max: 20000, g: 'Oazės', l: 'Puolama savo oazė – siųsti legionierių iki', h: 'ne daugiau nei pusė esančių kaime; po puolimo grįžta; 0 – nesiųsti' },
     oaSpend: { d: 1, min: 0, max: 1, g: 'Oazės', l: 'Puolama savo oazė – resursus paversti kariais', h: '1 – taip, 0 – ne; per oazę išnešama iki 10 % kaimo resursų' },
+    scIdle: { d: 30, min: 0, max: 100, g: 'Kaimai', l: 'Aktyvius žaidėjus žvalgyti tik kai be darbo stovi bent (% karių)', h: 'neaktyvūs ieškomi visada; 0 – aktyvius žvalgyti visada, kaip anksčiau' },
+    scFar: { d: 65, min: 5, max: 200, g: 'Kaimai', l: 'Žvalgyti iki (laukelių)', h: 'toliau raiteliai vis tiek neina („Auksas – raiteliai iki“)' },
     scTrain: { d: 100, min: 0, max: 1000, g: 'Kaimai', l: 'Žvalgų karių kaime, kol yra nežvalgytų kaimų (iš viso)', h: 'kaimas pasigamina pats, po 30; 0 – kaip anksčiau (5 namie)' },
     auScMin: { d: 800, min: 100, max: 100000, g: 'Kaimai', l: 'Žvalgo rastas kaimas be gynėjų – iškart pulti nuo (resursų)', h: 'eina per „Auksą“, tiek karių, kad išneštų viską; ir aktyvūs žaidėjai' },
     auScLeg: { d: 50, min: 0, max: 100, g: 'Kaimai', l: 'Žvalgo rastas kaimas – legionieriai iki (laukelių)', h: 'kai EI neužtenka; arčiau nei „Auksas – legionieriai iki“ jie eina pirmi, EI lieka tolimiems' },
@@ -1344,7 +1346,7 @@ var AB_SKIP = (function () {
     const safe = f => { try { return f(); } catch (e) { return 'klaida: ' + e.message; } }, vl = safe(ownVillageList), vs = Array.isArray(vl) ? vl : [];
     const hide = t => String(t).replace(/duo[A-Za-z0-9]{30,}/g, '***').split(String(GM_getValue('rmKey', '') || '\u0000')).join('***');
     const o = { t: now, v: AB_VER, w: W, br: /Edg\//.test(navigator.userAgent) ? 'Edge' : 'Chrome', why: hbWhy(), st: GM_getValue('lastStatus', null), duo: duoPart() ? { p: duoPart(), day: duoIsDay(), take: safe(duoTakeover), link: jget('duoLink', null), rem: jget('duoRemote', null) } : 0,
-      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), oad: safe(() => [jget('oaInc', null), jget('oaHelp', null), jget('scGar', null), jget('scGarP', null), jget('plBack', null), garPlaces().map(p => [p.k, p.did ? garCnt(p.did) : null, garHave(p.k)]), jget('trReal', null), allVillages().map(d => [d, vgetOf(d, 'scGate', null), vgetOf(d, 'garHoldTs', 0)])]), lbd: safe(() => [jget('lbDlgLast', null), jget('duoCov', null)]), hbal: safe(() => [jget('heroBalW', null), GM_getValue('heroHomeDid', ''), GM_getValue('heroProdS', 0), jget('heroLand', null), (heroBal() || {}).bal || null]), cage: safe(() => ({ on: GM_getValue('cagesOn', false), bag: GM_getValue('cagesBag', 0), eq: GM_getValue('cagesEq', 0), ts: GM_getValue('cagesTs', 0), nx: GM_getValue('cageNext', 0), why: GM_getValue('cageWhy', ''), gate: GM_getValue('cageGate', '') + (GM_getValue('oasisLast', 0) ? ' · paskutinis ratas ' + hhmm(GM_getValue('oasisLast', 0)) : ''), pts: heroOasisOk() ? 'atack' : 'deff', note: GM_getValue('oasisNote', '') })), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, cqw: safe(cqWhy), yng: safe(() => [[bagNewDid(), numGet('bagKeep'), popOf(bagNewDid())], allVillages().map(d => [d, young(d) ? 1 : 0]), bldFeedOn() ? 1 : 0, (jget('mktCfg', {}) || {}).prio || '', (jget('heroBag', null) || {}).r || null]), wv: safe(() => wavesLive().map(p => [p.st, p.x + '|' + p.y, p.note || '', p.created || 0, p.T || 0, (p.legs || []).map(l => [l.did, l.troops, l.sent ? 1 : 0, l.dur == null ? null : l.dur])])), oaf: safe(() => { const s = oaFriendSet(), C = jget('eiFarCache', null); return [numGet('oaFrR'), ((jget('nearVil', null) || {}).v || []).length, s ? s.size : 0, C ? C.tiles.filter(t => t.title === '{k.fo}').length : 0, C && s ? C.tiles.filter(t => t.title === '{k.fo}' && s.has(t.position.x + '|' + t.position.y)).length : 0, oaFriend(32, 31)]; }), exp: safe(() => [expOn(), expSt(), expPlanTxt(), Math.round(cpEtaH() * 10) / 10, vs.map(v => [v.name, expFreeOf(v.did), senInfo(v.did).left])]), ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
+      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), oad: safe(() => [jget('oaInc', null), jget('oaHelp', null), jget('scGar', null), jget('scGarP', null), jget('plBack', null), garPlaces().map(p => [p.k, p.did ? garCnt(p.did) : null, garHave(p.k)]), jget('trReal', null), allVillages().map(d => [d, vgetOf(d, 'scGate', null), vgetOf(d, 'garHoldTs', 0)])]), rich: safe(() => richWhy()), lbd: safe(() => [jget('lbDlgLast', null), jget('duoCov', null)]), hbal: safe(() => [jget('heroBalW', null), GM_getValue('heroHomeDid', ''), GM_getValue('heroProdS', 0), jget('heroLand', null), (heroBal() || {}).bal || null]), cage: safe(() => ({ on: GM_getValue('cagesOn', false), bag: GM_getValue('cagesBag', 0), eq: GM_getValue('cagesEq', 0), ts: GM_getValue('cagesTs', 0), nx: GM_getValue('cageNext', 0), why: GM_getValue('cageWhy', ''), gate: GM_getValue('cageGate', '') + (GM_getValue('oasisLast', 0) ? ' · paskutinis ratas ' + hhmm(GM_getValue('oasisLast', 0)) : ''), pts: heroOasisOk() ? 'atack' : 'deff', note: GM_getValue('oasisNote', '') })), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, cqw: safe(cqWhy), yng: safe(() => [[bagNewDid(), numGet('bagKeep'), popOf(bagNewDid())], allVillages().map(d => [d, young(d) ? 1 : 0]), bldFeedOn() ? 1 : 0, (jget('mktCfg', {}) || {}).prio || '', (jget('heroBag', null) || {}).r || null]), wv: safe(() => wavesLive().map(p => [p.st, p.x + '|' + p.y, p.note || '', p.created || 0, p.T || 0, (p.legs || []).map(l => [l.did, l.troops, l.sent ? 1 : 0, l.dur == null ? null : l.dur])])), oaf: safe(() => { const s = oaFriendSet(), C = jget('eiFarCache', null); return [numGet('oaFrR'), ((jget('nearVil', null) || {}).v || []).length, s ? s.size : 0, C ? C.tiles.filter(t => t.title === '{k.fo}').length : 0, C && s ? C.tiles.filter(t => t.title === '{k.fo}' && s.has(t.position.x + '|' + t.position.y)).length : 0, oaFriend(32, 31)]; }), exp: safe(() => [expOn(), expSt(), expPlanTxt(), Math.round(cpEtaH() * 10) / 10, vs.map(v => [v.name, expFreeOf(v.did), senInfo(v.did).left])]), ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
       al: (jget('alerts', []) || []).slice(-25), log: (jget('actLog', []) || []).slice(-220).map(e => [Math.round((now - (e.t || 0)) / 60000), e.d, String(e.s || '').slice(0, 170), e.n || 1]) };
     try {
       const raw = new Uint8Array(await new Response(new Blob([hide(JSON.stringify(o))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
@@ -4161,7 +4163,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         Q('vlEvMax', '„Kaimai“ reidai – iki (min.)', 'atsitiktinai tarp „nuo“ ir „iki“', () => vlEvery()[1], VL_FULL_EVERY[1], 1, 1440)]).concat([b8, b9, bNo, bRs].map(itemOf))],
       ['Oazės', [b4, b7].map(itemOf).concat(['armyProfitPct', 'oaPLH', 'oaPLMin', 'animalGrow', 'armyMaxMin', 'oaWaitH', 'cageTopN', 'cageDist', 'oaDefN', 'oaSpend'].map(N))],
       ['Oazių prijungimas', [bOxT, bOxP, bOxB, bOx].map(itemOf).concat(['oxWeak', 'oxLoss', 'oxEsc', 'oxMax'].map(N))],
-      ['Kaimai / fermos', ['scGarN', 'backD', 'fullScN', 'flUserD', 'auMin', 'auScMin', 'auScLeg', 'auBlind', 'auCardN', 'auSmN', 'auDist', 'auEv', 'auMinN', 'auMax', 'auFar', 'auLeg', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'scTrain', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
+      ['Kaimai / fermos', ['scIdle', 'scFar', 'scGarN', 'backD', 'fullScN', 'flUserD', 'auMin', 'auScMin', 'auScLeg', 'auBlind', 'auCardN', 'auSmN', 'auDist', 'auEv', 'auMinN', 'auMax', 'auFar', 'auLeg', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'scTrain', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
       ['Kariai', [bPN, bNA, bD, bSA, b6, bHeal, bSiege, bWv, bOp].map(itemOf).concat([{ k: 'opt', key: 'offPref', label: 'OFF kaimai – kokius karius gaminti', h: '50/50 – resursai po lygiai EI ir legionieriams', d: 'eq', opts: OFF_PREF, get: offPref }, N('offMainPct'), N('offTrainShare'), N('offTrainPop')])],
       ['Užgrobimas', [bCqT, bCqN, bCq].map(itemOf).concat(['cqLoss', 'cqEsc', 'cqScouts', 'cqMax', 'cqDefN', 'cqRange', 'cqIdleD', 'cqRaidN', 'cqPop'].map(N))],
       ['Karžygys', [bHS, bHP, b2].map(itemOf).concat([
@@ -7076,7 +7078,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (!MILITARY_ROLES.includes(ROLE) || !raidVilOn()) return false;
     if (/naujoko apsaug|beginner.?s protection/i.test(document.body.innerText)) { GM_setValue('raidNoTargetTs', Date.now()); return false; }   // apsaugoje žaidėjų pulti negalima
     if (!RAIDS || Date.now() < (vget('raidNext', 0) || 0)) return false;
-    let ei = homeTroops(RE_EI); ei = Math.max(0, ei - auReserve(ei)); const sc = homeTroops(RE_LEG);   // v24.51: EI pirma „Auksui“
+    idleMark(); let ei = homeTroops(RE_EI); ei = Math.max(0, ei - auReserve(ei)); const sc = homeTroops(RE_LEG);   // v24.51: EI pirma „Auksui“
     const imp = homeTroops(/(?:Imperion\S*|Imperian\S*)/), leg = defHome() ? 0 : rbAvail('V', 't1', homeTroops(/Legionier\S*|Legionnaire\S*/));   // puolimas artėja – legionieriai lieka ginti
     const inf = imp + leg;
     // EI skaičius namie kiekviename kariniame kaime (kad pėstininkų kaimas žinotų, ar EI kaimas gali pulti tą patį taikinį greičiau)
@@ -7165,7 +7167,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         continue;
       }
       if (c.active) {                                                     // aktyvus – tik žvalgas (kas ACTIVE_SCOUT_H val.), puolama tik per 1) žingsnį
-        if (sc > 0 && now - (rc.scouted || 0) > ACTIVE_SCOUT_H * 3600000) { f = c; r = rc; troops = { t4: 1 }; r.scouted = now; break; }
+        if (sc > 0 && c.dist <= numGet('scFar') && scActOk(c, now) && now - (rc.scouted || 0) > ACTIVE_SCOUT_H * 3600000) { f = c; r = rc; troops = { t4: 1 }; r.scouted = now; break; }
         continue;
       }
       // natarų kariai kaupiasi (kaip gyvūnai oazėse) – žvalgyba sensta greitai: prieš kiekvieną puolimą – šviežia (≤ NATAR_SCOUT_H)
@@ -8292,6 +8294,22 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   const SC_NAME = /^\s*Žvalgyba/i, SC_RETRY = [15, 25], SC_KV_MAX = 50, SC_REP_MAX = 40, SC_STALE_H = 24;
   function actRaidOn() { return GM_getValue('actRaid', false) === true; }   // v23.80: „Pulti aktyvius“ (numatyta IŠJ.)
   const scPending = (r, now) => !!(r && r.scList && !r.scRep && now - r.scList < SC_STALE_H * 3600000);
+  // v24.97 (tavo sprendimas 2026-12-28; 6 parų ataskaitos: 2 638 žvalgybos, rasta 11,3 mln. be gynėjų, parnešta ~4 %, žuvo 683 žvalgai): neaktyvių ieškom visada, aktyvius žvalgom tik kai kariai stovi be darbo ir žinomų taikinių jiems neužtenka.
+  function idleMark() {
+    if (!document.querySelector('#troops')) return; const now = Date.now(), c = trReal(DID) || (((jget('troopCnts', {}) || {})[DID] || {}).c) || {}, x = vget('auOut', null), o = x && now - x.ts < 45 * 60000 ? x : {}, p = numGet('scIdle') / 100, he = homeTroops(RE_EI), hl = homeTroops(RE_LEGION);
+    vset('idleT', { ts: now, ei: he >= 20 && he >= p * Math.max(he, c.t5 || 0) && !(o.short > 0), leg: hl >= 100 && hl >= p * Math.max(hl, c.t1 || 0) && !(o.shortL > 0) });
+  }
+  function scActOk(f, now) { if (!numGet('scIdle')) return true; const i = vget('idleT', null); return !!(i && now - i.ts < 45 * 60000 && ((i.ei && f.dist <= numGet('auFar')) || (i.leg && f.dist <= Math.max(numGet('auLeg'), numGet('auScLeg'))))); }
+  const scInact = f => f.st === 'NEAKTYVUS' || f.st === 'galbūt neaktyvus' || !!f.fresh;
+  // diagnostika: kodėl žvalgo rastas turtingas kaimas be gynėjų neplėšiamas
+  function richWhy() {
+    const now = Date.now(), R = jget('raids', {}) || {}, F = {}, T = auT(), bad = flBadSet(), user = flUserSet(), vs = ownVillageList().filter(v => v.x !== null && MILITARY_ROLES.includes(roleOf(v.did))), cnt = {}, top = []; for (const f of Object.values(jget('farms', {}) || {})) F[f.x + '|' + f.y] = f;
+    for (const [k, r] of Object.entries(R)) { if (!(r && r.scoutRes === 1 && r.defUnits === 0 && now - (r.defTs || 0) < 24 * 3600000)) continue; const f0 = F[k], t = T[k] || {}, s0 = Math.max(r.stock || 0, 0); if (s0 < numGet('auScMin') && !(r.stockTs === 0)) continue;
+      const f = f0 ? { ...f0, ...farmStatus(f0), pop: ((f0.hist || []).slice(-1)[0] || [0, 0])[1] } : null, dist = vs.length ? Math.min(...vs.map(v => Math.hypot(+k.split('|')[0] - v.x, +k.split('|')[1] - v.y))) : 0;
+      const w = !f ? 'nėra kaimų atmintyje' : (r.lastRaidTs || 0) > r.defTs || r.stockTs === 0 ? 'jau reidintas' : user.has(k) ? 'išėmei pats' : bad.has(k) ? 'žaidimas atmetė' : dist > numGet('auFar') ? 'per toli' : (t.off || 0) > now ? 'auksas išjungtas ' + (t.why || '') : isMyAlly(f) ? 'draugas' : plBackHold(f, now) ? 'mus apiplėšė' : r.trap ? 'spąstai' : plDeadHold(f, now) ? 'žvalgas žuvo pas žaidėją' : scoutBarred(r, f, now) ? 'žvalgas žuvo čia' : (r.block || 0) > now ? 'blokuotas' : plBlocked(f, now) ? 'didelis žaidėjas' : f.pop < RAID_MIN_POP ? 'maža populiacija' : tagNorm(f.ally) && !vlPassive(f, now) && allyProtected(f) ? 'TOP aljansas' : (t.in || 0) > r.defTs ? 'išsiųsta' : !scLeft(r, t, f0, now) ? 'žinios pasenusios' : 'laukia karių';
+      const c = cnt[w] = cnt[w] || [0, 0]; c[0]++; c[1] += s0; top.push([k, s0, Math.round(dist), w, f ? f.st : '']); }
+    return [cnt, top.filter(x => !/jau reid|išsiųsta/.test(x[3])).sort((a, b) => b[1] - a[1]).slice(0, 25), allVillages().map(d => [d, vgetOf(d, 'idleT', null)])];
+  }
   function scCands(v, now) {
     const bad = flBadSet();
     const raids = jget('raids', {}), reg = jget('vlPaused', {}) || {};
@@ -8313,12 +8331,14 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         if (f.pop < RAID_MIN_POP || /WW Village/i.test(f.name || '') || isNatar(f) || isMyAlly(f) || plBlocked(f, now)) return false;   // natarai – žvalgomi prieš kiekvieną puolimą (kaip anksčiau)
         if (((r || {}).block || 0) > now || scoutBarred(r, f, now)) return false;   // v24.93: ir kai apie šį kaimą dar nieko nežinom – žaidėjo draudimas galioja
         const pas = vlPassive(f, now);
+        if (f.dist > numGet('scFar')) return false;                         // v24.97: toliau niekas neina – žvalgyti nėra prasmės
+        if (!scInact(f) && !again && !scActOk(f, now)) return false;                  // v24.97: aktyvūs – tik kai kariai stovi
         if (!pas && (!actRaidOn() || (tagNorm(f.ally) && allyProtected(f)))) return false;   // aktyvūs – tik įjungus „Pulti aktyvius“ (ir ne TOP 10 aljansų)
         if (!mine(f)) return false;
         if (pausedScout.has(k)) return true;                                // jau „Kaimai“ – laukia žvalgybos
         if (r && !old && !again && (r.scouted || r.scoutRes !== undefined)) return false;     // jau žvalgytas kitu būdu
         return old || again || !vlProbeOk(f, r, now);                                       // kiti plėšia be nuostolių / mūsų sėkmingas reidas – žvalgybos nereikia
-      }).sort((a, b) => a.dist * (a.fresh ? 0.35 : 1) - b.dist * (b.fresh ? 0.35 : 1));   // ką tik nustoję žaisti – pirmi
+      }).sort((a, b) => a.dist * (a.fresh ? 0.35 : scInact(a) ? 1 : 3) - b.dist * (b.fresh ? 0.35 : scInact(b) ? 1 : 3));   // ką tik nustoję žaisti – pirmi, aktyvūs – paskutiniai
   }
   // ===== v24.95: SAVOS OAZĖS, ŽVALGŲ ĮGULOS, STIPRESNIO NEBEPULTI (tavo sprendimai 2026-12-28) =====
   //  1) Kiekviename savo kaime ir prijungtoje oazėje – bent scGarN žvalgų. Siunčia artimiausias kaimas, turintis ≥ 2 × scGarN; žuvus – siunčia iš naujo.
@@ -8431,7 +8451,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   function scChore() {
     if (protNow() || !VL_ON || !goldOn() || !raidVilOn() || !MILITARY_ROLES.includes(ROLE)) return false;
     { const now = Date.now(), p = vget('scPendN', null); if (now < (vget('scNext', 0) || 0) && !(homeTroops(RE_LEG) >= 20 && p && p.n >= 20 && now - (vget('scRunTs', 0) || 0) > 15 * 60000)) return false; }   // v24.89: namie ≥ 20 žvalgų ir yra ką žvalgyti – nelaukiama valandos
-    if (attackInMin() < 30) return false;
+    if (attackInMin() < 30) return false; idleMark();
     if (garHold()) { vset('scNext', Date.now() + rand(6, 10) * 60000); return false; }
     vset('scRunTs', Date.now());
     vset('scNext', Date.now() + rand(Math.min(numGet('scEvMin'), numGet('scEvMax')), Math.max(numGet('scEvMin'), numGet('scEvMax'))) * 60000);
