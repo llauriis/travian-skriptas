@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.92
+// @version      24.93
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.92';
+var AB_VER = '24.93';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -6567,6 +6567,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       for (const t of [...d.querySelectorAll('table')].filter(t => t.querySelector('tbody.units td.unit')).slice(2)) {   // kitų žaidėjų pastiprinimas – atskiros lentelės
         const tr = [...t.querySelectorAll('tbody.units tr')].find(q => q.querySelector('td.unit')), us = [...t.querySelectorAll('th [class*="unit"], td [class*="unit"], thead [class*="unit"]')].map(e => +((String(e.className).match(/\bu(\d{1,2})\b/) || [])[1] || 0)).filter(Boolean);
         [...tr.querySelectorAll('td.unit')].forEach((c, i) => { const n = parseInt(clean(c.textContent).replace(/\D/g, ''), 10) || 0, u = us[i] || 0; if (!n) return; if (SCU.has(u)) { sc += n; return; } units += n; def += n * (UNIT_DEF_CAV[u] || 70); defInf += n * (UNIT_DEF_INF[u] || 70); }); }
+      if (unknown) return null;                                             // v24.93 (gyvai 2026-12-28): žuvus žvalgui ataskaitoje – „?“; anksčiau tai virsdavo „0 gynėjų“ (žurnale „ataskaitų 11 → be gynėjų 10“, nors dauguma žuvę), o žaidėjo draudimas neįsirašydavo
       return { def, defInf, units, unknown, sc };
     } catch (e) { return null; }
   }
@@ -6717,15 +6718,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       else if (res === 3) { st.bad += 3; st.clear = false; st.block = Date.now() + 3 * 3600000; st.defTs = 0; st.negRun = (st.negRun || 0) + 1; }   // visi žuvo – gynėjai: pauzė 3 val., po jos – žvalgyba (anksčiau 48 val. be žvalgybos)
       if (st.bad >= 3 && st.bad > 2 * st.good) st.block = Date.now() + 24 * 3600000;
       if (m[1] === 'scouts' && res === 3) {                               // žvalgas žuvo (gynėjai turi žvalgų gynybos): taikinys išimamas 24 val.; po to – tik jei gyventojų nebeaugo
-        const farmsAll = jget('farms', {}), fm = farmsAll[k], lastPop = x => x && x.hist && x.hist.length ? (x.hist[x.hist.length - 1] || [0, 0])[1] : 0, pop = lastPop(fm);
-        // AKTYVUS žaidėjas (turi aljansą ar kelis kaimus) – kaimas išimamas SAVAITEI; anksčiau – tik jei NEAUGO NĖ VIENO jo kaimo populiacija
-        const pl = fm ? String(fm.player || '') : '', pv = pl ? Object.entries(farmsAll).filter(([, x]) => String(x.player || '') === pl) : [];
-        const actP = !!(fm && (tagNorm(fm.ally) || pv.length >= 2));
-        st.scoutDead = true; st.deadPop = pop; st.deadTs = repTs; st.deadPlayer = pl; st.deadActive = actP;
-        const pe = plDeadNote(pl, repTs, fm && fm.ally); if (pe) log(`Žvalgas žuvo pas žaidėją „${pl}“ (${pe.n}-a mirtis): VISI jo kaimai nežvalgomi ir nepuolami iki ${new Date(pe.until).toLocaleDateString('lt-LT')}`);
-        st.deadPops = Object.fromEntries(pv.map(([pk, x]) => [pk, lastPop(x)]));
-        st.deadUntil = repTs + (actP ? 7 * 24 : 24) * 3600000; st.block = st.deadUntil; st.bad = Math.max(0, st.bad - 3);
-        log(`Žvalgas žuvo ${k} (${pl || '?'}${fm && fm.ally ? ' [' + strip0(fm.ally) + ']' : ''}, kaimų ${pv.length}, gyv. ${pop}): taikinys išimtas ${actP ? '7 d. (aktyvus žaidėjas; anksčiau – tik jei neaugs nė vienas jo kaimas)' : '24 val.'}`);
+        scDeadMark(st, k, repTs);
       }
       if (m[1] === 'scouts') {
         st.scoutRes = res;
@@ -6812,6 +6805,19 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // v22.23: ŽAIDĖJO LYGIO draudimas – jei žaidėjo kaime žuvo žvalgas, NEŽVALGOM IR NEPUOLAM nė vieno jo kaimo (anksčiau draudimas buvo tik to vieno kaimo ir
   // nuimamas po 24 val., jei jo gyventojai neaugo). Kartojasi mirtys – draudimas ilgėja: 1-a → 14 d., 2-a → 60 d., 3-ia → ~10 metų (iš esmės visam laikui).
   const PL_DEAD_DAYS = [14, 60, 3650];
+  // žvalgas žuvo kaime k: kaimas ir visi žaidėjo kaimai išimami (bendras ataskaitų skaitytojas ir „Žvalgyba“ sąrašas)
+  const farmAt = (F, k) => (F || {})[k] || Object.values(F || {}).find(x => x && x.x + '|' + x.y === k) || null;   // v24.93: „farms“ raktas – kaimo id, ne koordinatės (anksčiau žuvusio žvalgo žaidėjas nerastas niekada)
+  function scDeadMark(st, k, repTs) {
+    const farmsAll = jget('farms', {}), fm = farmAt(farmsAll, k), lastPop = x => x && x.hist && x.hist.length ? (x.hist[x.hist.length - 1] || [0, 0])[1] : 0, pop = lastPop(fm);
+    // AKTYVUS žaidėjas (turi aljansą ar kelis kaimus) – kaimas išimamas SAVAITEI; anksčiau – tik jei NEAUGO NĖ VIENO jo kaimo populiacija
+    const pl = fm ? String(fm.player || '') : '', pv = pl ? Object.entries(farmsAll).filter(([, x]) => String(x.player || '') === pl) : [];
+    const actP = !!(fm && (tagNorm(fm.ally) || pv.length >= 2));
+    st.scoutDead = true; st.deadPop = pop; st.deadTs = repTs; st.deadPlayer = pl; st.deadActive = actP;
+    const pe = plDeadNote(pl, repTs, fm && fm.ally); if (pe) log(`Žvalgas žuvo pas žaidėją „${pl}“ (${pe.n}-a mirtis): VISI jo kaimai nežvalgomi ir nepuolami iki ${new Date(pe.until).toLocaleDateString('lt-LT')}`);
+    st.deadPops = Object.fromEntries(pv.map(([pk, x]) => [pk, lastPop(x)]));
+    st.deadUntil = repTs + (actP ? 7 * 24 : 24) * 3600000; st.block = st.deadUntil; st.bad = Math.max(0, st.bad - 3);
+    log(`Žvalgas žuvo ${k} (${pl || '?'}${fm && fm.ally ? ' [' + strip0(fm.ally) + ']' : ''}, kaimų ${pv.length}, gyv. ${pop}): taikinys išimtas ${actP ? '7 d. (aktyvus žaidėjas; anksčiau – tik jei neaugs nė vienas jo kaimas)' : '24 val.'}`);
+  }
   const plKey = n => String(n || '').trim().toLowerCase();
   function plDeadLedger() {
     let L = jget('plDead', null);
@@ -6826,11 +6832,14 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const q = plKey(player); if (!q || q === 'oazė') return null;
     const L = plDeadLedger(), e = L[q] || { n: 0, ts: 0 };
     if (ts <= (e.ts || 0)) return e;                                       // ta pati ataskaita (ar senesnė) – nebeskaičiuojam antrą kartą
+    if (e.n && ts - e.ts < 6 * 3600000) return e;                          // v24.93: žvalgai, išėję tuo pačiu metu į kelis jo kaimus, – viena mirtis (kitaip iškart būtų ~10 metų)
     const n = e.n + 1; L[q] = { n, ts, until: ts + PL_DEAD_DAYS[Math.min(n, PL_DEAD_DAYS.length) - 1] * 86400000, name: player, ally: ally || e.ally || '' };
     jset('plDead', L); return L[q];
   }
   const plDeadHold = (f, now) => { const q = plKey(f && f.player); if (!q) return false; const e = plDeadLedger()[q]; return !!(e && now < e.until); };
-  const scoutBarred = (r, f, now) => plDeadHold(f, now) || !!(r && r.scoutDead && (now < (r.deadUntil || 0) ? !(r.deadActive && playerStill(r, now)) : (f.pop || 0) > (r.deadPop || 0)));
+  // v24.93: kaimas, kurį patys sėkmingai plėšiam ar kur žvalgas grįžo ir gynėjų nerado, dėl mirties KITAME to žaidėjo kaime nestabdomas
+  const vilProven = (r, now) => !!(r && !r.scoutDead && !((r.lastDefU || 0) > 0) && ((r.lastRaidTs && now - r.lastRaidTs < 72 * 3600000 && (r.lastLoot || 0) > 0) || (r.scoutRes === 1 && r.defUnits === 0 && r.stockTs > 0 && now - r.stockTs < 48 * 3600000)));
+  const scoutBarred = (r, f, now) => (plDeadHold(f, now) && !vilProven(r, now)) || !!(r && r.scoutDead && (now < (r.deadUntil || 0) ? !(r.deadActive && playerStill(r, now)) : (f.pop || 0) > (r.deadPop || 0)));
   const eiDeaths = (n, def) => { const x = Math.pow(((def || 0) + BASE_VDEF) / (n * EI_ATTACK), 1.5); return Math.max(1, n * x / (1 + x)); };
   const stockFreshFor = (r, f, now) => r && r.stock !== undefined && r.stockV === 2 && now - (r.stockTs || 0) < (isNatar(f) ? NATAR_SCOUT_H : r.stock < 500 ? 12 : 6) * 3600000 && (r.last || 0) <= (r.stockTs || 0) + 5000;   // beveik viskas slėptuvėse – žvalgom rečiau (12 val.)
   const worthRaid = (r, nMax) => !!eiRaidPlan(r, nMax);
@@ -8293,7 +8302,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         const again = !!(r && r.stock >= 2 * numGet('auScMin') && r.defUnits === 0 && r.scoutRes === 1 && now - Math.max(r.scList || 0, r.scouted || 0, r.lastRaidTs || 0) > 12 * 3600000);   // v24.91: kartą rasta daug – po 12 val. pažiūrim vėl
         if (r && r.scList && !old && !again) return false;                            // sąrašu jau žvalgytas (tik VIENĄ kartą); v23.91: ką tik nustojęs žaisti – dar kartą
         if (f.pop < RAID_MIN_POP || /WW Village/i.test(f.name || '') || isNatar(f) || isMyAlly(f) || plBlocked(f, now)) return false;   // natarai – žvalgomi prieš kiekvieną puolimą (kaip anksčiau)
-        if (r && ((r.block || 0) > now || scoutBarred(r, f, now))) return false;
+        if (((r || {}).block || 0) > now || scoutBarred(r, f, now)) return false;   // v24.93: ir kai apie šį kaimą dar nieko nežinom – žaidėjo draudimas galioja
         const pas = vlPassive(f, now);
         if (!pas && (!actRaidOn() || (tagNorm(f.ally) && allyProtected(f)))) return false;   // aktyvūs – tik įjungus „Pulti aktyvius“ (ir ne TOP 10 aljansų)
         if (!mine(f)) return false;
@@ -8301,6 +8310,19 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         if (r && !old && !again && (r.scouted || r.scoutRes !== undefined)) return false;     // jau žvalgytas kitu būdu
         return old || again || !vlProbeOk(f, r, now);                                       // kiti plėšia be nuostolių / mūsų sėkmingas reidas – žvalgybos nereikia
       }).sort((a, b) => a.dist * (a.fresh ? 0.35 : 1) - b.dist * (b.fresh ? 0.35 : 1));   // ką tik nustoję žaisti – pirmi
+  }
+  // v24.93: iki šiol klaidingai „be gynėjų“ įrašyti žuvę žvalgai – vieną kartą pataisom (požymis: žvalgybos ataskaita be resursų eilutės), kad tų žaidėjų nebežvalgytume
+  function scFix93() {
+    if (GM_getValue('scFix93', false)) return; GM_setValue('scFix93', true);
+    try {
+      const now = Date.now(), raids = jget('raids', {}) || {}, orig = Object.fromEntries(Object.entries(raids).map(([k, x]) => [k, JSON.stringify(x)]));
+      const L = Object.entries(raids).filter(([, r]) => r && r.scRep && r.scoutRes === 1 && r.defUnits === 0 && !r.scoutDead && r.defTs && now - r.defTs < 14 * 86400000 && !((r.stockTs || 0) >= r.defTs) && !((r.lastRaidTs || 0) > r.defTs) && !(r.ally && r.ally.ts >= r.defTs)).sort((a, b) => a[1].defTs - b[1].defTs);
+      for (const [k, r] of L) { r.scoutRes = 3; r.defUnits = r.def = r.defInf = null; scDeadMark(r, k, Math.floor(r.defTs / 60000) * 60000); }
+      // iki šiol užfiksuotos mirtys be žaidėjo vardo
+      const FA = {}; for (const f of Object.values(jget('farms', {}) || {})) FA[f.x + '|' + f.y] = f; let m = 0;
+      for (const [k, r] of Object.entries(raids).filter(([, r]) => r && r.scoutDead && !r.deadPlayer && r.deadTs && now - r.deadTs < 14 * 86400000).sort((a, b) => a[1].deadTs - b[1].deadTs)) { const f = FA[k]; if (!f || !f.player) continue; r.deadPlayer = String(f.player); r.deadPop = ((f.hist || []).slice(-1)[0] || [0, 0])[1]; plDeadNote(r.deadPlayer, r.deadTs, f.ally); m++; }
+      if (L.length || m) { raidsMerge(raids, orig); actLog(`„Žvalgyba“: ${L.length} kaimų, kur žvalgas žuvo, buvo klaidingai pažymėti „be gynėjų“ – pataisyta; žaidėjų, kurių kaimų nebežvalgom: ${Object.keys(jget('plDead', {}) || {}).length}`, 'b'); }
+    } catch (e) { er(e); }
   }
   function scChore() {
     if (protNow() || !VL_ON || !goldOn() || !raidVilOn() || !MILITARY_ROLES.includes(ROLE)) return false;
@@ -8328,7 +8350,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     repCache.set(u, doc); return doc;
   }
   async function onScRun() {
-    GM_setValue('chore', '');
+    GM_setValue('chore', ''); scFix93();
     await sleep(rand(3000, 5000));
     await waitFor(() => document.querySelector('.farmListWrapper'), 12000);
     const now = Date.now(), v = villageXY() || vget('xy', null);
@@ -8351,7 +8373,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         lost: !!(si && /lost|defeat/i.test(si.className) && !/withLosses/i.test(si.className)), disabled: /disabled/.test(tr.className), busy: !!tr.querySelector('td.state [class*="attack"]') } : null;
     }).filter(Boolean);
     // v24.92 (gyvai: 23|93, 32|0, 121|-37 žvalgyti po 3–4 kartus kas 30 min.): „kelyje“ iš lentelės ženkliuko ne visada matyti – klausiam žaidimo; kelyje esančių „Pradžia“ antrą kartą nesiunčia
-    try { const o = (await sitQ('query{ownPlayer{farmLists{id slots{id isRunning}}}}')).ownPlayer, on = new Set(((o && o.farmLists) || []).flatMap(l => (l.slots || []).filter(x => x.isRunning).map(x => +x.id))); for (const r of rows) if (on.has(r.id)) r.busy = true; } catch (e) { er(e); }
+    // v24.93 (gyvai 2026-12-28: iš 65 grįžusių žvalgų 40 žuvę, o lentelėje visi vienodi „spy_small“): ar žvalgas žuvo, matyti tik iš žaidimo duomenų (icon 17). Anksčiau žuvę likdavo sąraše ir „Pradžia“ į tuos kaimus siuntė vėl
+    try { const o = (await sitQ('query{ownPlayer{farmLists{id slots{id isRunning lastRaid{icon}}}}}')).ownPlayer, S = new Map(((o && o.farmLists) || []).flatMap(l => (l.slots || []).map(x => [+x.id, x]))); for (const r of rows) { const x = S.get(r.id); if (!x) continue; if (x.isRunning) r.busy = true; if (r.href && x.lastRaid && +x.lastRaid.icon === 17) r.lost = true; } } catch (e) { er(e); }
     // 1) GRĮŽUSIOS ŽVALGYBOS: ataskaita → gynėjai ir resursai; taikinys iš „Žvalgyba“ šalinamas; be gynėjų – į „Kaimai“
     const raids = jget('raids', {}), rOrig = Object.fromEntries(Object.entries(raids).map(([k, x]) => [k, JSON.stringify(x)]));
     const seen = jget('repSeen', []), del = [], deact = [], toKv = [], notes = [];
@@ -8360,12 +8383,14 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const k = sl.x + '|' + sl.y, r = raids[k] || { good: 0, bad: 0 };
       if (sl.href && r.scRep !== sl.href) {
         const repTs = scSlotTs(sl.tt) || now;
-        if (sl.lost) { r.scRep = sl.href; r.scList = r.scList || now; raids[k] = r; del.push(sl); dead++; continue; }   // žvalgas žuvo – ataskaitą perskaitys bendras skaitytojas (žvalgų mirties taisyklės)
-        if (reps >= SC_REP_MAX) { more = true; continue; }
+        const isDead = () => { r.scRep = sl.href; r.scoutRes = 3; r.scList = r.scList || now; scDeadMark(r, k, Math.floor(repTs / 60000) * 60000); raids[k] = r; del.push(sl); dead++; const id = (sl.href.match(/id=([^&]+)/) || [])[1]; if (id) { const i2 = decodeURIComponent(id); seen.push('r' + i2, 'r' + i2.replace('|', '%7C'), 'r' + id); } };   // v24.93: draudimas iškart, ne tik kai bendras skaitytojas prieis prie ataskaitos
+        if (sl.lost) { isDead(); continue; }
+        if (reps >= SC_REP_MAX) { more = true; if (!sl.disabled) deact.push(sl); continue; }   // dar neperskaitytas – kad „Pradžia“ nesiųstų antro
         reps++;
         let dd = null, sk = null;
         try { if (await scRepDoc(sl.href)) { dd = await reportDefenders(sl.href); sk = await reportStock(sl.href); } } catch (e) { er(e); }
-        if (!dd) { if (now - (r.scList || 0) > SC_STALE_H * 3600000) { r.scRep = sl.href; raids[k] = r; del.push(sl); } continue; }   // neperskaitoma – bandysim kitą kartą (paskui – šalinam)
+        if (!dd) { try { const d = await scRepDoc(sl.href); if (d && [...d.querySelectorAll('td')].filter(e => clean(e.textContent).trim() === '?').length >= 8) { isDead(); continue; } } catch (e) { er(e); }   // gynėjai „? ? ?“ – nė vienas žvalgas negrįžo
+          if (!sl.disabled) deact.push(sl); if (now - (r.scList || 0) > SC_STALE_H * 3600000) { r.scRep = sl.href; raids[k] = r; del.push(sl); } continue; }   // neperskaitoma – bandysim kitą kartą (paskui – šalinam)
         r.scRep = sl.href; r.scList = r.scList || now; r.scoutRes = 1; r.scoutDead = false; r.scouted = Math.max(r.scouted || 0, repTs);
         r.def = dd.def; r.defInf = dd.defInf; r.defUnits = dd.units; r.defTs = repTs; r.clear = dd.units > 0;
         if (sk !== null) { r.stock = sk; r.stockV = 2; r.stockTs = repTs + 59000; }
@@ -8424,12 +8449,15 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     let addN = 0, badN = 0; const tA = Date.now();
     if (room > 0 && cands.length) {
       try {
+        // v24.93: jei žaidėjo dar nepažįstam – pirma tik vienas žvalgas (gyvai: 10 iš 79 žuvo iškart keliuose to paties žaidėjo kaimuose); grįš gyvas – kiti jo kaimai kitą kartą
+        const R0 = jget('raids', {}) || {}, wait = new Set(), known = new Set(), t0 = Date.now(); for (const f of Object.values(jget('farms', {}) || {})) { const q = plKey(f.player), r = q && R0[f.x + '|' + f.y]; if (!r) continue; if (r.scoutRes === 1 && !r.scoutDead) known.add(q); else if (r.scList && !r.scRep && t0 - r.scList < 6 * 3600000) wait.add(q); }
         for (const f of cands) {
           if (addN >= room || Date.now() - tA > 120000) break;
+          const pq = plKey(f.player); if (pq && !known.has(pq) && wait.has(pq)) continue;
           if (addN || badN) await sleep(rand(1500, 3500));
           if (!await flAddOne({ listId: fid, x: f.x, y: f.y, units: unitsFull({ t4: 1 }), active: true, abandoned: false })) { if (++badN >= 6 && !addN) break; continue; }
           const rr = jget('raids', {}), r = rr[f.x + '|' + f.y] || { good: 0, bad: 0 }; r.scList = Date.now(); delete r.scRep; rr[f.x + '|' + f.y] = r; jset('raids', rr);
-          addN++;
+          addN++; if (pq) wait.add(pq);
         }
       } catch (e) { actLog('⚠ „Žvalgyba“: taikinio pridėjimo klaida: ' + (e && e.message), 'w'); }
     }
@@ -9066,7 +9094,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (cands.length < VL_ADD_MAX) {
       const raids = jget('raids', {}), taken = new Set([...inAny, ...cands.map(c => c.x + '|' + c.y)]), legHome = defHome() ? 0 : (GM_getValue('vlAvailLeg', 0) || 0);
       const defended = r => !!r && (((r.def || 0) > 0 || (r.defUnits || 0) > 0) && now - (r.defTs || 0) < 48 * 3600000 || ((r.lastDefU || 0) > 0 && now - (r.lastRaidTs || 0) < 48 * 3600000));
-      const probes = vlCands(v, now).filter(f => { const r = raids[f.x + '|' + f.y]; return !taken.has(f.x + '|' + f.y) && f.pop >= VL_PROBE_MIN_POP && vlProbeOk(f, r, now) && !(r && ((r.block || 0) > now || scoutBarred(r, f, now) || defended(r))); })
+      const probes = vlCands(v, now).filter(f => { const r = raids[f.x + '|' + f.y]; return !taken.has(f.x + '|' + f.y) && f.pop >= VL_PROBE_MIN_POP && vlProbeOk(f, r, now) && !scoutBarred(r, f, now) && !(r && ((r.block || 0) > now || defended(r))); })
         .sort((a, b) => (b.pop / (4 + b.dist)) - (a.pop / (4 + a.dist)))
         .slice(0, VL_ADD_MAX - cands.length)
         .map(f => ({ ...f, kinds: [f.dist <= vlLegDist() && legHome >= VL_PROBE_LEG ? 'leg' : 'ei'], probe: true }));
@@ -10880,7 +10908,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         const dead = await recentDeath(t.x, t.y);
         if (dead) {
           const raids = jget('raids', {}), k = t.x + '|' + t.y, st = raids[k] || { good: 0, bad: 0 };
-          const fm = jget('farms', {})[k], pop = fm && fm.hist && fm.hist.length ? (fm.hist[fm.hist.length - 1] || [0, 0])[1] : 0;
+          const fm = farmAt(jget('farms', {}), k), pop = fm && fm.hist && fm.hist.length ? (fm.hist[fm.hist.length - 1] || [0, 0])[1] : 0;
           st.scoutDead = true; st.deadPop = pop; st.deadUntil = dead.ts + 24 * 3600000; st.block = st.deadUntil; raids[k] = st; jset('raids', raids);
           log(`Siuntimas atšauktas: ${k} („${t.name || ''}“) – ten mūsų kariai/žvalgas žuvo ${hhmm(dead.ts)}; taikinys išimtas iki ${hhmm(st.deadUntil)}`);
           setStatus(`atšaukta: ${k} – ten žuvo mūsų žvalgas`);
