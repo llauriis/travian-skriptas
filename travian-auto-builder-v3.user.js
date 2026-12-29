@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.97
+// @version      24.98
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.97';
+var AB_VER = '24.98';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -8420,7 +8420,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     actLog(`Oazės gynyba ${e.x}|${e.y}: puolimas praėjo, ${t.c[0] + t.c[1]} legionierių grįžta namo`, 'b'); jset('recallUnits', DEF_UNITS); GM_setValue('chore', 'recall'); GM_setValue('choreTs', now); GM_setValue('navTs', now); navTo(t.a); return true;
   }
   // --- kas mus sėkmingai apiplėšė su didesne kariuomene
-  const plBackHold = (f, now = Date.now()) => { const q = plKey(f && f.player); if (!q || !numGet('backD')) return false; const e = (jget('plBack', {}) || {})[q]; return !!(e && now - e.ts < numGet('backD') * 86400000); };
+  let backMineC = null; const backMine = () => { if (!backMineC || Date.now() - backMineC[0] > 60000) backMineC = [Date.now(), myUpk()]; return backMineC[1]; };
+  const plBackHold = (f, now = Date.now()) => { const q = plKey(f && f.player); if (!q || !numGet('backD')) return false; const e = (jget('plBack', {}) || {})[q]; return !!(e && now - e.ts < numGet('backD') * 86400000 && !(e.att <= backMine())); };   // v24.98: lyginama su DABARTINE mūsų kariuomene (ištrintą įrašą kita naršyklė grąžindavo)
   const myUpk = () => Object.values((jget('trReal', null) || {}).m || {}).reduce((a, v) => a + Object.entries(v || {}).reduce((x, [u, n]) => x + (n || 0) * (UPK[u] || 0), 0), 0);
   const backDue = () => numGet('backD') > 0 && !SIT && !protNow() && Date.now() >= (GM_getValue('backNext', 0) || 0);
   async function backScan() {
