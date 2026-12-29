@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      24.98
+// @version      24.99
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '24.98';
+var AB_VER = '24.99';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -311,6 +311,7 @@ var AB_SKIP = (function () {
     scEvMax: { d: 70, min: 5, max: 600, g: 'Kaimai', l: '„Žvalgyba“ sąrašas – iki (min.)', h: 'atsitiktinai tarp „nuo“ ir „iki“' },
     scGarN: { d: 10, min: 0, max: 200, g: 'Kaimai', l: 'Žvalgų kiekviename savo kaime ir oazėje (bent)', h: 'siunčia artimiausias kaimas su žvalgais; žuvus – iš naujo; 0 – nesiųsti' },
     backD: { d: 30, min: 0, max: 365, g: 'Kaimai', l: 'Nepulti to, kas mus apiplėšė su didesne kariuomene (d.)', h: 'nė vieno jo kaimo; 0 – pulti kaip anksčiau' },
+    backP: { d: 50, min: 5, max: 500, g: 'Kaimai', l: 'Stipresniu laikyti, kai vien jo reidas – bent (% visos mūsų kariuomenės)', h: 'reide – tik dalis jo karių; skaičiuojama grūdų suvartojimu' },
     oaDefN: { d: 1000, min: 0, max: 20000, g: 'Oazės', l: 'Puolama savo oazė – siųsti legionierių iki', h: 'ne daugiau nei pusė esančių kaime; po puolimo grįžta; 0 – nesiųsti' },
     oaSpend: { d: 1, min: 0, max: 1, g: 'Oazės', l: 'Puolama savo oazė – resursus paversti kariais', h: '1 – taip, 0 – ne; per oazę išnešama iki 10 % kaimo resursų' },
     scIdle: { d: 30, min: 0, max: 100, g: 'Kaimai', l: 'Aktyvius žaidėjus žvalgyti tik kai be darbo stovi bent (% karių)', h: 'neaktyvūs ieškomi visada; 0 – aktyvius žvalgyti visada, kaip anksčiau' },
@@ -4163,7 +4164,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         Q('vlEvMax', '„Kaimai“ reidai – iki (min.)', 'atsitiktinai tarp „nuo“ ir „iki“', () => vlEvery()[1], VL_FULL_EVERY[1], 1, 1440)]).concat([b8, b9, bNo, bRs].map(itemOf))],
       ['Oazės', [b4, b7].map(itemOf).concat(['armyProfitPct', 'oaPLH', 'oaPLMin', 'animalGrow', 'armyMaxMin', 'oaWaitH', 'cageTopN', 'cageDist', 'oaDefN', 'oaSpend'].map(N))],
       ['Oazių prijungimas', [bOxT, bOxP, bOxB, bOx].map(itemOf).concat(['oxWeak', 'oxLoss', 'oxEsc', 'oxMax'].map(N))],
-      ['Kaimai / fermos', ['scIdle', 'scFar', 'scGarN', 'backD', 'fullScN', 'flUserD', 'auMin', 'auScMin', 'auScLeg', 'auBlind', 'auCardN', 'auSmN', 'auDist', 'auEv', 'auMinN', 'auMax', 'auFar', 'auLeg', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'scTrain', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
+      ['Kaimai / fermos', ['scIdle', 'scFar', 'scGarN', 'backD', 'backP', 'fullScN', 'flUserD', 'auMin', 'auScMin', 'auScLeg', 'auBlind', 'auCardN', 'auSmN', 'auDist', 'auEv', 'auMinN', 'auMax', 'auFar', 'auLeg', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'scTrain', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
       ['Kariai', [bPN, bNA, bD, bSA, b6, bHeal, bSiege, bWv, bOp].map(itemOf).concat([{ k: 'opt', key: 'offPref', label: 'OFF kaimai – kokius karius gaminti', h: '50/50 – resursai po lygiai EI ir legionieriams', d: 'eq', opts: OFF_PREF, get: offPref }, N('offMainPct'), N('offTrainShare'), N('offTrainPop')])],
       ['Užgrobimas', [bCqT, bCqN, bCq].map(itemOf).concat(['cqLoss', 'cqEsc', 'cqScouts', 'cqMax', 'cqDefN', 'cqRange', 'cqIdleD', 'cqRaidN', 'cqPop'].map(N))],
       ['Karžygys', [bHS, bHP, b2].map(itemOf).concat([
@@ -8420,19 +8421,21 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     actLog(`Oazės gynyba ${e.x}|${e.y}: puolimas praėjo, ${t.c[0] + t.c[1]} legionierių grįžta namo`, 'b'); jset('recallUnits', DEF_UNITS); GM_setValue('chore', 'recall'); GM_setValue('choreTs', now); GM_setValue('navTs', now); navTo(t.a); return true;
   }
   // --- kas mus sėkmingai apiplėšė su didesne kariuomene
-  let backMineC = null; const backMine = () => { if (!backMineC || Date.now() - backMineC[0] > 60000) backMineC = [Date.now(), myUpk()]; return backMineC[1]; };
-  const plBackHold = (f, now = Date.now()) => { const q = plKey(f && f.player); if (!q || !numGet('backD')) return false; const e = (jget('plBack', {}) || {})[q]; return !!(e && now - e.ts < numGet('backD') * 86400000 && !(e.att <= backMine())); };   // v24.98: lyginama su DABARTINE mūsų kariuomene (ištrintą įrašą kita naršyklė grąžindavo)
+  // v24.99 (tavo pastaba 2026-12-29): vienu reidu ateina tik DALIS kariuomenės (ShodGuntar: 1 701 raitelis, 3 402 grūdų – stipresnis), todėl užtenka backP % visos mūsų
+  const backStrong = (att, mine) => att >= mine * numGet('backP') / 100;
+  const plBackHold = (f, now = Date.now()) => { const q = plKey(f && f.player); if (!q || !numGet('backD')) return false; const e = (jget('plBack', {}) || {})[q]; return !!(e && now - e.ts < numGet('backD') * 86400000); };   // v24.99: pažymėtas lieka visą laiką – jis irgi auga
   const myUpk = () => Object.values((jget('trReal', null) || {}).m || {}).reduce((a, v) => a + Object.entries(v || {}).reduce((x, [u, n]) => x + (n || 0) * (UPK[u] || 0), 0), 0);
   const backDue = () => numGet('backD') > 0 && !SIT && !protNow() && Date.now() >= (GM_getValue('backNext', 0) || 0);
   async function backScan() {
-    const now = Date.now(); GM_setValue('backNext', now + rand(35, 60) * 60000); const d = await scRepDoc('/report/defensive'); if (!d) return; const seen = jget('backSeen', []) || []; await trStats(); const mine = myUpk(); { const P = jget('plBack', {}) || {}; let ch = 0; for (const q of Object.keys(P)) if (P[q].mine < 0.8 * mine && P[q].att <= mine && !GM_getValue('back96', false)) { delete P[q]; ch++; } GM_setValue('back96', true); if (ch) { jset('plBack', P); actLog(`${ch} žaidėjų buvo klaidingai laikomi stipresniais (mūsų kariuomenė – ${mine}) – vėl galima pulti`, 'b'); } } let n = 0; if (!mine) return;
-    for (const tr of [...d.querySelectorAll('tr')].filter(t => t.querySelector('.iReport') && !t.querySelector('tr'))) {
-      if (n >= 6) break; const ic = +((String(tr.querySelector('.iReport').className).match(/iReport(\d+)/) || [])[1] || 0); if (![5, 6, 7].includes(ic)) continue;
+    const now = Date.now(); GM_setValue('backNext', now + rand(35, 60) * 60000); const re = !GM_getValue('back99', false), pg = []; for (const u of re ? ['/report/defensive', '/report/defensive?page=2', '/report/defensive?page=3'] : ['/report/defensive']) { const q = await scRepDoc(u); if (q) pg.push(q); } if (!pg.length) return; const seen = re ? [] : jget('backSeen', []) || []; GM_setValue('back99', true);   // v24.99: vieną kartą perskaitomos ir senesnės
+    await trStats(); const mine = myUpk(); let n = 0; if (!mine) return;
+    for (const tr of pg.flatMap(d => [...d.querySelectorAll('tr')]).filter(t => t.querySelector('.iReport') && !t.querySelector('tr'))) {
+      if (n >= (re ? 15 : 6)) break; const ic = +((String(tr.querySelector('.iReport').className).match(/iReport(\d+)/) || [])[1] || 0); if (![5, 6, 7].includes(ic)) continue;
       const a = [...tr.querySelectorAll('a')].map(x => x.getAttribute('href') || '').find(isRepHref), id = a && (a.match(/[?&]id=(\d+)/) || [])[1]; if (!id || seen.includes(id)) continue; n++;
       const r = await scRepDoc(a); if (!r) continue; seen.push(id); const ts = reportTs(clean(tr.textContent).replace(/\s+/g, ' ')) || now; if (now - ts > 5 * 86400000) continue;
       const box = r.querySelector('.role.attacker') || r, pl = clean((box.querySelector('a.player, a[href*="/profile"]') || {}).textContent || '').trim(), b = await reportBattle(a), sum = b ? (b.sent || []).slice(0, 10).reduce((x, y) => x + y, 0) : 0; if (!pl || !b) continue;
       const row = [...r.querySelectorAll('tr')].filter(q => !q.querySelector('tr')).find(q => /Grūdų suvartojimas prieš|Crop consumption before|Supply before/i.test(q.textContent)), upk = row ? parseInt(clean((row.querySelector('td') || {}).textContent || '').replace(/\D/g, ''), 10) || 0 : 0, att = upk || Math.round(sum * 1.5);
-      if (b.got > 0 && att > mine) { const P = jget('plBack', {}) || {}, k = plKey(pl), old = P[k]; if (!old || old.ts < ts) { P[k] = { ts, name: pl, att, mine, loot: b.got }; for (const q of Object.keys(P)) if (now - P[q].ts > 90 * 86400000) delete P[q]; jset('plBack', P); actLog(`${pl} apiplėšė mus (${b.got} res.) su didesne kariuomene (${att} prieš mūsų ${mine}) – ${numGet('backD')} d. jo nežvalgom ir nepuolam`, 'w'); } }
+      if (b.got > 0 && backStrong(att, mine)) { const P = jget('plBack', {}) || {}, k = plKey(pl), old = P[k]; if (!old || old.ts < ts) { P[k] = { ts, name: pl, att, mine, loot: b.got }; for (const q of Object.keys(P)) if (now - P[q].ts > 90 * 86400000) delete P[q]; jset('plBack', P); actLog(`${pl} apiplėšė mus (${b.got} res.): vien šiame reide ${att} grūdų kariuomenė, visa mūsų – ${mine} – ${numGet('backD')} d. jo nežvalgom ir nepuolam`, 'w'); } }
     }
     jset('backSeen', seen.slice(-120));
   }
