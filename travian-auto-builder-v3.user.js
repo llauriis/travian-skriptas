@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      25.00
+// @version      25.01
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '25.00';
+var AB_VER = '25.01';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -313,7 +313,7 @@ var AB_SKIP = (function () {
     backD: { d: 30, min: 0, max: 365, g: 'Kaimai', l: 'Nepulti to, kas mus apiplėšė su didesne kariuomene (d.)', h: 'nė vieno jo kaimo; 0 – pulti kaip anksčiau' },
     backP: { d: 50, min: 5, max: 500, g: 'Kaimai', l: 'Stipresniu laikyti, kai vien jo reidas – bent (% visos mūsų kariuomenės)', h: 'reide – tik dalis jo karių; skaičiuojama grūdų suvartojimu' },
     oaDefN: { d: 1000, min: 0, max: 20000, g: 'Oazės', l: 'Puolama savo oazė – siųsti legionierių iki', h: 'ne daugiau nei pusė esančių kaime; po puolimo grįžta; 0 – nesiųsti' },
-    oaDefR: { d: 130, min: 10, max: 1000, g: 'Oazės', l: 'Ginti savo oazę, kai mūsų nuostoliai – ne daugiau kaip (% puolėjo nuostolių)', h: 'skaičiuojama pagal didžiausią jo ankstesnį puolimą (14 d.); puolėjo nepažįstam – neginam' },
+    oaDefR: { d: 130, min: 10, max: 1000, g: 'Oazės', l: 'Ginti savo oazę, kai mūsų nuostoliai – ne daugiau kaip (% puolėjo nuostolių)', h: 'skaičiuojama pagal didžiausią jo ankstesnį puolimą (14 d.); puolėjo nepažįstam – ginam' },
     oaSpend: { d: 1, min: 0, max: 1, g: 'Oazės', l: 'Puolama savo oazė – resursus paversti kariais', h: '1 – taip, 0 – ne; per oazę išnešama iki 10 % kaimo resursų' },
     scIdle: { d: 30, min: 0, max: 100, g: 'Kaimai', l: 'Aktyvius žaidėjus žvalgyti tik kai be darbo stovi bent (% karių)', h: 'neaktyvūs ieškomi visada; 0 – aktyvius žvalgyti visada, kaip anksčiau' },
     scFar: { d: 65, min: 5, max: 200, g: 'Kaimai', l: 'Žvalgyti iki (laukelių)', h: 'toliau raiteliai vis tiek neina („Auksas – raiteliai iki“)' },
@@ -8417,8 +8417,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const nm = (ownVillageList().find(v => v.did === String(DID)) || {}).name || DID, m = `Puolama tavo oazė ${s.x}|${s.y} („${nm}“): atvyksta ${hms(at)} (po ${Math.round(eta)} min.)`; actLog(m, 'w'); alertPush('inc', m, 'oa' + DID + Math.round(at / 180000), 240); vset('oaDef', s); }
     const me = villageXY() || vget('xy', null), max = numGet('oaDefN');
     if (!s.df && eta <= 60) { s.df = 1; if (max) try { await oaWho(s); } catch (e) { er(e); } vset('oaDef', s); const h = homeAll(), dist = me ? Math.hypot(s.x - me.x, s.y - me.y) : 3, n = Math.min(max, Math.floor((h.t1 || 0) / 2));   // pusė legionierių lieka ginti kaimo
-      const W = max && s.max ? oaWorth(n, s.max) : null, okW = !!W && W.our <= W.their * numGet('oaDefR') / 100;
-      if (max && n >= 50) actLog(`Oazė ${s.x}|${s.y}: ${!W ? `puolėjo${s.pl ? ' ' + s.pl : ''} kariuomenės nežinom – legionierių nesiunčiu` : `${s.pl || '?'} iki ${s.max.n} karių; ginant ${n} legionierių mes netektume ~${W.our} (${W.ourP} %), jis ~${W.their} (${W.theirP} %) – ${okW ? 'ginam' : 'neginam, armijos nenaikinam'}`}`, okW ? 'b' : 'w');
+      const W = max && s.max ? oaWorth(n, s.max) : null, okW = !W || W.our <= W.their * numGet('oaDefR') / 100;   // v25.01 (tavo sprendimas 2026-12-29): nepažįstamą puolėją pasitinkam kaip anksčiau
+      if (max && n >= 50) actLog(`Oazė ${s.x}|${s.y}: ${!W ? `puolėjo${s.pl ? ' ' + s.pl : ''} kariuomenės nežinom – ginam kaip įprasta` : `${s.pl || '?'} iki ${s.max.n} karių; ginant ${n} legionierių mes netektume ~${W.our} (${W.ourP} %), jis ~${W.their} (${W.theirP} %) – ${okW ? 'ginam' : 'neginam, armijos nenaikinam'}`}`, okW ? 'b' : 'w');
       if (okW && max && n >= 50 && !isFinite(attackInMin()) && travelSec(dist, DEF_SPEED.t1) + 60 < eta * 60) {
         jset('oaHelp', (jget('oaHelp', []) || []).filter(e => now - e.aT < 24 * 3600000).concat({ x: s.x, y: s.y, b: String(DID), aT: at }).slice(-20));
         jset('raidTarget', { x: s.x, y: s.y, troops: { t1: n }, name: 'oazės gynyba', player: `savo oazė`, reinf: true }); actLog(`Oazės gynyba: ${n} legionierių → ${s.x}|${s.y} (atvyks prieš puolimą, po jo grįš)`, 'b');
