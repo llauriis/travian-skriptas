@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      25.04
+// @version      25.05
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '25.04';
+var AB_VER = '25.05';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -319,7 +319,12 @@ var AB_SKIP = (function () {
     scFar: { d: 65, min: 5, max: 200, g: 'Kaimai', l: 'Žvalgyti iki (laukelių)', h: 'toliau raiteliai vis tiek neina („Auksas – raiteliai iki“)' },
     scTrain: { d: 100, min: 0, max: 1000, g: 'Kaimai', l: 'Žvalgų karių kaime, kol yra nežvalgytų kaimų (iš viso)', h: 'kaimas pasigamina pats, po 30; 0 – kaip anksčiau (5 namie)' },
     auScMin: { d: 800, min: 100, max: 100000, g: 'Kaimai', l: 'Žvalgo rastas kaimas be gynėjų – iškart pulti nuo (resursų)', h: 'eina per „Auksą“, tiek karių, kad išneštų viską; ir aktyvūs žaidėjai' },
-    auScLeg: { d: 50, min: 0, max: 100, g: 'Kaimai', l: 'Žvalgo rastas kaimas – legionieriai iki (laukelių)', h: 'kai EI neužtenka; arčiau nei „Auksas – legionieriai iki“ jie eina pirmi, EI lieka tolimiems' },
+    deadClN: { d: 2, min: 0, max: 20, g: 'Kaimai', l: 'Žuvus mūsų žvalgui – vėl plėšti po kitų švarių reidų (kiek)', h: 'kiek kartų kiti po to parnešė be nuostolių; žvalgų ten vis tiek nesiunčia; 0 – neplėšti' },
+    farActMin: { d: 60, min: 0, max: 1440, g: 'Kaimai', l: 'Aktyvus žaidėjas – didelis būrys tik iki (min. kelio į vieną pusę)', h: 'toliau jis spėja surinkti gynybą; toliau eina tik maži būriai; 0 – be ribos' },
+    farActN: { d: 3, min: 0, max: 100, g: 'Kaimai', l: 'Aktyvus žaidėjas toliau nei riba – karių ne daugiau kaip', h: 'jei gynysis – neteksim kelių, ne šimtų; 0 – nesiųsti' },
+    eiNeedN: { d: 20, min: 0, max: 2000, g: 'Kariai', l: 'EI gaminti pirmiau, kai reidams jų trūksta (vnt.)', h: 'kiekvienam kaimui atskirai; kai nebetrūksta – gamina kaip įprastai; 0 – išjungta' },
+    eiNeedW: { d: 70, min: 0, max: 100, g: 'Kariai', l: 'EI gaminti pirmiau, tik jei EI dirba bent (%)', h: 'per paskutines 3 val.; stovinčių EI daugiau negamina' },
+    auScLeg: { d: 20, min: 0, max: 100, g: 'Kaimai', l: 'Žvalgo rastas kaimas – legionieriai iki (laukelių)', h: 'kai EI neužtenka; arčiau nei „Auksas – legionieriai iki“ jie eina pirmi, EI lieka tolimiems' },
     auBlind: { d: 50, min: 5, max: 5000, g: 'Kaimai', l: '„Auksas“ – kol tikras kiekis nežinomas, pirma iki (EI)', h: 'didesniam būriui siunčiamas žvalgas; likę EI pridedami tik kai visi kiti kaimai jau gavo' },
     auCardN: { d: 15, min: 1, max: 40, g: 'Kaimai', l: '„Auksas“ – kaimų kortelių per kartą', h: 'daugiau – greičiau randami nauji turtingi kaimai' },
     auSmN: { d: 3, min: 0, max: 10, g: 'Kaimai', l: '„Auksas“ – mažų aljanso reidų puslapių per kartą', h: 'kaimai, kuriuos kiti ką tik plėšė, tikrinami pirmi; 0 – neskaityti' },
@@ -1349,7 +1354,7 @@ var AB_SKIP = (function () {
     const safe = f => { try { return f(); } catch (e) { return 'klaida: ' + e.message; } }, vl = safe(ownVillageList), vs = Array.isArray(vl) ? vl : [];
     const hide = t => String(t).replace(/duo[A-Za-z0-9]{30,}/g, '***').split(String(GM_getValue('rmKey', '') || '\u0000')).join('***');
     const o = { t: now, v: AB_VER, w: W, br: /Edg\//.test(navigator.userAgent) ? 'Edge' : 'Chrome', why: hbWhy(), st: GM_getValue('lastStatus', null), duo: duoPart() ? { p: duoPart(), day: duoIsDay(), take: safe(duoTakeover), link: jget('duoLink', null), rem: jget('duoRemote', null) } : 0,
-      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), atk: safe(() => [Object.fromEntries(Object.entries(jget('atkH', {}) || {}).map(([k, v]) => [k, v.map(e => [e.n, e.A, e.upk, Math.round(100 * e.cav)])])), allVillages().map(d => vgetOf(d, 'oaDef', null))]), oad: safe(() => [jget('oaInc', null), jget('oaHelp', null), jget('scGar', null), jget('scGarP', null), jget('plBack', null), garPlaces().map(p => [p.k, p.did ? garCnt(p.did) : null, garHave(p.k)]), jget('trReal', null), allVillages().map(d => [d, vgetOf(d, 'scGate', null), vgetOf(d, 'garHoldTs', 0)])]), rich: safe(() => richWhy()), awy: safe(() => allyWhy()), lbd: safe(() => [jget('lbDlgLast', null), jget('duoCov', null)]), hbal: safe(() => [jget('heroBalW', null), GM_getValue('heroHomeDid', ''), GM_getValue('heroProdS', 0), jget('heroLand', null), (heroBal() || {}).bal || null]), cage: safe(() => ({ on: GM_getValue('cagesOn', false), bag: GM_getValue('cagesBag', 0), eq: GM_getValue('cagesEq', 0), ts: GM_getValue('cagesTs', 0), nx: GM_getValue('cageNext', 0), why: GM_getValue('cageWhy', ''), gate: GM_getValue('cageGate', '') + (GM_getValue('oasisLast', 0) ? ' · paskutinis ratas ' + hhmm(GM_getValue('oasisLast', 0)) : ''), pts: heroOasisOk() ? 'atack' : 'deff', note: GM_getValue('oasisNote', '') })), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, cqw: safe(cqWhy), yng: safe(() => [[bagNewDid(), numGet('bagKeep'), popOf(bagNewDid())], allVillages().map(d => [d, young(d) ? 1 : 0]), bldFeedOn() ? 1 : 0, (jget('mktCfg', {}) || {}).prio || '', (jget('heroBag', null) || {}).r || null]), wv: safe(() => wavesLive().map(p => [p.st, p.x + '|' + p.y, p.note || '', p.created || 0, p.T || 0, (p.legs || []).map(l => [l.did, l.troops, l.sent ? 1 : 0, l.dur == null ? null : l.dur])])), oaf: safe(() => { const s = oaFriendSet(), C = jget('eiFarCache', null); return [numGet('oaFrR'), ((jget('nearVil', null) || {}).v || []).length, s ? s.size : 0, C ? C.tiles.filter(t => t.title === '{k.fo}').length : 0, C && s ? C.tiles.filter(t => t.title === '{k.fo}' && s.has(t.position.x + '|' + t.position.y)).length : 0, oaFriend(32, 31)]; }), exp: safe(() => [expOn(), expSt(), expPlanTxt(), Math.round(cpEtaH() * 10) / 10, vs.map(v => [v.name, expFreeOf(v.did), senInfo(v.did).left])]), ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
+      upd: { v: RAW.get('__updV', ''), bad: RAW.get('__updBad', ''), noEval: !!RAW.get('__updNoEval', false), nested: AB_NESTED }, err: Object.values(L), atk: safe(() => [Object.fromEntries(Object.entries(jget('atkH', {}) || {}).map(([k, v]) => [k, v.map(e => [e.n, e.A, e.upk, Math.round(100 * e.cav)])])), allVillages().map(d => vgetOf(d, 'oaDef', null))]), oad: safe(() => [jget('oaInc', null), jget('oaHelp', null), jget('scGar', null), jget('scGarP', null), jget('plBack', null), garPlaces().map(p => [p.k, p.did ? garCnt(p.did) : null, garHave(p.k)]), jget('trReal', null), allVillages().map(d => [d, vgetOf(d, 'scGate', null), vgetOf(d, 'garHoldTs', 0)])]), rich: safe(() => richWhy()), awy: safe(() => allyWhy()), ein: safe(() => allVillages().map(d => [d, eiNeed(d), (vgetOf(d, 'auMiss', []) || []).slice(-6).map(e => e[1])])), lbd: safe(() => [jget('lbDlgLast', null), jget('duoCov', null)]), hbal: safe(() => [jget('heroBalW', null), GM_getValue('heroHomeDid', ''), GM_getValue('heroProdS', 0), jget('heroLand', null), (heroBal() || {}).bal || null]), cage: safe(() => ({ on: GM_getValue('cagesOn', false), bag: GM_getValue('cagesBag', 0), eq: GM_getValue('cagesEq', 0), ts: GM_getValue('cagesTs', 0), nx: GM_getValue('cageNext', 0), why: GM_getValue('cageWhy', ''), gate: GM_getValue('cageGate', '') + (GM_getValue('oasisLast', 0) ? ' · paskutinis ratas ' + hhmm(GM_getValue('oasisLast', 0)) : ''), pts: heroOasisOk() ? 'atack' : 'deff', note: GM_getValue('oasisNote', '') })), rep: safe(() => repText(24)), au: safe(() => auDiag()), ver: verPeer(), kw: { info: jget('kwInfo', null), sent: GM_getValue('kwTs', 0), play: GM_getValue('playTs', 0), lbFail: GM_getValue('lbFail', 0), lbBad: GM_getValue('lbBad', 0), lb: jget('lbDiag', null) }, cqw: safe(cqWhy), yng: safe(() => [[bagNewDid(), numGet('bagKeep'), popOf(bagNewDid())], allVillages().map(d => [d, young(d) ? 1 : 0]), bldFeedOn() ? 1 : 0, (jget('mktCfg', {}) || {}).prio || '', (jget('heroBag', null) || {}).r || null]), wv: safe(() => wavesLive().map(p => [p.st, p.x + '|' + p.y, p.note || '', p.created || 0, p.T || 0, (p.legs || []).map(l => [l.did, l.troops, l.sent ? 1 : 0, l.dur == null ? null : l.dur])])), oaf: safe(() => { const s = oaFriendSet(), C = jget('eiFarCache', null); return [numGet('oaFrR'), ((jget('nearVil', null) || {}).v || []).length, s ? s.size : 0, C ? C.tiles.filter(t => t.title === '{k.fo}').length : 0, C && s ? C.tiles.filter(t => t.title === '{k.fo}' && s.has(t.position.x + '|' + t.position.y)).length : 0, oaFriend(32, 31)]; }), exp: safe(() => [expOn(), expSt(), expPlanTxt(), Math.round(cpEtaH() * 10) / 10, vs.map(v => [v.name, expFreeOf(v.did), senInfo(v.did).left])]), ox: { on: oxOn(), j: oxJ(), log: (jget('oxLog', []) || []).slice(-10), bad: jget('oxBad', null), best: safe(() => vs.map(v => { const i = oxInfo(v.did); return [v.name, i && i.lvl, i && i.own.length, oxBest(v.did).slice(0, 3).map(o => [o.x, o.y, o.res.join('/'), o.gain, o.pl])]; })) }, sit: { on: sitOn(), nx: sitNextAt(), v: RAW.get(SITK, null), vils: jget('sitVils', null), log: (jget('sitLog', []) || []).slice(-6), why: safe(sitWhy) }, sg: safe(() => vs.map(v => { const c = sgCalc(v.did); return [v.name, c.n, Math.round(c.loot), Math.round(c.lost), Math.round(c.rate * 10) / 10, sgVerdict(c).k, sgLim(v.did)]; })), rb: safe(() => vs.map(v => { const q = GM_getValue('rbSh@' + v.did, null), R = rbRates(v.did); return [v.name, q && q.sh, R.n, RB_K.map(b => [b, R.o[b].n, Math.round(R.o[b].net), +R.o[b].r.toFixed(2)])]; })), learn: safe(() => ({ ...(jget('oaLearn', null) || {}), k: oaStockK(), grow: jget('oaGrow', null) })), hunt: safe(() => { const A = Object.values(jget('farms', {}) || {}), S = {}, D = jget('plDays', null); for (const f of A) { const q = farmStatus(f).st; S[q] = (S[q] || 0) + 1; } const L = huntList(now); return { known: A.length, st: S, fresh: L.length, top: L.slice(0, 8).map(f => [f.k, f.pop, Math.round(f.stop), f.state]), map: GM_getValue('mapTs', 0), days: D ? D.d.length : 0, bad: flBadSet().size, full: VL_FULL(), sc: vs.map(v => [v.name, GM_getValue('scPendN@' + v.did, null)]) }; }), vil: vs.map(v => ({ n: v.name, d: v.did, r: safe(() => roleOf(v.did)), b: GM_getValue('bDiag@' + v.did, null) })),
       al: (jget('alerts', []) || []).slice(-25), log: (jget('actLog', []) || []).slice(-220).map(e => [Math.round((now - (e.t || 0)) / 60000), e.d, String(e.s || '').slice(0, 170), e.n || 1]) };
     try {
       const raw = new Uint8Array(await new Response(new Blob([hide(JSON.stringify(o))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
@@ -4166,8 +4171,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         Q('vlEvMax', '„Kaimai“ reidai – iki (min.)', 'atsitiktinai tarp „nuo“ ir „iki“', () => vlEvery()[1], VL_FULL_EVERY[1], 1, 1440)]).concat([b8, b9, bNo, bRs].map(itemOf))],
       ['Oazės', [b4, b7].map(itemOf).concat(['armyProfitPct', 'oaPLH', 'oaPLMin', 'animalGrow', 'armyMaxMin', 'oaWaitH', 'cageTopN', 'cageDist', 'oaDefN', 'oaDefR', 'oaSpend'].map(N))],
       ['Oazių prijungimas', [bOxT, bOxP, bOxB, bOx].map(itemOf).concat(['oxWeak', 'oxLoss', 'oxEsc', 'oxMax'].map(N))],
-      ['Kaimai / fermos', ['scIdle', 'scFar', 'scGarN', 'backD', 'backP', 'fullScN', 'flUserD', 'auMin', 'auScMin', 'auScLeg', 'auBlind', 'auCardN', 'auSmN', 'auDist', 'auEv', 'auMinN', 'auMax', 'auFar', 'auLeg', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'scTrain', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
-      ['Kariai', [bPN, bNA, bD, bSA, b6, bHeal, bSiege, bWv, bOp].map(itemOf).concat([{ k: 'opt', key: 'offPref', label: 'OFF kaimai – kokius karius gaminti', h: '50/50 – resursai po lygiai EI ir legionieriams', d: 'eq', opts: OFF_PREF, get: offPref }, N('offMainPct'), N('offTrainShare'), N('offTrainPop')])],
+      ['Kaimai / fermos', ['scIdle', 'scFar', 'scGarN', 'backD', 'backP', 'fullScN', 'deadClN', 'farActMin', 'farActN', 'flUserD', 'auMin', 'auScMin', 'auScLeg', 'auBlind', 'auCardN', 'auSmN', 'auDist', 'auEv', 'auMinN', 'auMax', 'auFar', 'auLeg', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'scTrain', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
+      ['Kariai', [bPN, bNA, bD, bSA, b6, bHeal, bSiege, bWv, bOp].map(itemOf).concat([{ k: 'opt', key: 'offPref', label: 'OFF kaimai – kokius karius gaminti', h: '50/50 – resursai po lygiai EI ir legionieriams', d: 'eq', opts: OFF_PREF, get: offPref }, N('eiNeedN'), N('eiNeedW'), N('offMainPct'), N('offTrainShare'), N('offTrainPop')])],
       ['Užgrobimas', [bCqT, bCqN, bCq].map(itemOf).concat(['cqLoss', 'cqEsc', 'cqScouts', 'cqMax', 'cqDefN', 'cqRange', 'cqIdleD', 'cqRaidN', 'cqPop'].map(N))],
       ['Karžygys', [bHS, bHP, b2].map(itemOf).concat([
         HC('oasisMin', 'Karžygys į oazes – nuo sveikatos (%)', 'mažiau – ilsisi', OASIS_MIN_HEALTH), HC('oasisKeep', 'Po kovos turi likti sveikatos (%)', 'prognozė su atsarga', OASIS_KEEP_HEALTH),
@@ -6612,6 +6617,15 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       return { loot, lost };
     } catch (e) { return null; }
   }
+  // v25.05 (tavo taisyklė 2026-12-29: „jei reidai pelningesni nei žuvę kariai, tokie kaimai negali būti išbraukiami“): VIENA pelno istorija kaimui – paskutiniai PLG_N reidų iš visų sąrašų [grobis, žuvusių kaina, laikas].
+  //  Anksčiau į langą patekdavo tik reidai SU nuostoliais, todėl geras kaimas galėjo atrodyti nuostolingas.
+  function plAdd(r, loot, lost, ts, exact) {                               // exact – iš ataskaitos (tikras nuostolis); iš sąrašo – įvertis
+    if (!r) return r; const a = r.pl || [], o = ts ? a.find(e => e[2] && Math.abs(e[2] - ts) <= 61000) : null;
+    if (o) { if (exact) { o[0] = Math.max(o[0], loot); o[1] = lost; o[3] = 1; } } else a.push(exact ? [loot, lost, ts || 0, 1] : [loot, lost, ts || 0]);
+    r.pl = a.sort((x, y) => (x[2] || 0) - (y[2] || 0)).slice(-PLG_N); return r;
+  }
+  const plNet = (r, now) => ((r && r.pl) || []).filter(e => !e[2] || now - e[2] < 7 * 86400000).reduce((a, e) => a + e[0] - e[1], 0);
+  const plGood = (r, now) => plNet(r, now) > 0;                             // reidai į šį kaimą pelningi – neišbraukiam
   const REP_DETAIL_MAX = 30;                                            // tiek ataskaitų atidaroma per vieną skaitymą (likusios – kitą kartą)
   // Ataskaitų skaitymas trunka (daug užklausų), o tuo metu plėšimai/žvalgai keičia tą patį „raids“ – rašant atgal NEPERRAŠYTI jų pakeitimų:
   // imami tik šio skaitymo pakeisti taikiniai, laiko žymos (last, scouted, block…) – didesnė iš abiejų
@@ -6698,7 +6712,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
           if (bt.cap) fullNote(st, bt.got >= 0.95 * bt.cap, repTs);       // v24.50
           if (repTs >= (st.lastRaidTs || 0)) { st.lastLoot = bt.got; st.lastCap = bt.cap; st.lastRaidTs = repTs; st.lastDefU = bt.defUnits; } }
       }
-      if (res === 1) { st.good++; if (m[1] !== 'scouts') st.negRun = 0; if (m[1] === 'attacks') { st.clear = false; st.cleared = Date.now(); st.def = 0; } }
+      if (res === 1) { st.good++; if (m[1] !== 'scouts') { st.negRun = 0; if (bt) plAdd(st, bt.got, 0, repTs, true); } if (m[1] === 'attacks') { st.clear = false; st.cleared = Date.now(); st.def = 0; } }
       else if (res === 2 && m[1] === 'scouts') { st.bad++; st.block = Date.now() + 24 * 3600000; }
       else if (res === 2) {
         // Laimėta su nuostoliais = taikinys turi gynėjų. Strategija: vieną kartą „numušti defą“ (pilnas puolimas), paskui siurbti.
@@ -6712,8 +6726,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
           //  • ≥ 50 % siųstų žuvo (nestiprus pelnas) → atsirado gynėjų: pauzė 3 val. ir žvalgyba
           //  • PLG_NEG_RUN reidų iš eilės, kur grobis < žuvusiųjų kaina, ar paskutinių PLG_N suma neigiama (≥ 5 reidai) → 12 val.
           const sumA = v => (v || []).reduce((x, y) => x + y, 0), sentN = bt ? sumA(bt.sent) : 0, deadN = bt ? sumA(bt.dead) : 0, heavy = sentN >= 3 && deadN >= 0.5 * sentN;
-          st.pl = (st.pl || []).concat([[pr.loot, pr.lost]]).slice(-PLG_N);
+          plAdd(st, pr.loot, pr.lost, repTs, true);
           st.negRun = pr.loot < pr.lost ? (st.negRun || 0) + 1 : 0;
+          if (sentN >= 3 && deadN >= 3 && deadN >= 0.2 * sentN && pr.loot < pr.lost) { st.heavyTs = repTs; st.stock = 0; actLog(`${k}: žuvo ${deadN} iš ${sentN}, grobis tik ${pr.loot} – ten gynėjai, 3 d. nebesiunčiu`, 'w'); }
           if (strong) {
             if (repTs >= (st.lastRaidTs || 0) - 1) st.lastDefU = 0;                // gynėjų įrašas nebeverčia žvalgyti iš naujo / neatima „karšto“ statuso
             st.lastStrong = repTs;
@@ -6726,15 +6741,15 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
             if (m[1] === 'raids' && !st.cleared) st.clear = true;                     // kitas siuntimas – valymo puolimas
             if (m[1] === 'attacks') { st.clear = false; st.cleared = Date.now(); st.def = 0; }   // valymas įvykdytas
             const sL = st.pl.reduce((x, y) => x + y[0], 0), sD = st.pl.reduce((x, y) => x + y[1], 0);
-            const why = heavy ? `žuvo ${deadN}/${sentN} – gynėjai, pauzė 3 val. ir žvalgyba` : st.negRun >= PLG_NEG_RUN ? `${st.negRun} minusiniai reidai iš eilės` : st.pl.length >= 5 && sL < sD ? `paskutinių ${st.pl.length} reidų suma neigiama (${sL}/${sD})` : '';
+            const pGood = sL > sD, why = heavy && pr.loot < pr.lost ? `žuvo ${deadN}/${sentN} – gynėjai, pauzė 3 val. ir žvalgyba` : pGood ? '' : st.negRun >= PLG_NEG_RUN ? `${st.negRun} minusiniai reidai iš eilės` : st.pl.length >= 5 && sL < sD ? `paskutinių ${st.pl.length} reidų suma neigiama (${sL}/${sD})` : '';
             const ok = !why;
-            if (ok) st.good++; else { st.bad++; if (heavy) { st.block = Date.now() + 3 * 3600000; st.defTs = 0; st.clear = false; } else { st.block = Date.now() + 12 * 3600000; } }
+            if (ok) st.good++; else { st.bad++; if (heavy && pr.loot < pr.lost) { st.block = Date.now() + 3 * 3600000; st.defTs = 0; st.clear = false; } else { st.block = Date.now() + 12 * 3600000; } }
             log(`Puolimas ${m[2]}|${m[3]}: grobis ${pr.loot}, prarasta ${pr.lost}; paskutiniai ${st.pl.length}: ${sL}/${sD} → ${ok ? (st.clear ? 'kitą kartą numušim gynybą' : 'tęsiam') : 'sustabdyta: ' + why}`);
           }
         } else st.bad++;
       }
-      else if (res === 3) { st.bad += 3; st.clear = false; st.block = Date.now() + 3 * 3600000; st.defTs = 0; st.negRun = (st.negRun || 0) + 1; }   // visi žuvo – gynėjai: pauzė 3 val., po jos – žvalgyba (anksčiau 48 val. be žvalgybos)
-      if (st.bad >= 3 && st.bad > 2 * st.good) st.block = Date.now() + 24 * 3600000;
+      else if (res === 3) { st.bad += 3; st.clear = false; st.block = Date.now() + 3 * 3600000; st.defTs = 0; st.negRun = (st.negRun || 0) + 1; if (bt && m[1] !== 'scouts') plAdd(st, 0, (bt.dead || []).reduce((x, y, i) => x + y * (ROM_COST['t' + (i + 1)] || 0), 0), repTs, true); if (m[1] !== 'scouts') { st.heavyTs = repTs; st.stock = 0; } }   // visi žuvo – gynėjai: pauzė 3 val., po jos – žvalgyba (anksčiau 48 val. be žvalgybos)
+      if (st.bad >= 3 && st.bad > 2 * st.good && !(m[1] !== 'scouts' && plGood(st, Date.now()))) st.block = Date.now() + 24 * 3600000;
       if (res === 3 && bt && (bt.sent || []).some(x => x > 0) && !(bt.dead || []).some(x => x > 0)) { st.trap = repTs; st.block = repTs + 30 * 86400000; actLog(`${k}: mūsų kariai pateko į spąstus (${bt.sent.reduce((x, y) => x + y, 0)}) – 30 d. ten nebesiunčiu`, 'w'); }   // v24.95 (gyvai 2026-12-28: 154 EI – „Begbie III“)
       if (m[1] === 'scouts' && res === 3) {                               // žvalgas žuvo (gynėjai turi žvalgų gynybos): taikinys išimamas 24 val.; po to – tik jei gyventojų nebeaugo
         scDeadMark(st, k, repTs);
@@ -6859,6 +6874,20 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // v24.93: NEAKTYVAUS žaidėjo kaimas, kurį patys sėkmingai plėšiam ar kur žvalgas grįžo ir gynėjų nerado, dėl mirties KITAME jo kaime nestabdomas. v24.94: aktyvaus – stabdomas visada (kariai gali grįžti namo, o jis – atsilyginti)
   const vilProven = (r, f, now) => !!(r && !r.scoutDead && !((r.lastDefU || 0) > 0) && farmStatus(f).st === 'NEAKTYVUS' && ((r.lastRaidTs && now - r.lastRaidTs < 72 * 3600000 && (r.lastLoot || 0) > 0) || (r.scoutRes === 1 && r.defUnits === 0 && r.stockTs > 0 && now - r.stockTs < 48 * 3600000)));
   const scoutBarred = (r, f, now) => plBackHold(f, now) || !!(r && r.trap && now - r.trap < 30 * 86400000) || (plDeadHold(f, now) && !vilProven(r, f, now)) || !!(r && r.scoutDead && (now < (r.deadUntil || 0) ? !(r.deadActive && playerStill(r, now)) : (f.pop || 0) > (r.deadPop || 0)));
+  // v25.05 (tavo „taip“ 2026-12-29): žvalgas žuvo, bet PO to kiti ≥ deadClN kartų parnešė be nuostolių → „Auksas“ plėšia. Žvalgų ten vis tiek nesiunčiam. Spąstai ir mus sėkmingai plėšiantis stipresnis žaidėjas – ne.
+  function deadOver(r, f, now) {
+    const n = numGet('deadClN'); if (!n || !r || !r.card || plBackHold(f, now) || (r.trap && now - r.trap < 30 * 86400000)) return false;
+    const e = plDeadLedger()[plKey(f && f.player)], d = Math.max(r.scoutDead ? r.deadTs || 0 : 0, e ? e.ts || 0 : 0), a = r.card.a || [], b = a.filter(x => x[1] === 3)[0];
+    return a.filter(x => x[1] === 1 && x[2] >= 300 && x[0] > Math.max(d, b ? b[0] : 0) && now - x[0] < 12 * 3600000).length >= n;
+  }
+  // v25.05 (tavo taisyklė 2026-12-29: 359 legionieriai 4 val. ėjo pas aktyvų žaidėją – laukė 960 gynėjų, žuvo 269; 301 tikras reidas: EI būriai iki 1 val. kelio +143 000 − 4 000, toliau +118 000 − 245 000)
+  const isAct = f => !!f && !isNatar(f) && farmStatus(f).st !== 'NEAKTYVUS';
+  const farAct = (f, u, dist = f.dist) => { const m = numGet('farActMin'); return !!m && isAct(f) && 60 * (dist || 0) / (u === 't1' || u === 'leg' ? FL_SPEED_LEG : FL_SPEED_EI) > m; };
+  // sunki kova: žuvo ≥ 20 % būrio ir minusas → 72 val. nebesiunčiam, nebent po to kiti 2 kartus parnešė švariai
+  const heavyHold = (r, now) => !!(r && r.heavyTs && now - r.heavyTs < 72 * 3600000 && ((r.card || {}).a || []).filter(e => e[1] === 1 && e[2] >= 300 && e[0] > r.heavyTs).length < 2);
+  // sąrašas rodo tik „buvo nuostolių“, ne kiek: kol ataskaita neperskaityta (iki 3 val.), didelio būrio iš naujo nesiunčiam
+  const lossWait = (r, t, now) => !!(t && t.chk && now - t.chk < 3 * 3600000 && !((r && r.pl) || []).some(e => e[3] && Math.abs((e[2] || 0) - t.chk) <= 61000));
+  const raidBarred = (r, f, now) => scoutBarred(r, f, now) && !deadOver(r, f, now);
   const eiDeaths = (n, def) => { const x = Math.pow(((def || 0) + BASE_VDEF) / (n * EI_ATTACK), 1.5); return Math.max(1, n * x / (1 + x)); };
   const stockFreshFor = (r, f, now) => r && r.stock !== undefined && r.stockV === 2 && now - (r.stockTs || 0) < (isNatar(f) ? NATAR_SCOUT_H : r.stock < 500 ? 12 : 6) * 3600000 && (r.last || 0) <= (r.stockTs || 0) + 5000;   // beveik viskas slėptuvėse – žvalgom rečiau (12 val.)
   const worthRaid = (r, nMax) => !!eiRaidPlan(r, nMax);
@@ -7255,6 +7284,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       for (const u in troops) if (!troops[u]) delete troops[u];
     }
     else return false;
+    for (const u of ['t1', 't3', 't5']) if (troops[u] && farAct(f, u === 't5' ? 't5' : 't1')) { const q = Math.min(troops[u], numGet('farActN')); if (q) troops[u] = q; else delete troops[u]; r.clear = false; }   // v25.05: toli ir aktyvus – tik keli
+    if (!Object.keys(troops).length) return false;
     r.last = now; raids[k] = r; jset('raids', raids);
     if (troops.t5 || troops.t3 || troops.t1) { GM_setValue('raidEiTs', now); const h = jget('eiHold', {}); if (h[DID]) { delete h[DID]; jset('eiHold', h); } }                      // paskutinis tikras puolimas į fermą (ne žvalgas)
     vset('raidNext', Date.now() + rand(1, 3) * 60000);                  // veiksmas atliktas – kitas taikinys netrukus (EI neturi stovėti)
@@ -8079,7 +8110,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   const plBlocked = (f, now = Date.now()) => plBackHold(f, now) || !!plBigPop(f, now) && !plAllyFarmed(f, now) && !plRichOk(f, now);
   const vlPassive = (f, now) => !plBlocked(f, now) && (f.st === 'NEAKTYVUS' || f.st === 'galbūt neaktyvus' || !!(f.allyFarm && now - f.allyFarm < 48 * 3600000) || !!(f.surrFarm && now - f.surrFarm < SURR_KEEP_H * 3600000) || !!(RAID_NATARS && isNatar(f)));
   function vlSafe(f, r, now) {
-    if (!r || (r.block || 0) > now || scoutBarred(r, f, now) || auHold(f.x + '|' + f.y)) return false;   // v24.40: „Auksas“ šį kaimą plėšia pats
+    if (!r || (r.block || 0) > now || scoutBarred(r, f, now) || heavyHold(r, now) || auHold(f.x + '|' + f.y)) return false;   // v24.40: „Auksas“ šį kaimą plėšia pats
     const H = isNatar(f) ? null : hotStock(r, now);                          // „karštas“ taikinys (aljansiečių / mūsų didelis grobis be gynėjų ≤ HOT_H val.) – ir aktyvaus žaidėjo kaimas
     if (H && vlWorthK({ ...r, stock: H, def: 0, defInf: 0 }, f, true)) return true;
     if (f.active) return false;                                              // aktyvūs – tik „karšti“
@@ -8137,7 +8168,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   //  kad paimtų VISKĄ iš karto: jokios fiksuotos ribos (anksčiau 100 EI / 150–400 leg. / 300 EI karštam), tik tiek, kiek yra namie (kitaip sąrašas taikinio nesiųstų)
   const vlBigKnown = (f, r, now, st) => !!st && (st.s || 0) > 0 && (!!st.hot || (stockFreshFor(r, f, now) && vlScoutClear(r, now)));
   const vlBigCap = (u, base) => Math.max(base, (VL_FULL_HOME[u] ? VL_FULL_HOME[u]() : 0) || 0);
-  const vlUnits = (f, kind) => {
+  const vlUnits = (f, kind) => { const n = vlUnits0(f, kind); return n && farAct(f, kind) ? Math.min(n, numGet('farActN')) : n; };   // v25.05
+  const vlUnits0 = (f, kind) => {
     const now = Date.now(), rr = jget('raids', {})[f.x + '|' + f.y] || {}, st = vlStock(f, rr, now), big = vlBigKnown(f, rr, now, st);
     if (kind === 'leg') {                                           // pagal grobį (neša 50), bet ne mažiau nei geriausias pagal žūtis būrys
       const cap0 = st.hot ? VL_LEG_HOT_MAX : VL_LEG_CLEAR_MAX, cap = big ? vlBigCap('t1', cap0) : cap0;
@@ -8215,7 +8247,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const chk = jget('popChk', {}); chk[k] = { ts: now, n: recent.length }; jset('popChk', chk);
       raids[k] = auNote(st, info.reps, now); jset('raids', raids);          // v24.40: visų reidų grobis – „Auksui“
       if (!recent.length) continue;
-      const danger = recent.find(r => r.ic === 3 || (r.ic === 2 && !(r.got >= 2 * HOT_MIN_LOOT)));   // nuostoliai, bet grobis didelis (≥ 6000) – ne pavojus: nuostolis nežinomas, bet pelnas didelis. Maišo pilnumas nesvarbus – kiti gali siųsti 1000 raitelių, parnešti 30 000 iš 100 000 talpos
+      const danger = recent.find(r => r.ic === 3 || (r.ic === 2 && !(r.got >= 2 * HOT_MIN_LOOT) && !(now - (st.lastRaidTs || 0) < 12 * 3600000 && plGood(st, now))));   // nuostoliai, bet grobis didelis (≥ 6000) – ne pavojus: nuostolis nežinomas, bet pelnas didelis. Maišo pilnumas nesvarbus – kiti gali siųsti 1000 raitelių, parnešti 30 000 iš 100 000 talpos
       const full = recent.filter(r => (r.ic === 1 || r.ic === 2) && r.got > 0);
       const nw = recent[0];
       if (danger && danger.ts >= (nw.ts - 3600000)) { st.popDanger = danger.ts; raids[k] = st; jset('raids', raids); sum.push(`${k}: kitų reidai su nuostoliais – praleidžiu`); continue; }
@@ -8323,7 +8355,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const now = Date.now(), R = jget('raids', {}) || {}, F = {}, T = auT(), bad = flBadSet(), user = flUserSet(), vs = ownVillageList().filter(v => v.x !== null && MILITARY_ROLES.includes(roleOf(v.did))); for (const f of Object.values(jget('farms', {}) || {})) F[f.x + '|' + f.y] = f; const o = {};
     for (const [k, r] of Object.entries(R)) { const cd = ((r.card || {}).a || []).filter(e => e && now - e[0] < 72 * 3600000 && (e[1] || 0) > 0), a = r.ally && now - r.ally.ts < 72 * 3600000 && (r.ally.loot || 0) > 0 ? r.ally.loot : 0, l = Math.max(a, ...cd.map(e => e[1] || 0), 0); if (!l) continue;
       const f0 = F[k], t = T[k] || {}, f = f0 ? { ...f0, ...farmStatus(f0), pop: ((f0.hist || []).slice(-1)[0] || [0, 0])[1] } : null, dist = vs.length ? Math.min(...vs.map(v => Math.hypot(+k.split('|')[0] - v.x, +k.split('|')[1] - v.y))) : 0;
-      const w = (r.lastRaidTs || 0) > now - 72 * 3600000 ? 'mes' : (t.in || 0) > now - 72 * 3600000 ? 'mesA' : !f ? 'nežinomas' : user.has(k) ? 'išėmei' : bad.has(k) ? 'atmestas' : isMyAlly(f) ? 'draugas' : plBackHold(f, now) ? 'stipresnis' : dist > numGet('auFar') ? 'toli' : (t.off || 0) > now ? 'išjungtas' : plDeadHold(f, now) ? 'žvŽaid' : scoutBarred(r, f, now) ? 'žvČia' : (r.block || 0) > now ? 'blok' : plBlocked(f, now) ? 'didelis' : f.pop < RAID_MIN_POP ? 'maža' : r.defUnits > 0 ? 'gynėjai' : tagNorm(f.ally) && !vlPassive(f, now) && allyProtected(f) ? 'TOP' : 'laukia';
+      const w = (r.lastRaidTs || 0) > now - 72 * 3600000 ? 'mes' : (t.in || 0) > now - 72 * 3600000 ? 'mesA' : !f ? 'nežinomas' : user.has(k) ? 'išėmei' : bad.has(k) ? 'atmestas' : isMyAlly(f) ? 'draugas' : plBackHold(f, now) ? 'stipresnis' : dist > numGet('auFar') ? 'toli' : (t.off || 0) > now ? 'išjungtas' : plDeadHold(f, now) && !deadOver(r, f, now) ? 'žvŽaid' : raidBarred(r, f, now) ? 'žvČia' : (r.block || 0) > now ? 'blok' : plBlocked(f, now) ? 'didelis' : f.pop < RAID_MIN_POP ? 'maža' : r.defUnits > 0 ? 'gynėjai' : tagNorm(f.ally) && !vlPassive(f, now) && allyProtected(f) ? 'TOP' : 'laukia';
       (o[w] = o[w] || []).push(k + ':' + Math.round(l)); }
     return o;
   }
@@ -8665,7 +8697,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const a = ((r && r.card) || {}).a || [], w = a.filter(e => now - e[0] < AU_WIN), good = w.filter(e => (e[1] === 1 || (e[1] === 2 && e[2] >= 6000)) && e[2] > 0); if (!good.length) return null;
     // v25.04 (gyvai 2026-12-29: messi 87|6 – aljansas per 20 val. 25 reidai po ~9 000 be nuostolių, mūsų 61 legionierius parnešė pilną maišą 3 000, bet 1 žuvo → kaimas išbrauktas iš „Aukso“): vienas žuvęs nieko nereiškia, jei maišas pilnas
     const cln = w.filter(e => e[1] === 1 && e[2] >= numGet('auMin')), hot = cln.some(e => now - e[0] < 3 * 3600000), b3 = w.filter(e => e[1] === 3)[0];
-    if ((b3 && cln.filter(e => e[0] > b3[0]).length < 2) || (w[0][1] === 2 && w[0][2] < 6000 && !(w[0][2] >= 2000 && w[0][3] && w[0][2] >= 0.95 * w[0][3]))) return null;
+    if ((b3 && cln.filter(e => e[0] > b3[0]).length < 2) || (w[0][1] === 2 && w[0][2] < 6000 && !(w[0][2] >= 2000 && w[0][3] && w[0][2] >= 0.95 * w[0][3]) && !plGood(r, now))) return null;
     const sum = good.reduce((x, e) => x + e[2], 0), max = Math.max(...good.map(e => e[2])), old = w[w.length - 1][0], span = Math.max(1, (now - old) / 3600000), full = w[0][3] > 0 && w[0][2] >= 0.95 * w[0][3], cl = good.filter(e => e[1] === 1 && e[3]).map(e => e[3]);
     return { ok: max >= numGet('auMin') || sum >= 2 * numGet('auMin'), rate: Math.min(20000, sum / span), max, last: w[0][0], full, hot, hotTs: cln.length ? cln[0][0] : 0, min: cl.length ? Math.min(...cl) : 0, n: good.length };
   }
@@ -8680,34 +8712,43 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   // v25.04: pertrauka (4 tušti maišai – 8 val., 2 kartus po žuvusį – para) nebegalioja, kai PO mūsų reido kas nors švariai parnešė; pralaimėjus (okTs = 0) – galioja visada
   const auOffVoid = (t, i, now) => !!(t && t.okTs && i && i.ok && i.hot && i.hotTs > (t.ts || 0) + 60000);
   // v25.04 (318 tikrų aljanso reidų į 9 turtingiausius kaimus): 2 500 maišas vidutiniškai parneša 1 756, 5 000 – 3 022, 10 000 – 4 522. Todėl turtingam kaimui – būrys pagal geriausią grobį, kai karių yra
-  const auHotCap = f => f.i && f.i.hot && !f.known ? Math.min(100 * numGet('auMax'), Math.round(1.1 * f.i.max)) : 0;
+  const auHotCap = f => f.i && f.i.hot && !f.known && !f.tst ?   /* tst – pirmas reidas po žvalgo mirties: bandomasis būrys */ Math.min(100 * numGet('auMax'), Math.round(1.1 * f.i.max)) : 0;
   function auCands(v, now) {
     const raids = jget('raids', {}) || {}, T = auT(), bad = flBadSet(), D = numGet('auDist'), out = [];
     for (const f0 of Object.values(jget('farms', {}) || {})) {
       const k = f0.x + '|' + f0.y, r = raids[k]; if (!r || (!r.card && !T[k] && !r.fullSc && !(r.stock >= numGet('auScMin')))) continue; const dist = Math.hypot(f0.x - v.x, f0.y - v.y), t = T[k] || {}; if (dist > Math.max(D, numGet('auFar')) || bad.has(k)) continue;
       const i = auInfo(r, now); if ((t.off || 0) > now && !auOffVoid(t, i, now)) continue; const own = t.okTs && now - t.okTs < 24 * 3600000 && t.rate > 0, stk = scLeft(r, t, f0, now), rich = stk >= numGet('auScMin'); if (!(i && i.ok) && !own && !(r.fullSc && stk >= 2 * numGet('auMin')) && !rich) continue;   // stk – v24.50: po pilnų maišų išžvalgytas tikras kiekis
-      const f = { ...f0, k, dist, pop: ((f0.hist || []).slice(-1)[0] || [0, 0])[1] }; if ((isNatar(f) && !RAID_NATARS) || isMyAlly(f) || /WW Village/i.test(f.name || '') || scoutBarred(r, f, now) || ((r.block || 0) > now && !(i && i.last > (r.offTs || 0)))) continue;
+      const f = { ...f0, k, dist, pop: ((f0.hist || []).slice(-1)[0] || [0, 0])[1] }; if ((isNatar(f) && !RAID_NATARS) || isMyAlly(f) || /WW Village/i.test(f.name || '') || raidBarred(r, f, now) || ((r.block || 0) > now && !(i && i.last > (r.offTs || 0)))) continue;
+      if (heavyHold(r, now) || lossWait(r, t, now)) continue;
+      if (r.scoutRes === 1 && r.defUnits > 0 && (r.def || 0) > 1000 && now - (r.defTs || 0) < 12 * 3600000 && !(i && i.hotTs > r.defTs)) continue;   // v25.05: žvalgas ką tik matė gynėjus, ir po to niekas švariai neparnešė
       if (rich && !(i && i.ok) && !own && (plBlocked(f, now) || f.pop < RAID_MIN_POP || (tagNorm(f.ally) && !r.card && !vlPassive({ ...f, ...farmStatus(f) }, now) && allyProtected(f)))) continue;   // v24.92: neaktyvus TOP aljanso narys – galima (32|0 su 9 217 vakar praleistas)
       const card = r.card && r.card.a[0], bad3 = card && card[1] === 3 && now - card[0] < 12 * 3600000; if (bad3) continue;
       const u = dist <= Math.max(numGet('auLeg'), rich ? numGet('auScLeg') : 0) ? 't1' : 't5', last = Math.max(i ? i.last : 0, t.ts || 0), rate = Math.max(300, i && t.rate ? (i.rate + t.rate) / 2 : i ? i.rate : t.rate || 0), known = Math.max(stk, !stk && (!i || i.last <= (t.ts || 0) + 60000) && now - (t.lts || 0) < 6 * 3600000 ? t.left || 0 : 0), kf = t.k || 1, est = q => stk ? stk + rate * (now - r.stockTs + sgTrip(dist, q) * 1800000) / 3600000 : kf * Math.min(rate * Math.max(0, now - last + sgTrip(dist, q) * 1800000) / 3600000 + (i && i.full && i.last >= (t.ts || 0) ? 0.4 * i.max : 0) + (!i || i.last <= (t.ts || 0) + 60000 ? t.left || 0 : 0), Math.max(3000, 1.5 * Math.max(i ? i.max : 0, t.max || 0), known));
-      out.push({ ...f, i, t, rate: Math.round(rate), est: Math.round(est('t5')), estL: Math.round(est('t1')), near: u === 't1', known, min: Math.max(numGet('auMinN'), Math.min(25, Math.ceil((i ? i.min : 0) / 100))) });
+      out.push({ ...f, i, t, tst: scoutBarred(r, f, now) && !t.s, faE: farAct(f, 't5'), faL: farAct(f, 't1'), rate: Math.round(rate), est: Math.round(est('t5')), estL: Math.round(est('t1')), near: u === 't1' && !farAct(f, 't1'), known, min: Math.max(numGet('auMinN'), Math.min(25, Math.ceil((i ? i.min : 0) / 100))) });
     }
     return out.sort((a, b) => b.est / (sgTrip(b.dist, 't5') + 0.15) - a.est / (sgTrip(a.dist, 't5') + 0.15));
   }
   function auPlan(C, ei, leg) {                                            // kam kiek karių: geriausi pirmi; { plan: Map k→{u,n,f}, short }
-    const P = new Map(), max = numGet('auMax'), blind = numGet('auBlind'), more = []; let short = 0, shortL = 0; const s = { ei, leg };   // v24.89: EI virš 50-ies „aklai“ užsipildydavo tik 42 % – pirma visiems iki auBlind, tada likę
+    const P = new Map(), max = numGet('auMax'), blind = numGet('auBlind'), more = []; let short = 0, shortL = 0; const s = { ei, leg }; let miss = 0;   // miss – kiek EI realiai trūko (v25.05)   // v24.89: EI virš 50-ies „aklai“ užsipildydavo tik 42 % – pirma visiems iki auBlind, tada likę
     for (const f of C) {
-      const mx = f.known > 100 * max ? 1e5 : max, n = Math.min(mx, Math.max(f.min, Math.ceil(f.est * 1.15 / 100))); if (f.est < Math.max(400, f.min * 50)) { if (f.est >= 250) short += f.min; continue; }   // dar neprisikaupė
+      const mx = f.tst ? Math.max(f.min, Math.min(blind, max)) : f.known > 100 * max ? 1e5 : max, n = Math.min(mx, Math.max(f.min, Math.ceil(f.est * 1.15 / 100))); if (f.est < Math.max(400, f.min * 50)) { if (f.est >= 250) short += f.min; continue; }   // dar neprisikaupė
+      if (f.faE) { const q = numGet('farActN'); if (q && s.ei >= q) { s.ei -= q; P.set(f.k, { u: 't5', n: q, f }); } continue; }   // v25.05: toli ir aktyvus – tik keli EI
       { const nk = Math.min(3 * mx, Math.max(2 * f.min, Math.ceil(f.estL * 1.15 / 50)));   // v24.91: kiekis žinomas ir arti – legionieriai pirmi (EI lieka tolimiems); toliau – kai EI visko neišneštų
         if (f.known && f.near && f.dist != null && (f.dist <= numGet('auLeg') || s.ei < n) && s.leg >= Math.max(2 * f.min, 0.5 * nk) && (f.dist <= numGet('auLeg') || s.leg * 50 > s.ei * 100)) { const q = Math.min(nk, s.leg); s.leg -= q; P.set(f.k, { u: 't1', n: q, f }); continue; } }
       const hc = auHotCap(f), hl = Math.ceil(hc / 50); if (hc && f.near && s.leg >= hl && hl >= 2 * f.min) { s.leg -= hl; P.set(f.k, { u: 't1', n: hl, f }); continue; }   // v25.04: arti ir legionieriai stovi – pilnas būrys iš jų, EI lieka tolimiems
       if (s.ei >= n || s.ei >= f.min) {   // v24.51: mažiau nei reikia – maišai bus pilni, tad siunčiam kiek yra (bent f.min)   // žinomas didelis kiekis – siunčiam, kiek turim (bent auMax)
         const n1 = f.known ? n : Math.min(n, Math.max(f.min, blind)), q = Math.min(n1, s.ei); s.ei -= q; const e = { u: 't5', n: q, f }; P.set(f.k, e); const nh = Math.max(n, Math.ceil(hc / 100)); if (n > n1) e.want = n; if (nh > n1) more.push([e, nh]); continue; }
       const nl = Math.min(3 * mx, Math.max(2 * f.min, Math.ceil(f.estL * 1.15 / 50))); if (f.near && s.leg >= 2 * f.min) { const q = Math.min(nl, s.leg); s.leg -= q; P.set(f.k, { u: 't1', n: q, f }); continue; }
-      short += Math.min(n, 3 * max); if (f.near) shortL += Math.min(nl, 2 * max);
+      miss += Math.min(Math.max(n, Math.ceil(hc / 100)), max); short += Math.min(n, 3 * max); if (f.near) shortL += Math.min(nl, 2 * max);
     }
-    for (const [e, n] of more) { const q = Math.min(n - e.n, s.ei); if (q > 0) { e.n += q; s.ei -= q; } }
-    return { plan: P, short, shortL, ei: s.ei, leg: s.leg };
+    for (const [e, n] of more) { const q = Math.min(n - e.n, s.ei); if (q > 0) { e.n += q; s.ei -= q; } miss += Math.max(0, Math.min(n, max) - e.n); }
+    return { plan: P, short, shortL, miss, ei: s.ei, leg: s.leg };
+  }
+  // v25.05 (tavo „tegul skriptas žiūri, jei reikia EI ir juos panaudos reiduose“ 2026-12-29): kiekvienas „Aukso“ planas įrašo, kiek EI trūko. Trūksta kelis kartus iš eilės IR esami EI dirba → tame kaime EI gaminami pirmiau.
+  function auMissNote(p, now) { const a = (vget('auMiss', []) || []).filter(e => now - e[0] < 6 * 3600000), l = a[a.length - 1]; if (l && now - l[0] < 5 * 60000) l[1] = Math.max(l[1], p.miss || 0); else a.push([now, p.miss || 0]); vset('auMiss', a.slice(-30)); }
+  function eiNeed(did = DID, now = Date.now()) {                            // 0 – nereikia; kitaip – kiek EI trūksta (mediana per 3 val.)
+    const lim = numGet('eiNeedN'); if (!lim || !auOn()) return 0; const a = (vgetOf(did, 'auMiss', []) || []).filter(e => now - e[0] < 3 * 3600000).map(e => e[1]).sort((x, y) => x - y); if (a.length < 2) return 0;
+    const m = a[Math.floor((a.length - 1) / 2)]; if (m < lim) return 0; const u = ((jget('utilHist', {}) || {})[did] || []).filter(x => now - x.t < 3 * 3600000 && x.e != null).map(x => x.e); return u.length && u.reduce((x, y) => x + y, 0) / u.length < numGet('eiNeedW') ? 0 : m;
   }
   function auReserve(home) {                                               // EI, kurių „Auksui“ reikės per artimiausią paleidimą – oazės ir „Nuolatiniai“ jų nepaima
     if (!auOn() || !goldOn() || !raidVilOn() || protNow() || !MILITARY_ROLES.includes(ROLE)) return 0; const x = vget('auOut', null); return x && Date.now() - x.ts < 45 * 60000 ? Math.min(home, x.short || 0) : 0;
@@ -8803,7 +8844,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   function auChore() {
     if (!auReady() || Date.now() < (vget('auNext', 0) || 0) || attackInMin() < 30) return false; const v = vget('xy', null); if (!v) return false; const now = Date.now(); vset('auNext', now + numGet('auEv') * (0.8 + 0.4 * Math.random()) * 60000);
     const C = auCands(v, now); if (!C.length && !vget('auHas', false)) return false;
-    const hold = eiHoldNow(), ei = Math.max(0, homeTroops(RE_EI) - (hold ? hold.n : 0)), leg = defHome() ? 0 : Math.floor(homeTroops(RE_LEGION) * 0.8), p = auPlan(C, ei, leg); if (!p.plan.size) { vset('auOut', { ts: now, short: p.short, shortL: p.shortL }); if (C.length) vset('auNext', now + rand(4, 7) * 60000); return false; }
+    const hold = eiHoldNow(), ei = Math.max(0, homeTroops(RE_EI) - (hold ? hold.n : 0)), leg = defHome() ? 0 : Math.floor(homeTroops(RE_LEGION) * 0.8), p = auPlan(C, ei, leg); auMissNote(p, now); if (!p.plan.size) { vset('auOut', { ts: now, short: p.short, shortL: p.shortL }); if (C.length) vset('auNext', now + rand(4, 7) * 60000); return false; }
     GM_setValue('auAvail', { ei, leg });
     // v24.89: pirma perskaitomos parinktų kaimų kortelės (patikrinta su 70 tikrų reidų: šviežios žinios – maišai pilni 63 %, 45 min. senumo – 52 % ir 41 % mažiau grobio)
     { const chk = jget('popChk', {}) || {}, L = [...p.plan.keys(), ...C.map(f => f.k).filter(k => !p.plan.has(k)).slice(0, 4)].filter(k => now - ((chk[k] || {}).ts || 0) > 4 * 60000).slice(0, 15);
@@ -8815,10 +8856,11 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     for (const sl of rows) {
       const t = T[sl.k] || {}; if (!sl.href || t.last === sl.href) continue; const ts = scSlotTs(sl.tt) || now, cost = ROM_COST[sl.u] || 400, cap = sl.n * (sl.u === 't1' ? 50 : 100), l = sl.lost ? sl.n * cost : sl.losses ? cost : 0, prev = Math.max(t.ts || 0, ...((((raids[sl.k] || {}).card || {}).a || []).filter(e => e[0] < ts - 60000).map(e => e[0])), 0);
       t.last = sl.href; t.s = (t.s || 0) + 1; t.g = (t.g || 0) + sl.loot; t.l = (t.l || 0) + l; t.ts = ts; t.max = Math.max((t.max || 0) * 0.9, sl.loot); nw++; sum += sl.loot;
-      const full = sl.bounty === 'full' || sl.loot >= 0.95 * cap, h = prev ? Math.max(0.25, (ts - prev) / 3600000) : 1, rt = Math.min(20000, sl.loot / h * (full ? 1.4 : 1)); t.rate = Math.round(t.base ? t.rate || 1000 : t.rate ? t.rate * 0.6 + rt * 0.4 : rt);   // buvo žinomas sankaupos kiekis – tai ne valandos greitis
-      { const r = raids[sl.k]; t.left = full ? Math.round(t.base ? Math.max(cap * 0.1, t.base - sl.loot) : cap * 0.5) : 0; t.base = 0; t.lts = ts; if (r) { fullNote(r, full && !sl.lost, ts); rch = true; } }   // žvalgyta 50 000, parnešta 10 000 → liko 40 000; nežinoma – bent pusė maišo
-      if (sl.lost) { t.off = now + 72 * 3600000; t.okTs = 0; t.run = 0; dead++; const r = raids[sl.k] || {}; r.offTs = now; raids[sl.k] = r; rch = true; }
-      else if (sl.losses) { t.run = (t.run || 0) + 1; t.okTs = now; if (t.run >= 2 && sl.loot < 5 * cost) { t.off = now + 24 * 3600000; t.run = 0; } } else { t.run = 0; t.okTs = now; }
+      const rP = plAdd(raids[sl.k] = raids[sl.k] || { good: 0, bad: 0 }, sl.loot, l, ts), pOk = plGood(rP, now); rch = true;   // v25.05
+      const full = (sl.bounty === 'full' && !sl.losses) || sl.loot >= 0.95 * cap, h = prev ? Math.max(0.25, (ts - prev) / 3600000) : 1, rt = Math.min(20000, sl.loot / h * (full ? 1.4 : 1)); t.rate = Math.round(t.base ? t.rate || 1000 : t.rate ? t.rate * 0.6 + rt * 0.4 : rt);   // buvo žinomas sankaupos kiekis – tai ne valandos greitis
+      { const r = raids[sl.k]; t.left = full ? Math.round(t.base ? Math.max(cap * 0.1, t.base - sl.loot) : cap * 0.5) : 0; if (sl.losses || sl.lost) { t.left = full ? t.left : 0; if (sl.n >= 10 && sl.loot < 0.8 * cap) { t.chk = ts; GM_setValue('repNext', Math.min(GM_getValue('repNext', 0) || 0, now + 60000)); } } t.base = 0; t.lts = ts; if (r) { fullNote(r, full && !sl.lost, ts); rch = true; } }   // žvalgyta 50 000, parnešta 10 000 → liko 40 000; nežinoma – bent pusė maišo
+      if (sl.lost) { t.off = now + (pOk ? 3 : 72) * 3600000; if (!pOk) t.okTs = 0; else rP.auWant = now; t.run = 0; dead++; const r = raids[sl.k] || {}; r.offTs = now; raids[sl.k] = r; rch = true; }
+      else if (sl.losses) { t.run = (t.run || 0) + 1; t.okTs = now; if (t.run >= 2 && sl.loot < 5 * cost && !pOk) { t.off = now + 24 * 3600000; t.run = 0; } } else { t.run = 0; t.okTs = now; }
       if (!t.kb) { const q = sl.loot / Math.max(1, cap); t.k = q < 0.3 ? Math.max(0.25, (t.k || 1) * 0.5) : full || q > 0.8 ? Math.min(1, (t.k || 1) * 1.5) : t.k || 1; } t.kb = 0;   // v24.89: tuščias maišas – kitas būrys perpus mažesnis ir vėliau; pilnas – atgal
       if (!sl.loot) { t.e = (t.e || 0) + 1; if (t.e >= 4) { t.off = now + 8 * 3600000; t.e = 0; t.rate = 0; } } else t.e = 0; T[sl.k] = t;
       const id = (sl.href.match(/id=([^&]+)/) || [])[1], num = repIdOf(sl.href); if (id && num && !ids.has(num) && now - ts < 30 * 3600000) { st.push({ id, ts, v: ownVillageName(), k: 'kaimai', loot: sl.loot, lost: l, bonus: 0, ...(l ? { pend: 1, h: sl.href } : {}) }); ids.add(num); }
@@ -8972,7 +9014,8 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const cost = ROM_COST[sl.u] || 400, l = sl.lost ? sl.n * cost : sl.losses ? cost : 0, h = sgTrip(Math.hypot(sl.x - v.x, sl.y - v.y), sl.u); nw++;
       t.last = sl.href; t.ts = now; t.s++; t.g += sl.loot; if (t.s > 12) { t.g *= 0.75; t.s *= 0.75; }
       G.a.push({ ts, k: sl.k, u: sl.u, n: sl.n, g: sl.loot, l, h: Math.round(h * 100) / 100 });
-      if (sl.lost) { t.off = now + 7 * 86400000; t.okTs = 0; t.n = 1; dead++; }
+      plAdd(raidsF[sl.k] = raidsF[sl.k] || { good: 0, bad: 0 }, sl.loot, l, ts); const pOk = plGood(raidsF[sl.k], now);   // v25.05
+      if (sl.lost) { t.off = now + (pOk ? 3 * 3600000 : 7 * 86400000); if (!pOk) t.okTs = 0; t.n = 1; dead++; }
       else {
         if (!sl.losses) t.okTs = now; t.e = sl.loot ? 0 : (t.e || 0) + 1;
         const cap = sl.n * (sl.u === 't1' ? 50 : 100), eq = Math.max(1, Math.round(cap / 100));   // būrys matuojamas EI (100 resursų)
@@ -9327,6 +9370,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
           back.push({ id: sl.id, listId: sl.listId || listId, x: sl.x, y: sl.y, active: true }); sl.reactivated = true;
           r.offWhy = null; r.yrun = 0; raids[k] = r;
           actLog(`Fermų sąrašas: ${k} – kiti jį plėšia be nuostolių (${hhmm(clean)}) – vėl įjungtas`);
+        } else if (/^(lost|loss)$/.test(r.offWhy || '') && r.offTs && plGood(r, now) && !scoutBarred(r, f || {}, now) && !(f && (plBlocked(f, now) || isMyAlly(f))) && (r.scoutRes === 1 && r.defTs > r.offTs ? !(r.defUnits > 0) : now - r.offTs > 12 * 3600000)) {   // v25.05: ten uždirbom daugiau, nei praradom – tik pauzė, ne išbraukimas
+          back.push({ id: sl.id, listId: sl.listId || listId, x: sl.x, y: sl.y, active: true }); sl.reactivated = true; r.offWhy = null; r.yrun = 0; raids[k] = r;
+          actLog(`Fermų sąrašas: ${k} – reidai ten pelningi (+${plNet(r, now)}) – vėl įjungtas`);
         }
       }
       jset('vlOffKeys', offKeys.filter(k => !back.some(b => b.x + '|' + b.y === k)));
@@ -9343,7 +9389,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       if (sl.disabled) continue;
       const k = sl.x + '|' + sl.y, r = raids[k] || {};
       if (sl.lost) { deact.push(sl); r.yrun = 0; r.offTs = now; r.offWhy = 'lost'; raids[k] = r; log(`Kaimų sąrašas: ${k} – mūšis pralaimėtas – išjungiu taikinį`); continue; }
-      if (sl.losses) { r.yrun = (r.yrun || 0) + 1; raids[k] = r; if (r.yrun >= VL_LOSS_RUN) { deact.push(sl); r.yrun = 0; r.offTs = now; r.offWhy = 'loss'; raids[k] = r; log(`Kaimų sąrašas: ${k} – ${VL_LOSS_RUN} reidai su nuostoliais – išjungiu taikinį`); } }
+      if (sl.losses) { r.yrun = (r.yrun || 0) + 1; raids[k] = r; if (r.yrun >= VL_LOSS_RUN && !plGood(r, now)) { deact.push(sl); r.yrun = 0; r.offTs = now; r.offWhy = 'loss'; raids[k] = r; log(`Kaimų sąrašas: ${k} – ${VL_LOSS_RUN} reidai su nuostoliais – išjungiu taikinį`); } }
       else if (r.yrun) { r.yrun = 0; raids[k] = r; }
     }
     jset('raids', raids);
@@ -9447,7 +9493,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const k = sl.x + '|' + sl.y, r = raids[k];
       if (!sl.losses) { if (r && r.slotLoss) { r.slotLoss = 0; raids[k] = r; } continue; }
       const rr = r || { good: 0, bad: 0 };
-      const rich = !sl.lost && (sl.full || (rr.lastRaidTs && now - rr.lastRaidTs < 6 * 3600000 && (rr.lastLoot || 0) >= HOT_MIN_LOOT));   // pelnas daug didesnis už žuvusių kainą – nestabdom
+      const rich = !sl.lost && (sl.full || (rr.lastRaidTs && now - rr.lastRaidTs < 6 * 3600000 && (rr.lastLoot || 0) >= HOT_MIN_LOOT) || plGood(rr, now));   // pelnas daug didesnis už žuvusių kainą – nestabdom
       if (rich) { rr.slotLoss = 0; raids[k] = rr; if (!rr.lastStrong || now - rr.lastStrong > 3600000) log(`Sąrašas „Kaimai“: ${k} – yra nuostolių, bet ${sl.full ? 'maišas pilnas/pusinis' : 'grobis ' + rr.lastLoot} – tęsiam`); continue; }
       if (rr.slotLossFor !== rr.last) { rr.slotLossFor = rr.last; rr.slotLoss = (rr.slotLoss || 0) + 1; }
       if ((sl.lost || rr.slotLoss >= VL_LOSS_RUN) && !(rr.block > now)) { rr.block = now + 3 * 3600000; rr.blockList = rr.block; rr.defTs = 0; rr.slotLoss = 0; log(`Sąrašas „Kaimai“: ${k} – ${sl.lost ? 'mūšis pralaimėtas' : VL_LOSS_RUN + ' siuntimai iš eilės su nuostoliais'}, sustabdyta iki naujos žvalgybos`); }
@@ -12462,7 +12508,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   function offUnits() {                                                  // ką šis OFF kaimas gali gaminti; null – nieko
     if (ROLE !== 'RESOURCE_START' || offPref() === 'off' || !(numGet('offTrainShare') > 0)) return null;
     if (Math.max(villPopOf(DID), villagePop() || 0) < numGet('offTrainPop')) return null;
-    const lv = vget('blv', {}) || {}, m = numGet('offMainPct') / 100, w = offPref() === 'ei' ? m : offPref() === 'leg' ? 1 - m : 0.5;
+    const lv = vget('blv', {}) || {}, m = numGet('offMainPct') / 100, w = offPref() === 'ei' ? m : offPref() === 'leg' ? 1 - m : eiNeed() ? m : 0.5;
     const bar = (lv[19] || 0) >= 1, ei = (lv[20] || 0) >= 1 && !!resDone().imperatoris;
     return (bar && w < 1) || (ei && w > 0) ? { bar: bar && w < 1, ei: ei && w > 0, w } : null;
   }
@@ -13081,6 +13127,10 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     } else if (ROLE === 'HAMMER' && !naNow && !offT) {                    // v23.38: HAMMER – kai eilė < pop/1000 val., gamina VISA porcija (ne po 2); pirma Kareivinės, po to Arklidė
       const qh = g => Math.max(0, ((vget('qEnd', {}) || {})[g] || 0) - Date.now()) / 3600000, cap = hCapH();
       const bLow = (lv[19] || 0) >= 1 && qh(19) < cap, sLow = (lv[20] || 0) >= 1 && done.imperatoris && qh(20) < cap;
+      // v25.05 (gyvai 2026-12-29 Xx: eilėje 365 legionieriai ir 0 EI, nors „Auksui“ trūko ~580 EI – Kareivinės visada pirmos suvalgydavo resursus)
+      const need = sLow && !underAttack() ? eiNeed() : 0, nE = need ? Math.floor(Math.min(...UCOST.t5.map((c, i) => num(document.getElementById('l' + (i + 1))) / c))) : 0; if (!need) vset('eiWait', 0);
+      if (need && nE >= 3) { vset('eiWait', 0); jset('trainPlan', { unit: 't5', label: `Imperatoriaus raitelių (reidams trūksta ~${need})`, share: 1, max: Math.max(5, need), hmBig: true }); startChore('train', '/build.php?gid=20'); return true; }
+      if (need && bLow) { const w = vget('eiWait', 0) || 0; if (!w) vset('eiWait', Date.now()); if (!w || Date.now() - w < 40 * 60000) { setStatus(`HAMMER: reidams trūksta ~${need} EI – kaupiu jiems resursus, legionieriai palauks`); return false; } if (Date.now() - w > 70 * 60000) vset('eiWait', 0); }
       if (bLow) { jset('trainPlan', { unit: 't1', label: 'legionierių (HAMMER – visa porcija)', share: 1, max: 1e6, hmBig: true }); startChore('train', '/build.php?gid=19'); }
       else if (sLow) { jset('trainPlan', { unit: 't5', label: 'Imperatoriaus raitelių (HAMMER – visa porcija)', share: 1, max: 1e6, hmBig: true }); startChore('train', '/build.php?gid=20'); }
       else { setStatus(`HAMMER: Kareivinių ${qh(19).toFixed(1)} val., Arklidės ${qh(20).toFixed(1)} val. – abi ≥ ${cap.toFixed(1)} val. (pagal gyventojus)`); return false; }
