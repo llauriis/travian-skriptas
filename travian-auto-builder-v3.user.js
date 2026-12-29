@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      25.03
+// @version      25.04
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '25.03';
+var AB_VER = '25.04';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -3496,7 +3496,7 @@ var AB_SKIP = (function () {
       setStatus('čia žaidi pats – skriptas nieko nedaro'); let act = Date.now(); ['mousemove', 'keydown', 'click', 'touchstart'].forEach(ev => document.addEventListener(ev, e => { if (e.isTrusted) act = Date.now(); }, { passive: true, capture: true }));
       return setInterval(() => { const x = sitV(); if (x.act ? Date.now() > (x.until || 0) + 3 * 60000 : OWN.get('enabled', false) && sitOwnOn() && (RAW.get(AVK, null) || {}).ownId && Date.now() - act > 20 * 60000) sitLeave('20 min. niekas nieko nedarė'); }, 30000);
     }
-    if (!OWN.get('enabled', false)) { setStatus('skriptas sustabdytas (STOP) – nieko nedarau'); return; }
+    if (!OWN.get('enabled', false) && !(v.st === 'grizta' && v.act)) { setStatus('skriptas sustabdytas (STOP) – nieko nedarau'); return; }   // v25.04 (gyvai 2026-12-29): „Grįžti“ mygtukas veikia ir sustabdžius
     if (v.st === 'eina') { v = sitPut({ st: 'ten' }); jset('navIdx', {}); vset('d2Visit', 0); GM_setValue('chore', ''); GM_setValue('pending', 'null'); actLog(`Atėjau pas ${SIT.name}`); }
     if (!v.facts) { let f = { slot: SIT.slot, pn: SIT.pn, tr: sitTribe() }; try { const q = await sitQ(); f = { ...f, uid: sitUid(), L: ((q.account || {}).sittings || []).map(x => [x.player.id, x.player.name, x.loggedIn]) }; } catch (e) { er(e); f.err = String(e && e.message).slice(0, 80); } v = sitPut({ facts: f }); }
     if (v.st === 'grizta') return sitReturn();
@@ -8663,9 +8663,11 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
   function auInfo(r, now) {                                                // { ok, rate (res./val.), max, last, min } – ar kaimas „aukso maišas“
     const a = ((r && r.card) || {}).a || [], w = a.filter(e => now - e[0] < AU_WIN), good = w.filter(e => (e[1] === 1 || (e[1] === 2 && e[2] >= 6000)) && e[2] > 0); if (!good.length) return null;
-    if (w.some(e => e[1] === 3) || (w[0][1] === 2 && w[0][2] < 6000)) return null;   // kažkas neseniai pralaimėjo ar paskutinis – su nuostoliais
+    // v25.04 (gyvai 2026-12-29: messi 87|6 – aljansas per 20 val. 25 reidai po ~9 000 be nuostolių, mūsų 61 legionierius parnešė pilną maišą 3 000, bet 1 žuvo → kaimas išbrauktas iš „Aukso“): vienas žuvęs nieko nereiškia, jei maišas pilnas
+    const cln = w.filter(e => e[1] === 1 && e[2] >= numGet('auMin')), hot = cln.some(e => now - e[0] < 3 * 3600000), b3 = w.filter(e => e[1] === 3)[0];
+    if ((b3 && cln.filter(e => e[0] > b3[0]).length < 2) || (w[0][1] === 2 && w[0][2] < 6000 && !(w[0][2] >= 2000 && w[0][3] && w[0][2] >= 0.95 * w[0][3]))) return null;
     const sum = good.reduce((x, e) => x + e[2], 0), max = Math.max(...good.map(e => e[2])), old = w[w.length - 1][0], span = Math.max(1, (now - old) / 3600000), full = w[0][3] > 0 && w[0][2] >= 0.95 * w[0][3], cl = good.filter(e => e[1] === 1 && e[3]).map(e => e[3]);
-    return { ok: max >= numGet('auMin') || sum >= 2 * numGet('auMin'), rate: Math.min(20000, sum / span), max, last: w[0][0], full, min: cl.length ? Math.min(...cl) : 0, n: good.length };
+    return { ok: max >= numGet('auMin') || sum >= 2 * numGet('auMin'), rate: Math.min(20000, sum / span), max, last: w[0][0], full, hot, hotTs: cln.length ? cln[0][0] : 0, min: cl.length ? Math.min(...cl) : 0, n: good.length };
   }
   const auHold = k => { if (!auMemo || Date.now() - auMemoT > 3000) { auMemo = auT(); auMemoT = Date.now(); } const t = auMemo[k]; return !!(auOn() && t && t.in && Date.now() - t.in < 3 * 3600000 && !((t.off || 0) > Date.now())); };   // šį kaimą plėšia „Auksas“ – kiti sąrašai nesikiša
   // v24.91 „RADINIAI“ (tavo pastaba 2026-12-27; gyvai: per 40 min. žvalgai rado 26 kaimus, 10 iš jų be gynėjų su ~119 000 resursų – į juos niekas neišėjo): žvalgytas kaimas be gynėjų su ≥ auScMin resursų
@@ -8675,11 +8677,15 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
   const scRich = (r, t, f, now) => { const s = scLeft(r, t, f, now); return s >= numGet('auScMin') ? s : 0; };
   function auKick() { for (const v of ownVillageList()) if (MILITARY_ROLES.includes(roleOf(v.did))) { GM_setValue('auNext@' + v.did, 0); GM_setValue('auFreshTs@' + v.did, 0); } }   // rastas turtingas kaimas – „Auksas“ iškart
+  // v25.04: pertrauka (4 tušti maišai – 8 val., 2 kartus po žuvusį – para) nebegalioja, kai PO mūsų reido kas nors švariai parnešė; pralaimėjus (okTs = 0) – galioja visada
+  const auOffVoid = (t, i, now) => !!(t && t.okTs && i && i.ok && i.hot && i.hotTs > (t.ts || 0) + 60000);
+  // v25.04 (318 tikrų aljanso reidų į 9 turtingiausius kaimus): 2 500 maišas vidutiniškai parneša 1 756, 5 000 – 3 022, 10 000 – 4 522. Todėl turtingam kaimui – būrys pagal geriausią grobį, kai karių yra
+  const auHotCap = f => f.i && f.i.hot && !f.known ? Math.min(100 * numGet('auMax'), Math.round(1.1 * f.i.max)) : 0;
   function auCands(v, now) {
     const raids = jget('raids', {}) || {}, T = auT(), bad = flBadSet(), D = numGet('auDist'), out = [];
     for (const f0 of Object.values(jget('farms', {}) || {})) {
-      const k = f0.x + '|' + f0.y, r = raids[k]; if (!r || (!r.card && !T[k] && !r.fullSc && !(r.stock >= numGet('auScMin')))) continue; const dist = Math.hypot(f0.x - v.x, f0.y - v.y), t = T[k] || {}; if (dist > Math.max(D, numGet('auFar')) || bad.has(k) || (t.off || 0) > now) continue;
-      const i = auInfo(r, now), own = t.okTs && now - t.okTs < 24 * 3600000 && t.rate > 0, stk = scLeft(r, t, f0, now), rich = stk >= numGet('auScMin'); if (!(i && i.ok) && !own && !(r.fullSc && stk >= 2 * numGet('auMin')) && !rich) continue;   // stk – v24.50: po pilnų maišų išžvalgytas tikras kiekis
+      const k = f0.x + '|' + f0.y, r = raids[k]; if (!r || (!r.card && !T[k] && !r.fullSc && !(r.stock >= numGet('auScMin')))) continue; const dist = Math.hypot(f0.x - v.x, f0.y - v.y), t = T[k] || {}; if (dist > Math.max(D, numGet('auFar')) || bad.has(k)) continue;
+      const i = auInfo(r, now); if ((t.off || 0) > now && !auOffVoid(t, i, now)) continue; const own = t.okTs && now - t.okTs < 24 * 3600000 && t.rate > 0, stk = scLeft(r, t, f0, now), rich = stk >= numGet('auScMin'); if (!(i && i.ok) && !own && !(r.fullSc && stk >= 2 * numGet('auMin')) && !rich) continue;   // stk – v24.50: po pilnų maišų išžvalgytas tikras kiekis
       const f = { ...f0, k, dist, pop: ((f0.hist || []).slice(-1)[0] || [0, 0])[1] }; if ((isNatar(f) && !RAID_NATARS) || isMyAlly(f) || /WW Village/i.test(f.name || '') || scoutBarred(r, f, now) || ((r.block || 0) > now && !(i && i.last > (r.offTs || 0)))) continue;
       if (rich && !(i && i.ok) && !own && (plBlocked(f, now) || f.pop < RAID_MIN_POP || (tagNorm(f.ally) && !r.card && !vlPassive({ ...f, ...farmStatus(f) }, now) && allyProtected(f)))) continue;   // v24.92: neaktyvus TOP aljanso narys – galima (32|0 su 9 217 vakar praleistas)
       const card = r.card && r.card.a[0], bad3 = card && card[1] === 3 && now - card[0] < 12 * 3600000; if (bad3) continue;
@@ -8694,8 +8700,9 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       const mx = f.known > 100 * max ? 1e5 : max, n = Math.min(mx, Math.max(f.min, Math.ceil(f.est * 1.15 / 100))); if (f.est < Math.max(400, f.min * 50)) { if (f.est >= 250) short += f.min; continue; }   // dar neprisikaupė
       { const nk = Math.min(3 * mx, Math.max(2 * f.min, Math.ceil(f.estL * 1.15 / 50)));   // v24.91: kiekis žinomas ir arti – legionieriai pirmi (EI lieka tolimiems); toliau – kai EI visko neišneštų
         if (f.known && f.near && f.dist != null && (f.dist <= numGet('auLeg') || s.ei < n) && s.leg >= Math.max(2 * f.min, 0.5 * nk) && (f.dist <= numGet('auLeg') || s.leg * 50 > s.ei * 100)) { const q = Math.min(nk, s.leg); s.leg -= q; P.set(f.k, { u: 't1', n: q, f }); continue; } }
+      const hc = auHotCap(f), hl = Math.ceil(hc / 50); if (hc && f.near && s.leg >= hl && hl >= 2 * f.min) { s.leg -= hl; P.set(f.k, { u: 't1', n: hl, f }); continue; }   // v25.04: arti ir legionieriai stovi – pilnas būrys iš jų, EI lieka tolimiems
       if (s.ei >= n || s.ei >= f.min) {   // v24.51: mažiau nei reikia – maišai bus pilni, tad siunčiam kiek yra (bent f.min)   // žinomas didelis kiekis – siunčiam, kiek turim (bent auMax)
-        const n1 = f.known ? n : Math.min(n, Math.max(f.min, blind)), q = Math.min(n1, s.ei); s.ei -= q; const e = { u: 't5', n: q, f }; P.set(f.k, e); if (n > n1) { e.want = n; more.push([e, n]); } continue; }
+        const n1 = f.known ? n : Math.min(n, Math.max(f.min, blind)), q = Math.min(n1, s.ei); s.ei -= q; const e = { u: 't5', n: q, f }; P.set(f.k, e); const nh = Math.max(n, Math.ceil(hc / 100)); if (n > n1) e.want = n; if (nh > n1) more.push([e, nh]); continue; }
       const nl = Math.min(3 * mx, Math.max(2 * f.min, Math.ceil(f.estL * 1.15 / 50))); if (f.near && s.leg >= 2 * f.min) { const q = Math.min(nl, s.leg); s.leg -= q; P.set(f.k, { u: 't1', n: q, f }); continue; }
       short += Math.min(n, 3 * max); if (f.near) shortL += Math.min(nl, 2 * max);
     }
