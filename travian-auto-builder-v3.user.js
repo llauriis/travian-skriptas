@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      25.09
+// @version      25.10
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '25.09';
+var AB_VER = '25.10';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -282,7 +282,7 @@ var AB_SKIP = (function () {
     cqRaidN: { d: 2, min: 0, max: 20, g: 'Užgrobimas', l: 'Pirmiau siūlyti, jei sėkmingai reidintas bent (k. per 24 val.)', h: 'žaidžiantys siūlomi tik silpni ir patys nepuolantys; 0 – žaidžiančių nesiūlyti' },
     cqOwnA: { d: 200, min: 0, max: 100000, g: 'Užgrobimas', l: 'Siūlomi kaimai – savininko puolimo taškų ne daugiau kaip', h: 'kas pats daug puola, tas turi armiją ir atsikariaus; Trz ir robidaster – 0, „Мухобойка“ – 1 391' },
     cqOwnP: { d: 60, min: 5, max: 300, g: 'Užgrobimas', l: 'Siūlomi kaimai – aktyvus savininkas ne didesnis kaip (% tavo gyventojų)', h: 'neaktyviam (neauga ir nepuola) – iki 2 kartų didesnis už tave' },
-    cqAutoN: { d: 3, min: 0, max: 10, g: 'Užgrobimas', l: 'Pats įtraukti reidinamus, neapsiginančius kaimus (daugiausia vienu metu)', h: 'nuo gyventojų ribos, ne „pavojingus“; žvalgo pats, bet puola tik paspaudus „Pulti“; 0 – neįtraukti' },
+    cqAutoN: { d: 5, min: 0, max: 20, g: 'Užgrobimas', l: 'Rodyti rastus reidinamus, neapsiginančius kaimus (daugiausia)', h: 'nuo gyventojų ribos, ne „pavojingus“; tik parodo ir atsiunčia žinutę – į eilę įtrauki pats; 0 – nerodyti' },
     cqSenD: { d: 20, min: 0, max: 400, g: 'Užgrobimas', l: 'Senatoriai ir armija – tik iš kaimų iki taikinio (laukelių)', h: 'toliau esantis pažymėtas kaimas neruošia ir nepuola; 0 – be ribos' },
     cqSenW: { d: 24, min: 0, max: 240, g: 'Užgrobimas', l: 'Laukti kitų pažymėtų kaimų senatorių iki (val.)', h: 'kad visi pultų vienas po kito ir lojalumas kristų greičiau; 0 – nelaukti' },
     cqSgH: { d: 24, min: 0, max: 240, g: 'Užgrobimas', l: 'Katapultas ir mūradaužius gaminti likus iki senatoriaus (val.)', h: 'tik HAMMER kaimuose arti taikinio; 0 – negaminti pačiam' },
@@ -3147,6 +3147,12 @@ var AB_SKIP = (function () {
     finally { try { await fetch(`/dorf1.php?newdid=${DID}`, { credentials: 'include' }); } catch (e) { er(e); } GM_setValue('cqLock', 0); cqBusy = false; }
     return true;
   }
+  //  kur žvalgai žuvo, daugiau nesiunčiami (tavo taisyklė 2026-12-28). „Iš naujo“ – vienas bandymas tavo sprendimu
+  function cqScDead(t, now = Date.now()) { const r = (jget('raids', {}) || {})[t.x + '|' + t.y]; return !!(r && r.scoutDead && now - (r.deadTs || 0) < 14 * 86400000 && (t.again || 0) <= (r.deadTs || 0)); }
+  function cqSpyStop(t, set, why, r) {
+    if (r) { const R = jget('raids', {}) || {}, k = t.x + '|' + t.y, st = R[k] = R[k] || { good: 0, bad: 0 }; st.bad = st.bad || 0; if (!(st.scoutDead && Math.abs((st.deadTs || 0) - r.ts) < 120000)) scDeadMark(st, k, r.ts); jset('raids', R); }
+    set({ st: 'sustabdyta', why, spy: null, spyN: 0, spyW: 0, sc: null, fit: null, plan: null }); cqSay(t, why, 'w'); cqAlert(t, why, 'spy');
+  }
   async function cqStep(t, set) {
     const now = Date.now();
     if (ownVillageList().some(v => v.x === t.x && v.y === t.y)) return cqWon(t, set);
@@ -3160,10 +3166,11 @@ var AB_SKIP = (function () {
       set({ ...i, popTs: now, st: 'zvalgo', why: '' }); return;
     }
     if (t.st === 'zvalgo') {
+      if (!t.spy && cqScDead(t)) return cqSpyStop(t, set, 'čia jau žuvo žvalgai – kaimas ginamas, nesiunčiu', null);
       if (!t.spy) { const V = await cqVillages(), s = await cqSpy(t, V); if (!s) { set({ why: 'nėra laisvų žvalgų – laukiu' }, 12); return; } set({ spy: s, why: '' }); cqUpd(t.id, q => { q.next = s.at + 90000; }); cqSay(t, `žvalgai (${s.n}) iš ${s.from}, bus ${hhmm(s.at)}`); return; }
       const r = (await cqReports('scouting', t, t.spy.at, t.spy.at + 120000)).pop();
-      if (!r || r.bad) { const n = (t.spyN || 0) + 1; if (!r && (t.spyW || 0) < 5) return set({ spyW: (t.spyW || 0) + 1 }, 2);
-        if (n >= 3) { set({ st: 'sustabdyta', why: r ? 'žvalgai žūsta – gynybos nematyti' : 'žvalgybos ataskaitos nerandu', spy: null, spyN: 0 }); cqAlert(t, 'žvalgyba nepavyko 3 kartus – sustabdyta', 'spy'); return; } return set({ spy: null, spyN: n, spyW: 0 }, 3); }
+      if (!r && (t.spyW || 0) < 8) return set({ spyW: (t.spyW || 0) + 1 }, 2);
+      if (!r || r.bad) return cqSpyStop(t, set, r ? 'žvalgai žuvo – kaimas ginamas, daugiau nesiunčiu' : 'žvalgybos ataskaitos neradau – antrą kartą nesiunčiu', r);
       const sc = { ts: r.ts, def: r.def, hero: r.hero, wall: r.wall != null ? r.wall : (t.sc && t.sc.wall != null ? t.sc.wall : 10), gid: r.gid || (r.wall != null ? 0 : (t.sc || {}).gid) || 0, lvl: r.lvl != null ? r.lvl : r.wall != null ? 0 : (t.sc && t.sc.after != null ? t.sc.after : null) };
       set({ sc, st: 'planas', spy: null, spyN: 0, spyW: 0, why: '' }); cqSay(t, `žvalgyba: gynėjų ${sc.def.reduce((a, q) => a + q[1], 0)}${sc.hero ? ' + karžygys' : ''}, siena ${sc.wall}${r.wall == null ? ' (spėjama)' : ''}, ${sc.lvl == null ? 'Rezidencija nežinoma' : sc.lvl ? `${CQ_ADM[sc.gid] || 'Rezidencija'} ${sc.lvl}` : 'Rezidencijos nėra'}`); return;
     }
@@ -3263,16 +3270,15 @@ var AB_SKIP = (function () {
   }
   const cqHrs = d => d / (3 * TROOP_SPEED);                                 // katapultų kelias val.
   const cqScore = (f, rk, me) => Math.min(f.pop, 700) / (1 + cqHrs(f.d)) * (1 - 0.5 * Math.min(1, rk.pop / Math.max(1, me))) * (tagNorm(f.ally) ? 0.8 : 1) * (f.idleOk || f.weak ? 1.25 : 1) * (f.arm.length || f.def > 0 ? 0.6 : 1);
-  function cqAuto(now = Date.now()) {                                       // išimtų ranka nebegrąžina; nebereidinamą 3 paras pats išima
+  function cqAuto(now = Date.now()) {                                       // v25.10 (tavo taisyklė 2026-12-30: į eilę įtraukia tik žaidėjas): rasti kaimai tik rodomi lange; į eilę ir žvalgyti skriptas pats nededa
     if (!cqOn() || now < (GM_getValue('cqAutoNx', 0) || 0)) return 0; GM_setValue('cqAutoNx', now + rand(25, 40) * 60000);
-    const max = numGet('cqAutoN'), R = jget('raids', {}) || {}, no = jget('cqNo', {}) || {}; let Q = cqQ(), ch = false;
-    Q = Q.filter(t => { if (!t.auto || cqGo(t) || CQ_END.includes(t.st)) return true; if (cqWeak(R[t.x + '|' + t.y], now)) { t.wkTs = now; ch = true; return true; } if (now - (t.wkTs || t.add || now) < 72 * 3600000) return true; ch = true; actLog(`UŽGROBIMAS: ${t.x}|${t.y} jau 3 paras niekas nereidina – išimtas iš eilės`, 'b'); return false; });
-    if (ch) jset('cqQ', Q); let left = Math.min(max - Q.filter(t => t.auto && !CQ_END.includes(t.st)).length, 20 - Q.length), n = 0; if (left < 1) return 0;
-    const S = ownVillageList().filter(v => v.x != null && +cqV()[v.did]), PM = cqPopMin();
-    for (const f of cqSuggest(200)) { if (left < 1) break; const k = f.x + '|' + f.y; if (!f.weak || f.pop < PM || f.risk.k === 'pavojinga' || no[k] || (S.length && !S.some(v => cqIn(v, f)))) continue;
-      try { const t = cqAdd(k); cqUpd(t.id, q => { q.auto = 1; q.wkTs = now; }); cqAlert({ ...t, name: f.name }, `radau: ${f.player}, ${f.pop} gyv., per parą reidintas ${f.weak.n} k. be nuostolių – žvalgysiu`, 'rado'); left--; n++; } catch (e) { er(e); } }
-    return n;
+    const max = numGet('cqAutoN'), no = jget('cqNo', {}) || {}, S = ownVillageList().filter(v => v.x != null && +cqV()[v.did]), PM = cqPopMin(), was = jget('cqFound', []) || [], out = [];
+    if (max) for (const f of cqSuggest(200)) { if (out.length >= max) break; const k = f.x + '|' + f.y; if (!f.weak || f.pop < PM || f.risk.k === 'pavojinga' || no[k] || (S.length && !S.some(v => cqIn(v, f)))) continue;
+      out.push({ x: f.x, y: f.y, name: f.name, player: f.player, uid: f.uid, ally: f.ally, pop: f.pop, d: f.d, n: f.weak.n, got: f.weak.got, last: f.weak.last });
+      if (!was.some(q => q.x === f.x && q.y === f.y)) alertPush('cq', `Radau galimą užgrobti: ${f.name || ''} ${k}, ${f.player}, ${f.pop} gyv., per parą reidintas ${f.weak.n} k. be nuostolių. Patikrink ir, jei tinka, įtrauk į eilę`, 'rado' + k, 24 * 60); }
+    jset('cqFound', out); return out.length;
   }
+  const cqFoundL = () => { const Q = new Set(cqQ().map(t => t.x + '|' + t.y)), no = jget('cqNo', {}) || {}; return (jget('cqFound', []) || []).filter(f => !Q.has(f.x + '|' + f.y) && !no[f.x + '|' + f.y]).slice(0, numGet('cqAutoN')); };
   let cqLvBusy = false;
   async function cqLiveTick() {
     const now = Date.now(); if (cqLvBusy || SIT || lobbyHost || !enabled() || inPause() || onBreakNow() || waveBusy() || now < (GM_getValue('cqLvNext', 0) || 0) || !(cqOn() || Object.keys(cqV()).length || now - (GM_getValue('cqSugTs', 0) || 0) < 86400000)) return;
@@ -3311,7 +3317,7 @@ var AB_SKIP = (function () {
   function cqPool() {                                                      // visi galimi kaimai (be savininko jėgos patikros)
     const own = ownVillageList().filter(v => v.x != null), F = Object.values(jget('farms', {}) || {}), by = {}, R = jget('raids', {}) || {}, q = new Set(cqQ().map(t => t.x + '|' + t.y)), PM = cqPopMin(), P = v => (((v.hist || []).slice(-1)[0]) || [0, 0])[1] || 0, me = cqMe(); if (!own.length) return [];
     for (const f of F) if (f.uid) (by[f.uid] = by[f.uid] || []).push(f); const near = numGet('cqPop') > 0 ? PM : Math.min(PM, 200);
-    return F.filter(f => f.uid && f.x != null && by[f.uid].length > 1 && !isNatar(f) && !q.has(f.x + '|' + f.y) && !isMyAlly(f)).map(f => ({ f, pop: P(f), d: Math.min(...own.map(o => Math.hypot(o.x - f.x, o.y - f.y))) }))
+    return F.filter(f => f.uid && f.x != null && by[f.uid].length > 1 && !isNatar(f) && !q.has(f.x + '|' + f.y) && !isMyAlly(f) && !cqScDead(f)).map(f => ({ f, pop: P(f), d: Math.min(...own.map(o => Math.hypot(o.x - f.x, o.y - f.y))) }))
       .filter(o => o.d <= numGet('cqRange') && o.pop >= (cqHrs(o.d) <= 1.25 ? near : PM) && !(o.f.cap === 1 || (o.f.cap == null && by[o.f.uid].every(v => P(v) <= o.pop))))   // sostinės užimti negalima; arti tinka ir mažesni
       .map(({ f, pop, d }) => { const r = R[f.x + '|' + f.y] || {}, V = by[f.uid], idle = cqIdle(f.uid, V), st = farmStatus(f).st; return { x: f.x, y: f.y, uid: f.uid, ally: f.ally, name: f.name, player: f.player, pop, d, st, idle, idleOk: st === 'NEAKTYVUS' && cqIdleOk(idle), weak: cqWeak(r), arm: V.filter(v => v !== f && cqArmed(R[v.x + '|' + v.y])).map(v => v.x + '|' + v.y), vils: V.length, sum: V.reduce((a, v) => a + P(v), 0), def: r.def }; })
       .sort((a, b) => a.sum / Math.max(1, me) + cqHrs(a.d) / 3 - b.sum / Math.max(1, me) - cqHrs(b.d) / 3);
@@ -3403,9 +3409,10 @@ var AB_SKIP = (function () {
         <div style="color:#666;margin:4px 0">Į naują kaimą niekas neišeina be tavo „Pulti“. Toliau į tą patį kaimą skriptas puola pats, kol jis tampa tavo. Naršyklė turi veikti.</div>
         <div style="margin:6px 0;padding:6px;background:#f3eee0;border-radius:4px">Kaimas (x|y) <input data-xy size="9" placeholder="90|6" style="${inp}"> ${sel('data-m0', 'auto')} <button data-add style="${B}#a33">+ Į eilę</button></div>
         <div style="color:#a33;min-height:14px">${esc(msg)}</div>
-        ${Q.length ? Q.map((t, i) => { const p = t.plan, end = CQ_END.includes(t.st); return `<div data-i="${i}" style="border-top:1px solid #dcc;padding:6px 0"><b>${i + 1}. ${esc(t.name || '?')}</b> (${t.x}|${t.y}) ${esc(t.player || '')}${cqPopNow(t) ? ', ' + cqPopNow(t) + ' gyv.' : ''} – <b style="color:${t.st === 'laukia' ? '#a33' : t.st === 'paimta' ? '#080' : '#245'}">${t.off ? 'pristabdyta' : !end && t.st !== 'nauja' && cqSmall(t) ? `stebima, laukiu ${cqPopMin()} gyv.` : CQ_ST[t.st] || t.st}</b>${t.auto ? ' <span style="color:#888">(rado skriptas)</span>' : ''}${t.strike ? `, smūgių ${t.strike}` : ''}${t.loy != null ? `, lojalumas ${t.loy}` : ''}
+        ${Q.length ? Q.map((t, i) => { const p = t.plan, end = CQ_END.includes(t.st); return `<div data-i="${i}" style="border-top:1px solid #dcc;padding:6px 0"><b>${i + 1}. ${esc(t.name || '?')}</b> (${t.x}|${t.y}) ${esc(t.player || '')}${cqPopNow(t) ? ', ' + cqPopNow(t) + ' gyv.' : ''} – <b style="color:${t.st === 'laukia' ? '#a33' : t.st === 'paimta' ? '#080' : '#245'}">${t.off ? 'pristabdyta' : !end && t.st !== 'nauja' && cqSmall(t) ? `stebima, laukiu ${cqPopMin()} gyv.` : CQ_ST[t.st] || t.st}</b>${t.strike ? `, smūgių ${t.strike}` : ''}${t.loy != null ? `, lojalumas ${t.loy}` : ''}
           ${end ? '' : (() => { const k = cqRisk(t); return `<div>Po užėmimo: <b style="color:${k.c}">${k.k}</b>${k.w.length ? ` <span style="color:#777">– ${esc(k.w.join('; '))}</span>` : ''}</div>`; })()}${t.why ? `<div style="color:#a63">${esc(t.why)}</div>` : ''}${p && p.legs && p.legs.length && !end ? `<div style="color:#555;white-space:pre-line">${esc(cqSum(p))}\n${esc(cqTxt(p))}</div>` : ''}
           <div>${end ? '' : sel('data-mode', t.mode)} ${t.st === 'laukia' && !t.off ? `<button data-go style="${B}#a33;font-weight:bold">PULTI</button>` : ''}${end ? (t.st !== 'paimta' ? `<button data-again style="${B}#357">Iš naujo</button>` : '') : `<button data-off style="${B}#777">${t.off ? 'Tęsti' : 'Stabdyti'}</button>`}${i ? `<button data-up style="${B}#357">↑</button>` : ''}<button data-del style="${B}#999">Išimti</button></div></div>`; }).join('') : '<div style="color:#777">Eilė tuščia.</div>'}
+        ${(() => { const L = cqFoundL(); return L.length ? `<div data-found style="margin-top:8px;border-top:2px solid #dcc;padding-top:6px"><b>Rasti reidinami, neapsiginantys kaimai</b> <span style="color:#666">– patikrink ir įtrauk pats</span>${L.map(f => { const k = cqRisk(f); return `<div style="border-top:1px solid #eee;padding:4px 0"><b>${esc(f.name)}</b> (${f.x}|${f.y}) ${esc(f.player)}, ${f.pop} gyv., ${f.d.toFixed(0)} lauk. – per parą reidintas ${f.n} k. be nuostolių (grobis ${f.got}, paskutinis ${hhmm(f.last)}) <b style="color:${k.c}">${k.k}</b>${k.w.length ? `<div style="color:#777">${esc(k.w.join('; '))}</div>` : ''}<div><button data-sadd="${f.x}|${f.y}" style="${B}#a33">+ Į eilę</button><button data-fno="${f.x}|${f.y}" style="${B}#999">Netinka</button></div></div>`; }).join('')}</div>` : ''; })()}
         <div style="margin-top:8px;border-top:2px solid #dcc;padding-top:6px"><button data-sug style="${B}#357">${sug ? 'Slėpti siūlymus' : 'Siūlomi kaimai'}</button></div>
         <div data-cqf style="margin:4px 0">Ieškoti iki <input data-cqr type="number" min="1" max="200" value="${numGet('cqRange')}" style="width:52px;${inp}"> laukelių nuo mano kaimų · žaidėjas neauga bent <input data-cqi type="number" min="1" max="7" value="${numGet('cqIdleD')}" style="width:42px;${inp}"> d. · žaidžiantys – tik silpni ir nepuolantys; pirmesni, jei per 24 val. reidinti bent <input data-cqn type="number" min="0" max="20" value="${numGet('cqRaidN')}" style="width:42px;${inp}"> k. ir neapsigina (0 – aktyvių nesiūlyti)</div>
         ${sug ? (() => { const L = cqSuggest(); return L.length ? L.map(f => `<div style="border-top:1px solid #eee;padding:3px 0"><button data-sadd="${f.x}|${f.y}" style="${B}#a33">+ Į eilę</button> <b>${esc(f.name)}</b> (${f.x}|${f.y}) ${esc(f.player)} – ${f.pop} gyv., ${f.d.toFixed(0)} lauk. (kariai su katapultomis eis ~${(f.d / (3 * TROOP_SPEED)).toFixed(1)} val.), ${f.idleOk ? `visas žaidėjas neauga ${f.idle.d >= 1 ? Math.floor(f.idle.d + 0.1) + ' d.' : '< 1 d.'}${f.idle.ts ? `, patikrinta ${hhmm(f.idle.ts)}` : ', šiandien dar netikrinta'}` : '<b style="color:#a60">žaidėjas žaidžia</b>'}, savininkas iš viso ${f.rk.pop} gyv., puolimo taškų <b>${f.rk.att}</b>, karžygys ${f.rk.hl} lygio${f.weak ? `, reidintas ${f.weak.n} k. be nuostolių (grobis ${f.weak.got}, paskutinis ${hhmm(f.weak.last)})` : ''}${f.def > 0 ? ', matyta gynėjų' : f.def === 0 ? ', be gynėjų' : ''} <b style="color:${f.risk.c}">${f.risk.k}</b>${f.risk.w.length ? `<div style="color:#777">${esc(f.risk.w.join('; '))}</div>` : ''}</div>`).join('') : `<div style="color:#777">Tinkamų kaimų nuo ${cqPopMin()} gyventojų iki ${numGet('cqRange')} laukelių nerasta. Atstumą keisk viršuje, gyventojus – Nustatymuose.</div>`; })() + (() => { const p = cqPool(), n = p.filter(f => !cqRk(f.uid)).length, b = p.filter(f => cqRk(f.uid) && cqStrong(cqRk(f.uid), f.idleOk)).length; return `<div style="color:#777;margin-top:4px">Atmesta, nes savininkas per stiprus: ${b}${n ? `. Dar tikrinama: ${n}` : ''}</div>`; })() + `<div style="color:#777;margin-top:4px">${esc(cqWhyTxt(cqWhy()))}</div>` : ''}
@@ -3416,11 +3423,12 @@ var AB_SKIP = (function () {
       $('[data-x]').onclick = () => box.remove(); $('[data-on]').onclick = () => run(() => { GM_setValue('cqOn', !cqOn()); actLog('Nustatymas: Užgrobimas ' + (cqOn() ? 'ĮJUNGTA' : 'IŠJUNGTA')); }); $('[data-night]').onclick = () => run(() => { GM_setValue('cqNight', !cqNight()); });
       $('[data-add]').onclick = () => run(() => { const t = cqAdd($('[data-xy]').value, $('[data-m0]').value); return `${t.x}|${t.y} eilėje${cqOn() ? '' : ' – įjunk „Užgrobimas“, kad skriptas pradėtų'}`; }); $('[data-sug]').onclick = () => run(() => { sug = !sug; if (sug && !box.dataset.rmbg) { GM_setValue('cqSugTs', Date.now()); cqRanks(cqPool().slice(0, 60).map(f => f.uid)).then(n => { if (n && document.getElementById('abCq')) paint(); }).catch(er); } });
       for (const [q, k] of [['[data-cqr]', 'cqRange'], ['[data-cqi]', 'cqIdleD'], ['[data-cqn]', 'cqRaidN']]) $(q).onchange = e => run(() => { const n = Math.round(+e.target.value), D = NUM_DEF[k]; if (!(n >= D.min && n <= D.max)) throw new Error(`Įrašyk nuo ${D.min} iki ${D.max}`); GM_setValue('set_' + k, n); GM_setValue('cqSugTs', Date.now()); GM_setValue('cqLvNext', 0); return k === 'cqRange' ? `Ieškosiu iki ${n} laukelių` : k === 'cqRaidN' ? (n ? `Aktyvius siūlysiu, jei reidinti bent ${n} k.` : 'Aktyvių nesiūlysiu') : `Žaidėjas turi neaugti bent ${n} d.`; });
+      box.querySelectorAll('[data-fno]').forEach(b => { b.onclick = () => run(() => { const N = jget('cqNo', {}) || {}; N[b.dataset.fno] = Date.now(); jset('cqNo', N); return b.dataset.fno + ' daugiau nerodysiu'; }); });
       box.querySelectorAll('[data-sadd]').forEach(b => { b.onclick = () => run(() => { cqAdd(b.dataset.sadd); return b.dataset.sadd + ' eilėje'; }); });
       box.querySelectorAll('[data-i]').forEach(r => { const t = Q[+r.dataset.i], on = (q, fn) => { const e = r.querySelector(q); if (e) e.onclick = () => run(fn); }, md = r.querySelector('[data-mode]'); if (md) md.onchange = () => run(() => { cqUpd(t.id, q => { q.mode = md.value; if (q.st === 'laukia' || q.st === 'stinga') { q.st = 'planas'; q.ok = 0; q.next = 0; } }); });
         on('[data-go]', () => { if (!abConfirm(`PULTI ir užgrobti?\n\n${t.name} (${t.x}|${t.y}), žaidėjas ${t.player}\n${cqSum(t.plan)}\n\n${cqTxt(t.plan)}\n\nToliau į šį kaimą skriptas puls pats, kol užims.`)) return ''; cqUpd(t.id, q => { q.ok = Date.now(); q.okD = q.plan.f.D; q.next = 0; }); cqSay(t, 'patvirtinta – PULTI'); return `${t.name}: patvirtinta${cqOn() ? '' : ' (užgrobimas IŠJUNGTAS!)'}`; });
         on('[data-off]', () => { cqUpd(t.id, q => { q.off = !q.off; q.next = 0; }); const a = wavesGet(), w = a.find(q => q.id === t.wid); if (!t.off && w && ['laukia', 'planuota'].includes(w.st)) { w.st = 'atšaukta'; w.note = 'užgrobimas pristabdytas'; wavesSet(a); cqUpd(t.id, q => { q.st = 'zvalgo'; q.spy = null; }); } });
-        on('[data-again]', () => { cqUpd(t.id, q => { Object.assign(q, { st: 'nauja', ok: 0, okD: null, spy: null, spyN: 0, spyW: 0, strike: 0, fail: 0, errN: 0, why: '', next: 0, off: false, wid: null, land: 0 }); }); });
+        on('[data-again]', () => { cqUpd(t.id, q => { Object.assign(q, { st: 'nauja', again: Date.now(), ok: 0, okD: null, spy: null, spyN: 0, spyW: 0, strike: 0, fail: 0, errN: 0, why: '', next: 0, off: false, wid: null, land: 0 }); }); });
         on('[data-up]', () => { const a = cqQ(), k = a.findIndex(q => q.id === t.id); if (k > 0) { [a[k - 1], a[k]] = [a[k], a[k - 1]]; jset('cqQ', a); } });
         on('[data-del]', () => { if (!CQ_END.includes(t.st) && !abConfirm(`Išimti ${t.name || ''} ${t.x}|${t.y} iš eilės?`)) return ''; const a = wavesGet(), w = a.find(q => q.id === t.wid); if (w && ['laukia', 'planuota'].includes(w.st)) { w.st = 'atšaukta'; w.note = 'išimta iš užgrobimo eilės'; wavesSet(a); } jset('cqQ', cqQ().filter(q => q.id !== t.id)); const N = jget('cqNo', {}) || {}; N[t.x + '|' + t.y] = Date.now(); jset('cqNo', N); }); });
       box.querySelectorAll('[data-sv]').forEach(r => { const did = r.dataset.sv, put = n => run(() => { const o = cqV(); if (n) o[did] = n; else delete o[did]; jset('senV', o); GM_setValue('senNext@' + did, 0); if (!n) { senDrop(did); } return n && !cqOn() ? 'pažymėta – įjunk „Užgrobimas“, kad skriptas pradėtų ruošti' : ''; }), c = r.querySelector('[data-sen]'), n = r.querySelector('[data-senn]'); c.onchange = () => put(c.checked ? 1 : 0); if (n) n.onchange = () => put(Math.max(1, Math.min(3, Math.round(+n.value) || 1))); });
@@ -3770,7 +3778,7 @@ var AB_SKIP = (function () {
           const at = Date.now() + pr.dur * 1000; oxSay(`${nm}: žvalgai (${n}) iš „${q.name}“, bus ${hhmm(at)}`); return oxSet({ st: 'zvalgo', spy: at, next: at + 90000 }); }
         oxBan(T, 12, 'nėra žvalgų'); return oxEnd(`${nm}: žaidėjo oazė, o laisvų žvalgų nėra – renkuosi kitą`, 'w');
       }
-      const r = (await cqReports('scouting', T, j.spy, j.spy + 120000)).pop(); if (!r || r.bad) { if (!r && (j.spyW || 0) < 4) { oxSet({ spyW: (j.spyW || 0) + 1 }); return nx(3); } oxBan(T, 24, 'gynėjų nematyti'); return oxEnd(`${nm}: gynėjų nepamačiau – renkuosi kitą`, 'w'); }
+      const r = (await cqReports('scouting', T, j.spy, j.spy + 120000)).pop(); if (!r || r.bad) { if (!r && (j.spyW || 0) < 4) { oxSet({ spyW: (j.spyW || 0) + 1 }); return nx(3); } oxBan(T, 24 * 14, r ? 'žvalgai žuvo' : 'žvalgybos ataskaitos neradau'); return oxEnd(`${nm}: ${r ? 'žvalgai žuvo' : 'žvalgybos ataskaitos neradau'} – daugiau ten nesiunčiu, renkuosi kitą`, 'w'); }
       oxSay(`${nm}: gynėjų ${r.def.reduce((a, q) => a + q[1], 0)}${r.hero ? ' + karžygys' : ''}`); return oxSet({ st: 'herojus', uid: t.uid, pl: t.player, def: r.def, dH: !!r.hero, hold: now, why: '', next: 0 });
     }
     if (j.st === 'herojus') {
@@ -4599,7 +4607,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   //  Abi naršyklės dalijasi tuo, ką IŠMOKO: grobis, nuostoliai, žvalgyba, kaimų augimas, kovų mokymasis, reidų planuotojas, statistika, žurnalas. Dirbanti kas ~15 min. (ir prieš atsijungdama)
   //  įrašo suspaustą kopiją po dualo kodu; kita ją sulieja. Taisyklė: kiekvieno taikinio galioja NAUJESNIS įrašas; ataskaitos sudedamos be dublikatų; bendri skaičiai – iš tos, kuri žaidė vėliausiai.
   const KW_DICT = ['raids', 'oaLossDB', 'oaLootDB', 'oaRate', 'oaRgSeen', 'eoSent', 'flSent', 'huntSeen', 'flBad', 'repDet', 'popChk', 'oaPx', 'vBorn', 'sgT', 'auT', 'ownNow', 'flUser', 'plBack', 'scGar', 'atkH'], KW_LIST = ['stats', 'trainLog', 'lossLog', 'actLog', 'oasisHist', 'oaLossTs', 'repSeen', 'auRepSeen', 'flDel'],
-    KW_ONE = ['auSeed', 'oxInfo', 'oxJ', 'oxHm', 'oxBad', 'oxLog', 'sitVils', 'sitNext', 'sitP', 'sitList', 'cqQ', 'cqNo', 'senV', 'oaLearn', 'oaGrow', 'oaRegrow', 'plDays', 'natHist', 'villStock', 'troopCnts', 'cpInfo', 'scoutsOutList', 'heroLand'], KW_VIL = ['auLog', 'sgLog', 'sgLim', 'rbLog', 'rbSh', 'rbIdle', 'offSpent', 'smithLv', 'researched', 'builtAt', 'blv'], KW_EVERY = 15;
+    KW_ONE = ['auSeed', 'oxInfo', 'oxJ', 'oxHm', 'oxBad', 'oxLog', 'sitVils', 'sitNext', 'sitP', 'sitList', 'cqQ', 'cqNo', 'cqFound', 'senV', 'oaLearn', 'oaGrow', 'oaRegrow', 'plDays', 'natHist', 'villStock', 'troopCnts', 'cpInfo', 'scoutsOutList', 'heroLand'], KW_VIL = ['auLog', 'sgLog', 'sgLim', 'rbLog', 'rbSh', 'rbIdle', 'offSpent', 'smithLv', 'researched', 'builtAt', 'blv'], KW_EVERY = 15;
   const kwStamp = (o, d = 0) => { const lim = Date.now() + 60000; if (typeof o === 'number') return o > 1.6e12 && o <= lim ? o : 0; if (!o || typeof o !== 'object' || d > 3) return 0; let m = 0; for (const k in o) { const t = kwStamp(o[k], d + 1); if (t > m) m = t; } return m; };
   const kwId = e => e && typeof e === 'object' ? (e.id != null ? 'i' + e.id : JSON.stringify([e.t || e.ts, e.d, e.s, e.k, e.v, e.x, e.y])) : String(e);
   const kwObj = x => x && typeof x === 'object' && !Array.isArray(x);
@@ -15557,6 +15565,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   addUI();
   try { updNote(); } catch (e) { er(e); }
   try { remoteInit(); } catch (e) { er(e); }                                   // v23.18: telefono pultas (veikia ir sustabdžius – kad galėtum paleisti iš telefono)
+  if (cqQ().some(t => t.auto)) jset('cqQ', cqQ().filter(t => !t.auto || cqGo(t)));   // v25.10: v25.09 pačio skripto įtraukti – iš eilės
   if (!GM_getValue('cqW2509', 0)) { try { GM_setValue('cqW2509', Date.now()); const c = GM_getValue('set_cqPop', null); if (c != null && c !== '' && +c < 450) GM_setValue('set_cqPop', 450); const a = cqQ(); if (a.some(t => t.off && cqSmall(t))) jset('cqQ', a.map(t => t.off && cqSmall(t) ? { ...t, off: false, next: 0 } : t)); } catch (e) { er(e); } }   // tavo žinutė 2026-12-30: „tuos kaimus paliekam, lai skriptas stebi“
   setInterval(() => { cqTick().then(r => r || oxTick()).catch(er); }, 20000);                     // v24.10: užgrobimas (IŠJUNGTA – nieko nedaro)
   if (!enabled()) offLoad = true;                                        // v24.31
