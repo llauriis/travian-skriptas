@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      25.07
+// @version      25.08
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '25.07';
+var AB_VER = '25.08';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -270,6 +270,7 @@ var AB_SKIP = (function () {
     supMaxDist: { d: 40, min: 5, max: 800, g: 'Ekonomika', l: 'Resursus tarp savo kaimų siųsti ne toliau kaip (laukelių)', h: 'tolimesni kaimai gyvena atskirai; tavo rankiniai siuntimai veikia visur' },
     vlLegDist: { d: 20, min: 3, max: 60, g: 'Kaimai', l: 'Legionieriai į kaimus – iki (laukelių)', h: 'toliau siunčiami tik EI' },
     bldFirstMin: { d: 30, min: 0, max: 600, g: 'Statybos', l: 'Statybų linija stovi ilgiau nei (min.) – pirma statyti, tada kariai', h: 'kariams resursų neimama, kol statybai užteks; 0 – išjungta' },
+    thMax: { d: 10, min: 1, max: 20, g: 'Statybos', l: 'Rotušė iki lygio (DEF ir OFF kaimai)', h: 'kuo aukštesnė, tuo trumpesnės šventės: 1 lygis – 12 val., 10 – 8:38; HAMMER kaimuose nestatoma' },
     hospDefLvl: { d: 5, min: 0, max: 20, g: 'Statybos', l: 'DEF kaimai – Ligoninė iki lygio', h: 'statoma plano gale, vietoj ketvirtos slėptuvės; 0 – nestatoma' },
     cqLoss: { d: 30, min: 5, max: 60, g: 'Užgrobimas', l: 'Didžiausi armijos nuostoliai smūgyje (%)', h: 'skaičiuojama daugiau – nepuola' },
     cqEsc: { d: 50, min: 0, max: 1000, g: 'Užgrobimas', l: 'Palyda prie katapultų ir senatorių (karių)', h: 'legionieriai arba imperionai' },
@@ -673,15 +674,14 @@ var AB_SKIP = (function () {
   // TAVO RIBOS pagal kaimo rolę (galioja ir naujame žaidime): pastatas keliamas ne aukščiau (0 – nestatomas). Planas, užpildai ir pigūs užpildai jų laikosi;
   // tavo „Statybų užsakymai“ – ne (jais gali pakelti ranka)
   const ROLE_CAPS = {
-    HAMMER: { SAWMILL: 0, BRICKYARD: 0, IRON_FOUNDRY: 0, EMBASSY: 0 },   // v21.68: Ambasada – tik resursiniuose (dev) kaimuose; off / hammer kaimuose neužimam vietos     // Hammer kaime gamybos bonus pastatų (be Malūno ir Kepyklos) nestatom – nei pagal planą, nei kaip užpildo
+    HAMMER: { TOWN_HALL: 0, SAWMILL: 0, BRICKYARD: 0, IRON_FOUNDRY: 0, EMBASSY: 0 },   // v21.68: Ambasada – tik resursiniuose (dev) kaimuose; off / hammer kaimuose neužimam vietos     // Hammer kaime gamybos bonus pastatų (be Malūno ir Kepyklos) nestatom – nei pagal planą, nei kaip užpildo
     // v22.04: GALUTINIS DEF kaimas pagal vartotoją (2026-11-24 19:51); niekas (planas, užpildai, „pilnas“ taisyklės) aukščiau nekelia. Gyvenamasis – RES_MAIN_MAX (11)
-    RESOURCE: { WAREHOUSE: 19, GRANARY: 19, SMITHY: 10, HERO_MANSION: oxOn() ? 15 : 10, EMBASSY: 1, BARRACKS: 10, ACADEMY: hospDef > 0 ? 15 : 10, HOSPITAL: hospDef, RALLY: 10, TOWN_HALL: 10, RESIDENCE: 10, MARKET: 17, WALL: 13,   // v22.37: Kalvė 10 (legionieriai tobulinami iki 10); v22.35: pagal kaimą A – Turgus 17, Siena 13, Gyvenamasis 12
+    RESOURCE: { WAREHOUSE: 19, GRANARY: 19, SMITHY: 10, HERO_MANSION: oxOn() ? 15 : 10, EMBASSY: 1, BARRACKS: 10, ACADEMY: hospDef > 0 ? 15 : 10, HOSPITAL: hospDef, RALLY: 10, RESIDENCE: 10, MARKET: 17, WALL: 13,   // v22.37: Kalvė 10 (legionieriai tobulinami iki 10); v22.35: pagal kaimą A – Turgus 17, Siena 13, Gyvenamasis 12
                 SAWMILL: 5, BRICKYARD: 5, IRON_FOUNDRY: 5, GRAIN_MILL: 5, BAKERY: 5, STABLE: 0, WORKSHOP: 0, PALACE: 0, TRADE_OFFICE: 0, HORSE_TROUGH: 0 },
-    RESOURCE_START: { EMBASSY: 0, STABLE: 7, SMITHY: 5, HORSE_TROUGH: 0, ACADEMY: 15, WALL: 15, RALLY: 10, TOWN_HALL: 1, BARRACKS: 10, MARKET: 15 },
+    RESOURCE_START: { EMBASSY: 0, STABLE: 7, SMITHY: 5, HORSE_TROUGH: 0, ACADEMY: 15, WALL: 15, RALLY: 10, BARRACKS: 10, MARKET: 15 },
   };
-  // v22.49: Rotušė VISUOSE kaimuose – ne aukščiau TOWN_HALL_MAX (vartotojo nurodymas 2026-12-01). Ranka užsakyti lygiai („Statybų užsakymai“) – nepaliesti
-  const TOWN_HALL_MAX = 1;
-  const roleCap = b => { if (SCOUT_VIL && (b === 'SMITHY' || b === 'STABLE')) return 99; const c0 = b ? (ROLE_CAPS[ROLE] || {})[b] : undefined, c = c0 === undefined ? 99 : c0; return b === 'TOWN_HALL' ? Math.min(c, TOWN_HALL_MAX) : c; };
+  // v25.08 (vartotojo nurodymas 2026-12-30): Rotušė DEF ir OFF kaimuose iki „thMax“ (10) – plane po Turgaus 15 ir Rezidencijos 10; 1 lygis – kaip anksčiau. HAMMER – nestatoma (trūksta vietos), jau stovinti lieka. (Nuo 2026-12-01 riba buvo 1.) Ranka užsakyti lygiai – nepaliesti
+  const roleCap = b => { if (SCOUT_VIL && (b === 'SMITHY' || b === 'STABLE')) return 99; const c0 = b ? (ROLE_CAPS[ROLE] || {})[b] : undefined, c = c0 === undefined ? 99 : c0; return b === 'TOWN_HALL' ? Math.min(c, numGet('thMax')) : c; };
   const gidCap = gid => roleCap(Object.keys(B).find(k => B[k].gid === gid));
   // Grūdų laukai (1 kaime): kai yra resursų perteklius (sandėlis ≥ CROP_SURPLUS_FILL) ir laukų eilė neturi kito darbo – po truputį keliamas žemiausias
   const CROP_SURPLUS_ROLES = ['RESOURCE_START'], CROP_SURPLUS_FILL = 0.6, CROP_SURPLUS_MAX = 10;
@@ -705,7 +705,7 @@ var AB_SKIP = (function () {
     { b: 'MAIN', l: 20 },
     { f: 10 },
     { b: 'SAWMILL', l: 5, gate: [1] }, { b: 'BRICKYARD', l: 5, gate: [2] }, { b: 'IRON_FOUNDRY', l: 5, gate: [3] }, { f: 10, only: [4], count: 1, needs: [[8, 5]] }, { b: 'BAKERY', l: 5, gate: [4], needs: [[8, 5], [15, 5]] },
-    { b: 'MARKET', l: 15 }, { b: 'STABLE', l: 10 },
+    { b: 'MARKET', l: 15 }, { b: 'STABLE', l: 10 }, { b: 'TOWN_HALL', l: 10 },
     // karinis kaimas: raitelių bazė
     { b: 'SMITHY', l: 10 }, { b: 'RALLY', l: 10 }, { b: 'STABLE', l: 20 }, { b: 'HORSE_TROUGH', l: 10 }, { b: 'ACADEMY', l: 15 }, { b: 'HORSE_TROUGH', l: 20 },
     { b: 'WAREHOUSE', l: 20 }, { b: 'GRANARY', l: 20 }, { b: 'WALL', l: 20 }, { b: 'RALLY', l: 20 }, { b: 'ACADEMY', l: 20 },
@@ -864,10 +864,10 @@ var AB_SKIP = (function () {
     // Resursų bonus pastatai – kai atitinkamos žaliavos bent vienas laukas jau 10 (gate = laukų gid)
     { b: 'SAWMILL', l: 5, gate: [1] }, { b: 'BRICKYARD', l: 5, gate: [2] }, { b: 'IRON_FOUNDRY', l: 5, gate: [3] }, { f: 5, only: [4], count: 1 }, { b: 'GRAIN_MILL', l: 5, gate: [1, 2, 3] }, { f: 10, only: [4], count: 1, needs: [[8, 5]] }, { b: 'BAKERY', l: 5, gate: [4], needs: [[8, 5], [15, 5]] },
     { b: 'RALLY', l: 1 }, { b: 'BARRACKS', l: 3 }, { b: 'ACADEMY', l: 10 },            // Rotušės reikalavimai
-    { b: 'TOWN_HALL', l: 10 },                                                       // šventės – automatiškai
+    { b: 'TOWN_HALL', l: 1 },                                                        // šventės – automatiškai
     { b: 'MARKET', l: 15 },
     // 4 diena
-    { b: 'RESIDENCE', l: 10 },
+    { b: 'RESIDENCE', l: 10 }, { b: 'TOWN_HALL', l: 10 },
     // toliau: Siena, talpos. Gyvenamasis fermose – ne aukščiau 10 (RES_MAIN_MAX; nė vienam plano pastatui aukštesnio nereikia),
     // Kalvės ir Pretorijonų fermose nėra (gynybai – legionieriai)
     { b: 'WALL', l: 10 },
@@ -4274,7 +4274,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
         HC('oasisMin', 'Karžygys į oazes – nuo sveikatos (%)', 'mažiau – ilsisi', OASIS_MIN_HEALTH), HC('oasisKeep', 'Po kovos turi likti sveikatos (%)', 'prognozė su atsarga', OASIS_KEEP_HEALTH),
         HC('oasisMaxLoss', 'Didžiausias sveikatos nuostolis kovoje (%)', 'prognozuojamas', OASIS_MAX_LOSS), HC('advMin', 'Nuotykiai – nuo sveikatos (%)', '', HERO_MIN_HEALTH),
         HC('adv', 'Nuotykiai', 'karžygys eina į nuotykius', HERO_ADVENTURES, true), HC('clear', 'Karžygys valo gynėjus', 'eina su kariais į valymą', HERO_CLEAR, true)]).concat(['heroSwMin', 'heroShipMin', 'bagKeep', 'bagKeepPop'].map(N), [bH, bK].map(itemOf))],
-      ['Statybos', [bB, bNW, bRoiT, bRoi, bOr, bVs].map(itemOf).concat(['bldFirstMin', 'hospDefLvl'].map(N))],
+      ['Statybos', [bB, bNW, bRoiT, bRoi, bOr, bVs].map(itemOf).concat(['bldFirstMin', 'thMax', 'hospDefLvl'].map(N))],
       ['Pavadavimas', [bSiT, bSi].map(itemOf).concat(['sitGap', 'sitPerDay', 'sitMaxMin', 'sitNewPop', 'sitNewLvl'].map(N))],
       ['Dualas', [bDU, bDC, bDK].map(itemOf)],
       ['Skriptas', [bUp, bUpN, bDg, bRep].map(itemOf).concat([N('repHour')], [bRepN].map(itemOf))],
