@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      25.12
+// @version      25.13
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '25.12';
+var AB_VER = '25.13';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -501,7 +501,21 @@ var AB_SKIP = (function () {
   // Karžygio būrys – tik herojus + EI (greiti raiteliai); pėstininkai (legionieriai/imperionai) eina ATSKIRAI (legArmyChore), kad nelėtintų EI.
   const heroOasisOk = () => GM_getValue('heroPtsMode', HERO_FIGHT ? 'atack' : 'deff') === 'atack';
   const HERO_ARMY_INFANTRY = false;
-  const raidOasOn = () => GM_getValue('raidOas', true) !== false, raidVilOn = () => GM_getValue('raidVil', true) !== false;
+  // v25.13 (tavo prašymas 2026-12-31): VIENAS jungiklis – sustabdyti visus reidus ir žvalgybas (visi sąrašai, oazės, karžygys, pavieniai reidai, žvalgai, užgrobimo žvalgyba, oazių prijungimas). Tavo jungikliai lieka, kokie buvo.
+  //  Nestabdo: gynybos (išvedimas, gynėjai, žvalgų įgulos), nuotykių, „Bangų“ / „Operacijos“ ir jau pradėto užgrobimo.
+  const raidStop = () => !!(+GM_getValue('raidStop', 0) || 0);
+  const raidOasOn = () => !raidStop() && GM_getValue('raidOas', true) !== false, raidVilOn = () => !raidStop() && GM_getValue('raidVil', true) !== false;
+  const RAID_STOP_CH = ['flRun', 'flStart', 'vlRun', 'vlStart', 'vlPrep', 'vlFastRun', 'vlFastStart', 'scRun', 'scStart', 'sgRun', 'sgStart', 'auRun', 'auStart', 'eoScan', 'oasisSend', 'oasisConfirm', 'cageEquip', 'raidSend', 'raidConfirm'];
+  function raidStopHit() {                                                 // darbas jau pradėtas, kai paspaudei – neišsiunčiama
+    if (!raidStop()) return false; const c = GM_getValue('chore', ''); if (!RAID_STOP_CH.includes(c)) return false;
+    if (/^raid/.test(c)) { const t = jget('raidTarget', null); if (t && (t.reinf || /išvedimas/.test(t.name || ''))) return false; }
+    GM_setValue('chore', ''); actLog('Reidai ir žvalgyba sustabdyti – pradėtas siuntimas atšauktas', 'w'); return true;
+  }
+  function raidStopSet(stop) {
+    GM_setValue('raidStop', stop ? Date.now() : 0); GM_setValue('raidStopWarn', Date.now());
+    if (!stop) for (const v of ownVillageList()) for (const k of ['flNext', 'vlNext', 'vlFastNext', 'sgNext', 'scNext', 'auNext', 'raidNext', 'eoNext', 'eiOaNext', 'legArmyNext', 'raidPassTs']) GM_setValue(k + '@' + v.did, 0);
+    actLog(stop ? 'VISI reidai ir žvalgyba SUSTABDYTI – kelyje esantys kariai grįš, nauji nesiunčiami' : 'Reidai ir žvalgyba vėl vyksta', stop ? 'w' : 'b');
+  }
   // v23.50: „TURTINGI KAIMAI – PULTI VISADA“ (jungiklis Reiduose, numatyta IŠJ.): žvalgyba rado ≥ RICH_ANY_H val. vidutinio savo kaimo gamybos (≥ RICH_ANY_MIN) –
   //  puolama nepaisant aktyvumo, didesnės populiacijos ir TOP 10 aljanso (savo / konfed. / NAP / „nepulti“ – NIEKADA). Žvalgyba ≤ RICH_FRESH_H val. (senesnė – žvalgoma iš naujo).
   //  Su gynėjais – tik jei grobis ≥ 2× žuvusiųjų kaina; jei su grįžtančiais kariais žūtų ≥ RICH_WAIT_GAIN mažiau – laukiama iki RICH_WAIT_MIN min.
@@ -1214,7 +1228,7 @@ var AB_SKIP = (function () {
     return UTIL_NOTGT;
   }
   function utilSample() {
-    if (!MILITARY_ROLES.includes(ROLE)) return;
+    if (!MILITARY_ROLES.includes(ROLE) || raidStop()) return;               // sustabdyta tavo – savitaisa nieko „netaiso“
     const now = Date.now(), home = homeTroops(RE_LEGION), tc = (jget('troopCnts', {}) || {})[DID] || {}, tcOk = tc.ts && now - tc.ts < 6 * 3600000;
     const tot = Math.max(home, tcOk ? ((tc.c || {}).t1 || 0) : home);
     const eh = homeTroops(RE_EI), en = Math.max(eh, tcOk ? ((tc.c || {}).t5 || 0) : eh);
@@ -3144,7 +3158,7 @@ var AB_SKIP = (function () {
     if (!cqOn() || cqBusy || lobbyHost || !enabled() || waveBusy()) return false;
     { const dg = duoGate(); if (dg === true) return false; if (dg === null && inPause() && !cqNight()) return false; }
     const now = Date.now(); if (!force && ((GM_getValue('chore', '') && now - (GM_getValue('choreTs', 0) || 0) < 120000))) return false;
-    const L = cqQ().filter(q => !CQ_END.includes(q.st) && !q.off && (q.st === 'nauja' || !cqSmall(q) || now - (q.popTs || 0) > 8 * 3600000)); if (!L.length) return false;
+    const L = cqQ().filter(q => !CQ_END.includes(q.st) && !q.off && !(raidStop() && !cqGo(q)) && (q.st === 'nauja' || !cqSmall(q) || now - (q.popTs || 0) > 8 * 3600000)); if (!L.length) return false;
     const live = L.find(q => CQ_LIVE.includes(q.st) || (q.strike || 0) > 0), t = [live, ...L.filter(q => q !== live && (!live || !q.ok))].filter(Boolean).find(q => now >= (q.next || 0)); if (!t) return false;
     const lk = GM_getValue('cqLock', 0) || 0; if (now - lk < 90000) return false; GM_setValue('cqLock', now); cqBusy = true;
     const set = (o, min = 0) => cqUpd(t.id, q => { Object.assign(q, o); q.next = Date.now() + min * 60000; if (o.st) q.errN = 0; });
@@ -3812,6 +3826,7 @@ var AB_SKIP = (function () {
   async function oxTick(force) {
     if (!oxOn() || cqBusy || lobbyHost || !enabled() || waveBusy() || duoGate() === true || inPause()) return false; const now = Date.now(), j = oxJ();
     if (!force && GM_getValue('chore', '') && now - (GM_getValue('choreTs', 0) || 0) < 120000) return false;
+    if (raidStop() && !(j && ['smugis', 'grizta'].includes(j.st))) return false;
     if (j ? now < (j.next || 0) : now < (GM_getValue('oxIdle', 0) || 0)) return false; if (!j && wavesLive().some(p => (p.legs || []).some(l => !l.sent && l.troops && l.troops.t11) || (() => { const w = waveWindow(p); return w && w[0] - now < 10 * 60000 && w[1] > now; })())) return false;   // v24.74: stabdo tik bangos su karžygiu arba artimas siuntimas (anksčiau – bet koks laukiantis planas)
     if (now - (GM_getValue('cqLock', 0) || 0) < 90000) return false; GM_setValue('cqLock', now); cqBusy = true;
     try { await oxStepRun(); const k = oxJ(); if (k && k.errN) oxSet({ errN: 0 }); } catch (e) { const k = oxJ(); if (k) { const n = (k.errN || 0) + 1; oxSet({ errN: n, why: 'klaida: ' + e.message, next: Date.now() + Math.min(30, 4 * n) * 60000 }); actLog(`OAZĖ ${k.x || ''}|${k.y || ''}: ${e.message} – bandysiu vėliau`, 'w'); if (n >= 6) { if (k.x != null) oxBan(k, 24, e.message); alertPush('ox', 'sustojau: ' + e.message, 'oxerr', 120); oxEnd(''); } } else er(e); }
@@ -4192,6 +4207,7 @@ var AB_SKIP = (function () {
     const bHeal = mkT('Gydyti sužeistus (Ligoninė)', healOn, v => GM_setValue('healOn', v)), bSiege = mkT('HAMMER: mūradaužių ir katapultų išradimai', siegeOn, v => GM_setValue('siegeRes', v));
     const bCqT = mkT('Užgrobimas', cqOn, v => GM_setValue('cqOn', v)), bCqN = mkT('Užgrobimas ir naktį', cqNight, v => GM_setValue('cqNight', v)), bCq = mkL('Užgrobimas (eilė, senatoriai)', () => showCq());   // v24.10
     const bSiT = mkT('Kelti pavaduojamo žaidėjo kaimus', sitOn, sitSet), bSi = mkL('Pavadavimas (kaimai, apsilankymai)', () => showSit());   // v24.20
+    const bRX = mkT('VISI reidai ir žvalgyba', () => !raidStop(), v => raidStopSet(!v)); bRX.title = 'IŠJUNGUS – nesiunčiami jokie reidai ir žvalgai (nei į kaimus, nei į oazes). Kelyje esantys kariai grįžta. Gynyba, nuotykiai, „Bangos“ ir „Operacija“ veikia.';
     const bOxT = mkT('Oazių prijungimas', oxOn, v => GM_setValue('oxOn', v)), bOxP = mkT('Prijungti ir žaidėjų oazes (neaktyvių, silpnesnių)', oxPl, v => GM_setValue('oxPl', v)), bOxB = mkT('Po oazės karžygį grąžinti', oxBack, v => GM_setValue('oxBack', v)), bOx = mkL('Oazių prijungimas (sąrašas, eiga)', () => showOx());   // v24.30
     const bAuT = mkT('Auksas – kitų plėšiami turtingi kaimai', auOn, v => GM_setValue('auOn', v)), bAu = mkL('Auksas (kaimų sąrašas, grobis)', () => showAu());   // v24.40
     const bSgT = mkT('Nuolatiniai reidai', sgOn, v => GM_setValue('sgOn', v)), bSgL = mkL('Ar verta investuoti (skaičiuoklė)', () => showSg());
@@ -4281,7 +4297,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       ['Statybos', [T(bB, 'Statybos', 'build'), T(bNW, 'Dirbti naktį', 'moon'), T(bRoiT, 'Atsipirkimo planuotojas', 'build'), T(bSiT, 'Kelti pavaduojamo žaidėjo kaimus', 'home'), L(bSi), L(bOr), L(bVs), L(bRoi)]],
       ['Kariai', [T(bPN, 'Prieš naktį: visi resursai', 'moon'), T(bNA, 'Naktį kariai (HAMMER / OFF)', 'moon'), T(bD, 'Gynėjai reiduose', 'shield'), T(b7, 'Narvai', 'cage'), T(bHeal, 'Gydyti sužeistus (Ligoninė)', 'shield'), T(bSiege, 'HAMMER: mūradaužių ir katapultų išradimai', 'shield'),
         S(bSA, 'Kalvė', [['Išj', /auto IŠJUNGTA/i], ['Auto', /: AUTO/]]), L(b6, 'Kariai – nustatymai'), L(bWv), L(bOp), T(bCqT, 'Užgrobimas', 'coin'), T(bCqN, 'Užgrobimas ir naktį', 'moon'), L(bCq)]],
-      ['Reidai', [T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bAP, 'Pulti aktyvius', 'home'), T(bRb, 'Reidų planuotojas', 'coin'), T(bHu, 'Neaktyvių medžioklė', 'home'), L(bHuL, 'Ką tik nustoję žaisti'), T(bAuT, 'Auksas (turtingi kaimai)', 'coin'), L(bAu, 'Aukso kaimai'), T(bSgT, 'Nuolatiniai reidai', 'home'), L(bSgL, 'Ar verta investuoti'), T(bSm, 'Reidai pagal pilnumą', 'tree'), T(bGC, 'Aukso klubas', 'coin'),
+      ['Reidai', [T(bRX, 'Visi reidai ir žvalgyba', 'home'), T(bRO, 'Visi oazių reidai', 'tree'), T(bEO, 'Tuščios oazės', 'tree'), T(bRV, 'Kitų kaimai (fermos)', 'home'), T(bRA, 'Turtingi kaimai – pulti visada', 'coin'), T(bAP, 'Pulti aktyvius', 'home'), T(bRb, 'Reidų planuotojas', 'coin'), T(bHu, 'Neaktyvių medžioklė', 'home'), L(bHuL, 'Ką tik nustoję žaisti'), T(bAuT, 'Auksas (turtingi kaimai)', 'coin'), L(bAu, 'Aukso kaimai'), T(bSgT, 'Nuolatiniai reidai', 'home'), L(bSgL, 'Ar verta investuoti'), T(bSm, 'Reidai pagal pilnumą', 'tree'), T(bGC, 'Aukso klubas', 'coin'),
         S(b4, 'Herojus → oazės su gyvūnais', [['Išj', /: IŠJUNGTA/], ['Bandymas', /BANDYMAS/], ['Įj', /: ĮJUNGTA/]]), S(bVF, 'Fermų sąrašas', [['Atranka', /atranka/i], ['Pilnas 20–40 min.', /PILNAS/]]),
         L(bQty, 'Karių kiekiai reiduose'), L(b8), L(b9), L(bExp), L(bNo), L(bRs)]],
       ['Karžygys', [T(bOxT, 'Oazių prijungimas', 'tree'), T(bOxP, 'Prijungti ir žaidėjų oazes', 'home'), T(bOxB, 'Po oazės karžygį grąžinti', 'shield'), L(bOx), T(bHS, 'Šalmai treniruojant', 'shield'), S(bHP, 'Karžygio taškai', [['Atack', /ATACK/], ['Deff', /DEFF/]]), S(b2, 'Hero resursų gamyba', [['Rankinis', /RANKINIS/], ['Auto', /AUTO/]]), L(bH), L(bK)]],
@@ -4297,7 +4313,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     const HC = (f, l, h, d, bool) => ({ k: 'hc', f, label: l, h, d, bool });
     const EX = (f, l, h, d, opts) => ({ k: 'ex', f, label: l, h, d, opts });
     const SET_GROUPS = () => [
-      ['Reidai', [bRO, bEO, bRV, bRA, bAP, bRb, bHu, bGC, bVF, bSm].map(itemOf).concat([N('rbFloor'), N('oaFrR')]).concat([N('smartFill'),
+      ['Reidai', [bRX, bRO, bEO, bRV, bRA, bAP, bRb, bHu, bGC, bVF, bSm].map(itemOf).concat([N('rbFloor'), N('oaFrR')]).concat([N('smartFill'),
         Q('oaLegN', 'Oazei – legionierių', 'tuščia oazė (be gyvūnų); po 1 – žūsta', legSmall, Math.max(LEG_MIN_SMALL, legFloor())),
         Q('oaEiN', 'Oazei – EI', 'tolimesnės oazės', oaEiN, 1),
         Q('vlEiMin', '„Kaimai“ – EI (mažiausiai)', 'naujam taikiniui; toliau – pagal grobį', vlEiMin, VL_EI_MIN0),
@@ -4512,7 +4528,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   //  Nustatymai (rolės, jungikliai, užsakymai, kariai, reidai) – iš kitos dalies: mygtuku ir automatiškai pamainos pradžioje. Bangos / operacijos – NEkopijuojamos.
   const DUO_GAP_MIN = [20, 80], DUO_PUB_MIN = 5, DUO_STALE_MIN = 15;
   const DUO_GM = ['auOn', 'oxOn', 'oxPl', 'oxBack', 'sitOn', 'sitName', 'cqOn', 'cqNight', 'healOn', 'siegeRes', 'sgOn', 'rbOn', 'huntOn', 'ntfyTopic', 'repHour', 'offPref', 'roiPlan', 'smartTime', 'rep12', 'buildOn', 'cagesOn', 'cropBuyOn', 'defRaid', 'emptyRaid', 'goldClub', 'helmSwap', 'heroAutoRes', 'nightArmy', 'nightWork', 'offRecv', 'preNightOn', 'richAny', 'actRaid',
-    'smithAuto', 'trainOn', 'videoBoost', 'vlFull', 'raidOas', 'raidVil', 'heroResVil', 'heroPtsMode', 'oasisMode', 'mktMode', 'oasisLegMin', 'oaLegN', 'oaEiN', 'vlEiMin', 'vlLegMin', 'flEvMin', 'flEvMax', 'vlEvMin', 'vlEvMax', ...Object.keys(NUM_DEF).map(k => 'set_' + k)];   // v23.83: „Nustatymai“
+    'smithAuto', 'trainOn', 'videoBoost', 'vlFull', 'raidOas', 'raidVil', 'raidStop', 'heroResVil', 'heroPtsMode', 'oasisMode', 'mktMode', 'oasisLegMin', 'oaLegN', 'oaEiN', 'vlEiMin', 'vlLegMin', 'flEvMin', 'flEvMax', 'vlEvMin', 'vlEvMax', ...Object.keys(NUM_DEF).map(k => 'set_' + k)];   // v23.83: „Nustatymai“
   const DUO_JS = ['roleMap', 'trainCfg', 'orders', 'demoNo', 'noAttackTags', 'noAttackPlayers', 'friendTags', 'friendAids', 'mktCfg', 'heroCfg', 'expCfg', 'wvTpl', 'opTpl'];
   function duoPart() { return +GM_getValue('duoPart', 0) || 0; }
   function duoWeek() { const t = Date.now() - 12 * 3600000, off = new Date(t).getTimezoneOffset(); const d = Math.floor((t - off * 60000) / 86400000); return Math.floor((d + 3) / 7); }   // savaitė nuo pirmadienio 12:00
@@ -9787,6 +9803,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   const FL_Q = 'query{ownPlayer{farmLists{id name slots{id isActive target{x y player{id name alliance{id tag}}}}}}}';
   // Prieš KIEKVIENĄ fermų sąrašo paleidimą: žaidimo klausiam, kam kaimai priklauso DABAR. Draugų – išimami, ir tik tada (puslapį perkrovus) spaudžiama „Pradžia“.
   async function flGuard(chore) {                                          // true – šiame puslapyje nepaleisti
+    if (raidStop()) { actLog('Reidai ir žvalgyba sustabdyti – sąrašo nepaleidžiu', 'w'); finishChore(); return true; }
     let L = null; for (let i = 0; i < 2 && !L; i++) { if (i) await sleep(rand(2000, 4000)); try { const o = (await sitQ(FL_Q)).ownPlayer; if (o && Array.isArray(o.farmLists)) L = o.farmLists; } catch (e) { er(e); } } if (!L) return false;   // žaidimas neatsakė – kaip anksčiau
     const now = Date.now(), my = String(GM_getValue('myUid', '') || '-'), see = [], bad = [], cur = {}, ks = new Set();
     for (const l of L) for (const s of l.slots || []) { const t = s.target || {}, p = t.player; if (t.x == null) continue; const k = t.x + '|' + t.y; cur[s.id] = [k, l.id]; ks.add(k); if (!p || !p.name) continue; const a = p.alliance || {}, q = { x: t.x, y: t.y, player: p.name, ally: a.tag || '', aid: +a.id || 0, uid: +p.id || 0 }; see.push(q);
@@ -13117,7 +13134,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
   function emergStep() {
     noteStock();                                                           // HAMMER sandėlio būklė kitiems kaimams (kiek priims)
-    const now = Date.now(), wHold = waveHold();
+    const now = Date.now(), wHold = waveHold() || raidStop();
     if (now >= (vget('emTrainNext', 0) || 0)) {                            // kariai – kas 10–30 min. kiekviename kaime
       vset('emTrainNext', now + rand(...EMERG_TRAIN_EVERY) * 60000); vset('emSendOk', 1);
       if (emergTrain()) return true;
@@ -13796,12 +13813,13 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   function maybeChores0() {
     noteStock();                                                           // šio kaimo sandėlis – kitiems kaimams (kiek galima atsiųsti)
     if (ROLE === 'HAMMER') { let g = false; try { g = ovfChore() || hamIdleTrain(); } catch (e) { er(e); } if (g) return true; }   // v25.11: pilnas sandėlis ir tuščios Kareivinės – prieš reidus ir žemėlapį
-    const wHold = waveHold();                                              // v21.91: artėja bangos siuntimas – šio kaimo kariai nesiunčiami
-    if (wHold && Date.now() - (vget('wHoldLog', 0) || 0) > 30 * 60000) { vset('wHoldLog', Date.now()); actLog('BANGOS: karių rezervas – reidai, oazės ir fermų sąrašai šiame kaime sustabdyti', 'w'); }
+    if (raidStop() && Date.now() - (GM_getValue('raidStopWarn', 0) || 0) > 12 * 3600000) { GM_setValue('raidStopWarn', Date.now()); alertPush('raidstop', 'Reidai ir žvalgyba vis dar sustabdyti (tavo jungiklis)', 'rs' + Math.floor(Date.now() / 3600000), 60); }
+    const wReal = waveHold(), wHold = wReal || raidStop();                 // v21.91: artėja bangos siuntimas – šio kaimo kariai nesiunčiami
+    if (wReal && Date.now() - (vget('wHoldLog', 0) || 0) > 30 * 60000) { vset('wHoldLog', Date.now()); actLog('BANGOS: karių rezervas – reidai, oazės ir fermų sąrašai šiame kaime sustabdyti', 'w'); }
     { let g = false; try { g = !wHold && (fullScChore() || auChore() || auRepChore() || auCardChore()); } catch (e) { er(e); } if (g) return true; }   // v24.50: aukso paieška – eilės pradžioje (gyvai: gale per 10 min. nė karto nepasiekta); kiekvienas darbas turi savo laikmatį
     if (oxStale() && oxChore()) return true;                               // v24.74: ką tik atsirado vieta oazei
     if (healChore()) return true;                                           // v24.02: Ligoninė PIRMA (gyvai 2026-12-25: gale eilės ji per 45 min. nė karto nebuvo pasiekta); trunka ~10 s kas ~1,5 val.
-    { let g = false; try { trapSweep(); g = !wHold && (senChore() || cqSiegeChore()); } catch (e) { er(e); } if (g) return true; }   // v25.07: užgrobimo paruošimas – irgi eilės pradžioje (gyvai 2026-12-30: X ir Xx per 8 val. gale taip ir nepasiekta)
+    { let g = false; try { trapSweep(); g = !wReal && (senChore() || cqSiegeChore()); } catch (e) { er(e); } if (g) return true; }   // v25.07: užgrobimo paruošimas – irgi eilės pradžioje (gyvai 2026-12-30: X ir Xx per 8 val. gale taip ir nepasiekta)
     // v24.87 (gyvai 2026-12-27: 37 narvai, karžygys 50 min. namie, o narvų eilė ratu taip ir neatėjo – jį išsivedė pėstininkai): narvai – prieš reidų ratą; neradus oazės cageNext atidedamas 1–2 val.
     if (!wHold && cageDue() && cageN() > 0 && oasisTurn() && oasisChore()) { GM_setValue('oasisTryTs', Date.now()); return true; }
     // v23.95: REIDAI NEBADAUJA. Gyvai 2026-12-24 X kaime 1 059 legionieriai ir 115 EI stovėjo visą rytą: per 2 min. apsilankymą kuprinė, turgus ir treniravimas suvalgydavo eilę, ir skriptas išeidavo.
@@ -13874,7 +13892,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     if (!wHold && vlChore()) return true;           // Aukso klubo sąrašas „Kaimai“ – saugūs taikiniai vienu paspaudimu
     if (!wHold && vlFastChore()) return true;       // v22.96: „Kaimai greiti“ – turtingi taikiniai kas 30–40 min.
     if (!wHold && sgChore()) return true;                                  // v23.98: „Nuolatiniai“
-    if (!wHold && garChore()) return true;          // v24.95: po 10 žvalgų kiekviename kaime ir oazėje
+    if (!wReal && garChore()) return true;          // v24.95: po 10 žvalgų kiekviename kaime ir oazėje
     if (!wHold && scChore()) return true;           // v23.80: „Žvalgyba“ – pirmoji neaktyvių kaimų žvalgyba sąrašu kas ~1 val.
     // Ratu (round-robin): po kiekvieno atlikto darbo kitą kartą pirmenybė – KITAM. Anksčiau žvalgai (raidChore kas 1–3 min.)
     // visada laimėdavo, ir legionierių sąrašas, kariai, turgus, oazės nesulaukdavo eilės (316 legionierių stovėjo namie).
@@ -15734,6 +15752,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
   navCapture();                                                           // atidarytą puslapį išsaugoti, jei jo reikia (vietoj skaitymo fone)
   if (hopArrive()) { /* tarpinis puslapis – netrukus einam į tikslą */ }
+  else if (raidStopHit()) finishChore();                                   // v25.13
   else if (chorePending('visit')) onVisit();
   else if (path.includes('dorf1')) onDorf1();
   else if (path.includes('/tasks')) onTasks();

@@ -580,6 +580,8 @@ body:has(#wo.on) #toast{bottom:auto;top:calc(70px + env(safe-area-inset-top))}
     h += '<div style="display:flex;gap:8px"><button class="btn2" data-go="vils">Kaimai</button><button class="btn2" data-go="op">Operacija</button></div>';
     h += vAlerts(ALL_AL);
     h += `<div class="big">${S.en ? `<button class="stop ${pend.en ? 'pend' : ''}" data-en="0">■ STOP</button>` : `<button class="start ${pend.en ? 'pend' : ''}" data-en="1">▶ START</button>`}</div>`;
+    { const tb = (S.menu || []).find(m => (m.it || []).some(i => i.l === 'Visi reidai ir žvalgyba')), it = tb && tb.it.find(i => i.l === 'Visi reidai ir žvalgyba'), pk = it && `m:${tb.n}:${it.l}`;
+      if (it) h += `<div class="big"><button class="${it.on ? 'stop' : 'start'} ${pend[pk] ? 'pend' : ''}" data-tile="${esc(tb.n)}" data-l="${esc(it.l)}" data-v="${it.on ? 0 : 1}">${it.on ? '■ Stabdyti reidus ir žvalgybą' : '▶ Vėl leisti reidus ir žvalgybą'}</button></div>`; }
     h += vReport();
     const t = Object.entries(S.t24 || {});
     h += `<div class="cap" style="padding-top:4px">Kariai per 24 val.</div><div class="tiles">${t.length ? t.map(([u, n]) => `<div class="tile"><div>${esc(U[u] || u)}</div><div>${fmt(n)}</div></div>`).join('') : '<div class="tile"><div>Pagaminta</div><div>0</div></div>'}</div>`;
