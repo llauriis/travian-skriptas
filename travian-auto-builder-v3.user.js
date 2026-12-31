@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Travian auto-builder v3 (daugiakaimis, rolės)
 // @namespace    local.travian.autobuilder.v2
-// @version      25.10
+// @version      25.11
 // @updateURL    https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @downloadURL  https://raw.githubusercontent.com/llauriis/travian-skriptas/main/travian-auto-builder-v3.user.js
 // @description  Kelia kaimus pagal rolę (resursų startas, sostinė, puolimo, resursų kaimai). Romėnams – lygiagrečiai laukas + pastatas. Renka užduočių atlygius, perkelia hero resursus, siunčia hero į nuotykius.
@@ -41,7 +41,7 @@
 
 // v23.88: ATSINAUJINIMAS BE PASPAUDIMŲ. Skriptas pats pasiima naujesnę versiją iš TAVO GitHub (versija.txt: versija + sha256), patikrina, kad failas nesugadintas, ir nuo kito
 // puslapio paleidžia ją vietoj įdiegtos. Sugedusi versija atmetama ir lieka veikianti. Duomenys nekinta (tas pats skriptas). Išjungti: „Nustatymai“ → „Automatinis atnaujinimas“.
-var AB_VER = '25.10';
+var AB_VER = '25.11';
 var AB_NESTED = typeof AB_NEST !== 'undefined' && !!AB_NEST;
 var AB_NEWER = function (a, b) { var x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (var i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 var AB_SKIP = (function () {
@@ -332,6 +332,7 @@ var AB_SKIP = (function () {
     farActMin: { d: 60, min: 0, max: 1440, g: 'Kaimai', l: 'Aktyvus žaidėjas – didelis būrys tik iki (min. kelio į vieną pusę)', h: 'toliau jis spėja surinkti gynybą; toliau eina tik maži būriai; 0 – be ribos' },
     farActN: { d: 3, min: 0, max: 100, g: 'Kaimai', l: 'Aktyvus žaidėjas toliau nei riba – karių ne daugiau kaip', h: 'jei gynysis – neteksim kelių, ne šimtų; 0 – nesiųsti' },
     eiNeedN: { d: 20, min: 0, max: 2000, g: 'Kariai', l: 'EI gaminti pirmiau, kai reidams jų trūksta (vnt.)', h: 'kiekvienam kaimui atskirai; kai nebetrūksta – gamina kaip įprastai; 0 – išjungta' },
+    hamOvfQ: { d: 24, min: 1, max: 96, g: 'Kariai', l: 'HAMMER perpildytas – karių eilė iki (val.)', h: 'kai sandėlis ≥ 70 % (arba toks būtų iki kito apsilankymo), o kitiems kaimams nebetelpa, viskas skiriama kariams, nepaisant ribos „1000 gyv. = 1 val.“; sandėliui ≥ 95 % – be ribos' },
     eiNeedW: { d: 70, min: 0, max: 100, g: 'Kariai', l: 'EI gaminti pirmiau, tik jei EI dirba bent (%)', h: 'per paskutines 3 val.; stovinčių EI daugiau negamina' },
     auScLeg: { d: 20, min: 0, max: 100, g: 'Kaimai', l: 'Žvalgo rastas kaimas – legionieriai iki (laukelių)', h: 'kai EI neužtenka; arčiau nei „Auksas – legionieriai iki“ jie eina pirmi, EI lieka tolimiems' },
     auBlind: { d: 50, min: 5, max: 5000, g: 'Kaimai', l: '„Auksas“ – kol tikras kiekis nežinomas, pirma iki (EI)', h: 'didesniam būriui siunčiamas žvalgas; likę EI pridedami tik kai visi kiti kaimai jau gavo' },
@@ -4304,7 +4305,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       ['Oazės', [b4, b7].map(itemOf).concat(['armyProfitPct', 'oaPLH', 'oaPLMin', 'animalGrow', 'armyMaxMin', 'oaWaitH', 'cageTopN', 'cageDist', 'oaDefN', 'oaDefR', 'oaSpend'].map(N))],
       ['Oazių prijungimas', [bOxT, bOxP, bOxB, bOx].map(itemOf).concat(['oxWeak', 'oxLoss', 'oxEsc', 'oxMax'].map(N))],
       ['Kaimai / fermos', ['scIdle', 'scFar', 'scGarN', 'backD', 'backP', 'fullScN', 'deadClN', 'farActMin', 'farActN', 'flUserD', 'auMin', 'auScMin', 'auScLeg', 'auBlind', 'auCardN', 'auSmN', 'auDist', 'auEv', 'auMinN', 'auMax', 'auFar', 'auLeg', 'sgEvMin', 'sgEvMax', 'sgDist', 'sgMax', 'sgShare', 'sgLeg', 'sgPayH', 'preScMin', 'vlLegDist', 'scEvMin', 'scEvMax', 'scMax', 'scAddMax', 'scTrain', 'utilMin'].map(N).concat([bAuT, bAu, bSgT, bSgL, bUt].map(itemOf))],
-      ['Kariai', [bPN, bNA, bD, bSA, b6, bHeal, bSiege, bWv, bOp].map(itemOf).concat([{ k: 'opt', key: 'offPref', label: 'OFF kaimai – kokius karius gaminti', h: '50/50 – resursai po lygiai EI ir legionieriams', d: 'eq', opts: OFF_PREF, get: offPref }, N('eiNeedN'), N('eiNeedW'), N('offMainPct'), N('offTrainShare'), N('offTrainPop')])],
+      ['Kariai', [bPN, bNA, bD, bSA, b6, bHeal, bSiege, bWv, bOp].map(itemOf).concat([{ k: 'opt', key: 'offPref', label: 'OFF kaimai – kokius karius gaminti', h: '50/50 – resursai po lygiai EI ir legionieriams', d: 'eq', opts: OFF_PREF, get: offPref }, N('eiNeedN'), N('eiNeedW'), N('hamOvfQ'), N('offMainPct'), N('offTrainShare'), N('offTrainPop')])],
       ['Užgrobimas', [bCqT, bCqN, bCq].map(itemOf).concat(['cqLoss', 'cqEsc', 'cqScouts', 'cqMax', 'cqDefN', 'cqRange', 'cqIdleD', 'cqRaidN', 'cqOwnA', 'cqOwnP', 'cqPop', 'cqAutoN', 'cqSenD', 'cqSenW', 'cqSgH', 'cqRams', 'cqHoldH'].map(N))],
       ['Karžygys', [bHS, bHP, b2].map(itemOf).concat([
         HC('oasisMin', 'Karžygys į oazes – nuo sveikatos (%)', 'mažiau – ilsisi', OASIS_MIN_HEALTH), HC('oasisKeep', 'Po kovos turi likti sveikatos (%)', 'prognozė su atsarga', OASIS_KEEP_HEALTH),
@@ -10755,11 +10756,15 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
       }
     }
     if (top >= (ROLE === 'HAMMER' ? OVF_TRAIN_H : OVF_TRAIN)) {
-      if (ROLE === 'HAMMER' && hammerFullOf(String(DID))) return hqfShareChore();     // v22.56: eilės pilnos – ne į eilę, o kitiems kaimams
-      // v22.72: Kareivinės pilnos (≥ 20 val.) – EI viso pertekliaus nesunaudoja (riboja molis), todėl mediena / molis / geležis virš HQF_KEEP – artimiausiems kaimams legionieriams
-      if (ROLE === 'HAMMER' && !emergOn() && Math.max(0, ((vget('qEnd', {}) || {})[19] || 0) - Date.now()) / 3600000 >= hCapH() && hqfShareChore(true)) return true;
+      // v25.11 (gyvai 2026-12-31 Xx: 80 000/80 000/80 000 stovėjo > 1 val., per parą 405 legionieriai ir 50 EI): eilės riba „1000 gyv. = 1 val.“ galiojo ir perpildymui – 30–35 kariai per apsilankymą.
+      //  Dabar: eilės virš ribos – pirma perteklius kitiems kaimams; netelpa (ar ką tik siųsta) – VISKAS kariams čia.
+      if (ROLE === 'HAMMER') {
+        const qB = ((vget('qEnd', {}) || {})[19] || 0) - Date.now(), tcH = trainCfgFor(DID), off = !GM_getValue('trainOn', true) || tcH.mode === 'off';
+        if ((hammerFullOf(String(DID)) || (!emergOn() && qB >= hCapH() * 3600000) || off) && hqfShareChore(true)) return true;
+        return !off && hamDump(top);
+      }
       const tc = trainCfgFor(DID);
-      if (tc.mode !== 'off') { if (ovfTrain()) return true; if (ROLE === 'HAMMER') return hqfShareChore(true); return false; }
+      if (tc.mode !== 'off') { if (ovfTrain()) return true; return false; }
       if (ROLE === 'RESOURCE' && vget('planDoneTs', 0) && !settlerSaving() && !myOrders().length) { vset('defArmyNext', 0); return defArmyTrain(); }   // v23.45: pastatytas DEF perpildytas, HAMMER netelpa – gynėjai iš visko   // v22.72: HAMMER pastatų eilės pilnos – perteklius kitiems kaimams
     }
     return false;
@@ -12595,6 +12600,20 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     }).map(u => ({ u, s: sink(u) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
     return { best: cand[0] || null, hot, why };
   }
+  function hamDump(top) {                                                   // HAMMER perpildytas: visi resursai kariams, trumpesnė eilė pirma; reidams trūksta EI – EI
+    if (starveRisk()) { setStatus('perpildymas: grūdų balansas neigiamas – kariai negaminami'); return false; }
+    const lv = vget('blv', {}) || {}, q = vget('qEnd', {}) || {}, now = Date.now(), h = g => Math.max(0, (q[g] || 0) - now) / 3600000, have = stockInfo().have, lim = top >= 0.95 ? Infinity : numGet('hamOvfQ');
+    const L = [['t1', 19, 'legionierių'], ['t5', 20, 'Imperatoriaus raitelių']].filter(([u, g]) => (lv[g] || 0) >= 1 && (u !== 't5' || resDone().imperatoris) && h(g) < lim).map(([u, g, nm]) => ({ u, g, nm, h: h(g), n: Math.floor(Math.min(...UCOST[u].map((c, i) => have[i] / c))) })).filter(x => x.n >= (x.u === 't5' ? 3 : 10));
+    if (!L.length) { setStatus(`HAMMER: perpildytas, bet karių eilės ${h(19).toFixed(1)} / ${h(20).toFixed(1)} val. (riba ${numGet('hamOvfQ')}) arba trūksta vienos rūšies resursų`); return false; }
+    const need = eiNeed(), c = (need && L.find(x => x.u === 't5' && x.h < numGet('hamOvfQ'))) || L.sort((a, b) => a.h - b.h)[0];
+    jset('trainPlan', { unit: c.u, label: `${c.nm} (HAMMER perpildytas ${Math.round(top * 100)} %)`, share: 1, max: 1e6, hmBig: true, ovfAll: true });
+    actLog(`HAMMER perpildytas (${Math.round(top * 100)} %): visi resursai kariams – ~${c.n} ${c.nm}`, 'b'); vset('trainNext', now + rand(8, 14) * 60000); startChore('train', '/build.php?gid=' + c.g); return true;
+  }
+  // HAMMER Kareivinės ar Arklidė stovi tuščia – kariai užsakomi iškart, ne darbų eilės gale (gyvai 2026-12-31 X: Kareivinės tuščios, 14–25 tūkst. resursų, du apsilankymai be užsakymo)
+  function hamIdleTrain() {
+    if (ROLE !== 'HAMMER' || !GM_getValue('trainOn', true) || trainCfgFor(DID).mode === 'off') return false; const lv = vget('blv', {}) || {}, q = vget('qEnd', {}) || {};
+    return [19, 20].some(g => (lv[g] || 0) >= 1 && (g === 19 || resDone().imperatoris) && (q[g] || 0) - Date.now() < 10 * 60000) && trainChore();
+  }
   function ovfTrain() {
     if (!GM_getValue('trainOn', true)) return false;
     if (starveRisk()) { setStatus('perpildymas: grūdų balansas neigiamas – kariai negaminami'); return false; }
@@ -13462,7 +13481,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
     }
     // v22.72: GALUTINIS SAUGIKLIS (bet kuris kelias – įprastas, perpildymas, naktis, PASIRINKTA): HAMMER pastato eilė neviršija HAMMER_Q_FULL_H val. (skaičiuojama
     // iš TIKROS eilės šiame puslapyje). Gyvai 05.12: grūdų perpildymas (95 %) kas kelias min. užsakydavo legionierius – Kareivinių eilė išaugo iki 80 val.
-    if (plan.hmBig && unitSec > 0 && n * unitSec < HAM_MIN_BATCH_S && qSec > 600) {   // v23.38: per maža porcija – nekraunam eilės po kelis karius, kaupiam resursus
+    if (plan.hmBig && !plan.ovfAll && unitSec > 0 && n * unitSec < HAM_MIN_BATCH_S && qSec > 600) {   // v23.38: per maža porcija – nekraunam eilės po kelis karius, kaupiam resursus
       setStatus(`HAMMER: įperku tik ${n} (${Math.round(n * unitSec / 60)} min.) – per maža porcija, kaupiu resursus (eilė ${Math.round(qSec / 60)} min.)`); return finishChore(); }
     if (QCAP_ROLE && !plan.dump && !plan.exact && !plan.hmBig && !emergOn() && unitSec > 0) {
       const g0 = (UNITS_R[plan.unit] || {}).g || 19, nQ = Math.max(0, Math.floor((hCapH() * 3600 - qSec) / unitSec));
@@ -13739,6 +13758,7 @@ const paintDU = () => { const p = duoPart(); bDU.textContent = !p ? 'Dualas: IŠ
   }
   function maybeChores0() {
     noteStock();                                                           // šio kaimo sandėlis – kitiems kaimams (kiek galima atsiųsti)
+    if (ROLE === 'HAMMER') { let g = false; try { g = ovfChore() || hamIdleTrain(); } catch (e) { er(e); } if (g) return true; }   // v25.11: pilnas sandėlis ir tuščios Kareivinės – prieš reidus ir žemėlapį
     const wHold = waveHold();                                              // v21.91: artėja bangos siuntimas – šio kaimo kariai nesiunčiami
     if (wHold && Date.now() - (vget('wHoldLog', 0) || 0) > 30 * 60000) { vset('wHoldLog', Date.now()); actLog('BANGOS: karių rezervas – reidai, oazės ir fermų sąrašai šiame kaime sustabdyti', 'w'); }
     { let g = false; try { g = !wHold && (fullScChore() || auChore() || auRepChore() || auCardChore()); } catch (e) { er(e); } if (g) return true; }   // v24.50: aukso paieška – eilės pradžioje (gyvai: gale per 10 min. nė karto nepasiekta); kiekvienas darbas turi savo laikmatį
